@@ -79,11 +79,12 @@ async function prepare(
   const sessions = await store()
   const sessionId = sessions.create(pack.id)
 
-  async function close() {
-    if (active?.controls !== session) return
-    active = null
-    await runner?.dispose()
-  }
+  let closed: Promise<void> | undefined
+  const close = () =>
+    (closed ??= (async () => {
+      active = null
+      await runner?.dispose()
+    })())
 
   const session = createSession({
     pack,

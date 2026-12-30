@@ -31,11 +31,6 @@ function createWindow() {
   })
   window.once('ready-to-show', () => window?.show())
   window.webContents.on('render-process-gone', () => void interview.abandonInterview())
-  window.on('close', (event) => {
-    if (!interview.controls()) return
-    event.preventDefault()
-    void interview.abandonInterview().finally(() => window?.destroy())
-  })
   window.on('closed', () => (window = null))
   void window.loadURL(PAGE)
 }
@@ -113,6 +108,12 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.on('web-contents-created', (_event, contents) => lockNavigation(contents))
   app.on('window-all-closed', () => app.quit())
+  // However it is closed, an interview in progress is ended first, which saves it.
+  app.on('before-quit', (event) => {
+    if (!interview.controls()) return
+    event.preventDefault()
+    void interview.abandonInterview().finally(() => app.quit())
+  })
   // Not awaited here: Electron isn't ready until this module has finished loading.
   void app.whenReady().then(async () => {
     nativeTheme.themeSource = 'dark'

@@ -363,7 +363,7 @@ and `pair: false`.
 ## Check it
 
 ```
-npm run check-pack -- ~/Hotseat/packs/<folder>
+npm run check-pack -- "$HOME/Hotseat/packs/<folder>"
 ```
 
 It reads every file, lists every problem it finds, builds the tests against each reference, runs each

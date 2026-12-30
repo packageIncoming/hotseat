@@ -32,6 +32,7 @@ export function servePage() {
   const ses = session.defaultSession
   // It would download a dictionary from Google.
   ses.setSpellCheckerEnabled(false)
+  ses.setSpellCheckerLanguages([])
   if (DEV_URL) {
     ses.webRequest.onHeadersReceived((details, done) => {
       done({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [CSP] } })

@@ -6,6 +6,9 @@ const START_LIMIT_MS = 60_000
 
 const NO_WSL =
   'WSL is not installed. Open PowerShell as administrator, run "wsl --install", restart the computer, then try again.'
+const NO_BASH =
+  'Your default WSL distribution has no bash. The one Docker Desktop installs is like that. ' +
+  'Run "wsl --list" to see what you have, then "wsl --set-default Ubuntu", or "wsl --install" if there is no Ubuntu.'
 
 export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 
@@ -68,11 +71,13 @@ function exec(command: string, options: ExecOptions): Promise<ExecResult> {
     let control = ''
     let finishing: NodeJS.Timeout | undefined
 
+    const name = windows ? 'WSL' : 'bash'
     const started = () => control.includes('hotseat-ready')
+    const said = () => decode(firstBytes) || control.trim()
     const startLimit = setTimeout(() => {
       if (started()) return
       child.kill()
-      settle(() => reject(new Error(`${windows ? 'WSL' : 'bash'} did not start within a minute.`)))
+      settle(() => reject(new Error(`${name} did not start within a minute. ${said()}`.trim())))
     }, START_LIMIT_MS)
 
     // Closing stdin ends the command. The timer covers a process that escaped and still holds a pipe.
@@ -99,11 +104,9 @@ function exec(command: string, options: ExecOptions): Promise<ExecResult> {
       settle(() => {
         if (signal?.aborted || timedOut) resolve({ code: null, output, timedOut })
         else if (code) resolve({ code: Number(code[1]), output, timedOut })
-        else if (started()) reject(new Error(`${windows ? 'WSL' : 'bash'} stopped before the command finished.`))
-        else {
-          const said = decode(firstBytes) || control.trim()
-          reject(new Error(`${windows ? 'WSL' : 'bash'} could not start. ${said}`.trim()))
-        }
+        else if (started()) reject(new Error(`${name} stopped before the command finished.`))
+        else if (windows && said().includes('execvpe')) reject(new Error(NO_BASH))
+        else reject(new Error(`${name} could not start. ${said()}`.trim()))
       })
     }
 
