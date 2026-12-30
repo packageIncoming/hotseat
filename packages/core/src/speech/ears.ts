@@ -3,8 +3,9 @@ import { type Ears, type EarsEvents, MIC_RATE } from './types.ts'
 
 const MODEL = 'scribe_v3_live'
 
-// A final comes after 0.7 s of silence when the sentence sounds finished, and after 1.5 s when it doesn't.
-const FINISHED_SILENCE_MS = 700
+// A final comes after 0.4 s of silence when the sentence sounds finished, and after 1.5 s when it doesn't.
+// One that comes too early costs little: the reply is dropped if they go on before it makes a sound.
+const FINISHED_SILENCE_MS = 400
 const UNFINISHED_SILENCE_S = 1.5
 
 const MAX_TERMS = 100
@@ -88,14 +89,15 @@ function listen(
         }
         return send()
       case 'partial_transcript':
-        if (!message.text) return
-        talking = true
-        return events.onPartial(message.text)
+        talking = hasWords(message.text)
+        return events.onPartial(talking ? message.text : '')
       case 'committed_transcript':
         pieces.splice(0, sent)
         sent = 0
         talking = false
-        if (message.text.trim()) events.onFinal(message.text.trim())
+        // A cough can start a partial that ends as nothing, and nobody should wait for the rest of it.
+        if (hasWords(message.text)) events.onFinal(message.text.trim())
+        else events.onPartial('')
         return
       default:
         if (typeof message.error === 'string') link.fail(failure(message.message_type, message.error))
@@ -168,6 +170,8 @@ function listen(
   open()
   return { hear, stop }
 }
+
+const hasWords = (text: string) => /[\p{L}\p{N}]/u.test(text)
 
 function listenUrl(host: string, keyTerms: string[]) {
   const query = new URLSearchParams({

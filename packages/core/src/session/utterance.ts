@@ -6,6 +6,8 @@ import type { Clock, SessionUpdate } from './types.ts'
 const VOICE_STALL_MS = 15_000
 const PLAYBACK_SLACK_MS = 1_500
 const BYTES_PER_MS = (VOICE_RATE * 2) / 1000
+// About how long a character takes to say, for when only part of the sound is here.
+const MS_PER_CHARACTER = 65
 
 export type Outcome = { heard: string; rest: string; cut: boolean }
 
@@ -38,6 +40,7 @@ export class Utterance {
   #abort = new AbortController()
   #outside: Outside
   #bytes = 0
+  #allSound = false
   #shown = ''
   #onPlayed = () => {}
   #early: { sound: AsyncGenerator<Uint8Array>; first: Promise<IteratorResult<Uint8Array>> } | null = null
@@ -113,6 +116,7 @@ export class Utterance {
         }
         if (this.signal.aborted) return
         if (this.audioAt === null) throw new Error('No sound came back.')
+        this.#allSound = true
         break
       } catch (error) {
         quit.abort()
@@ -145,7 +149,9 @@ export class Utterance {
   // An estimate, from how long the sound had been playing.
   #heardSoFar(text: string): string {
     if (this.audioAt === null || !this.#bytes) return ''
-    const share = (this.#outside.clock.now() - this.audioAt) / (this.#bytes / BYTES_PER_MS)
+    const soundMs = this.#bytes / BYTES_PER_MS
+    const totalMs = this.#allSound ? soundMs : Math.max(soundMs, text.length * MS_PER_CHARACTER)
+    const share = (this.#outside.clock.now() - this.audioAt) / totalMs
     if (share >= 1) return text
     return text.slice(0, Math.ceil(text.length * share)).replace(/\S*$/, '').trim()
   }

@@ -118,7 +118,7 @@ async function begin(options: {
       if (reply instanceof Error) throw reply
       for (const piece of reply.match(/.{1,3}/gs) ?? []) yield piece
     },
-    json: async (_role, _prompt, schema) => schema.parse(options.background?.() ?? { notes: [] }),
+    json: async (_role, _prompt, schema) => schema.parse((await options.background?.()) ?? { notes: [] }),
   }
   const result: TestResult = {
     built: true,
@@ -249,6 +249,30 @@ test('it leaves a gap between the things it says unasked', async () => {
   unprompted.slice(1).forEach((e, i) => expect(e.at - unprompted[i]!.at).toBeGreaterThanOrEqual(90_000))
 })
 
+test('a bug it noted gets raised in a pause that is too short to read the code again', async () => {
+  let known = false
+  const s = await begin({
+    speaker: () => 'say note=n1\nWhat happens with an empty book?',
+    background: () => {
+      if (known) return new Promise(() => {})
+      known = true
+      return { notes: [{ id: 'new', kind: 'bug', where: 'add', what: 'It crashes on an empty book.', ask: 'And when empty?', status: 'open' }] }
+    },
+  })
+  const typeFor = async (seconds: number) => {
+    for (let i = 0; i < seconds * 2; i++) {
+      s.type('x')
+      await s.clock.advance(500)
+    }
+  }
+  await typeFor(5)
+  s.session.run()
+  await typeFor(120)
+  expect(s.spoken()).toEqual(INTRO)
+  await s.clock.advance(15_000)
+  expect(s.spoken()).toEqual([...INTRO, 'What happens with an empty book?'])
+})
+
 test('it holds back while they type, while they talk and while its own question is open', () => {
   const quiet = { now: 500_000, lastSpokeAt: 0, lastTypedAt: 0, questionOpen: false, candidateTalking: false, ending: false }
   const may = (changes: Partial<typeof quiet>, cuts_in = false) => mayInterject(style({ cuts_in }), 1, { ...quiet, ...changes })
@@ -335,4 +359,13 @@ test('every line keeps its author through edits', () => {
   edit('you', 1, 7, 1, 12, '')
   expect(textOf(file)).toBe('struct {\n  int b;\n};')
   expect(file.authors).toEqual(['you', 'you', 'interviewer'])
+  // Neither does moving a line of theirs, or changing it and back.
+  edit('interviewer', 2, 1, 2, 1, '  void clear();\n')
+  edit('you', 2, 1, 3, 1, '')
+  edit('you', 2, 9, 2, 9, '\n  void clear();')
+  expect(file.authors).toEqual(['you', 'you', 'interviewer', 'interviewer'])
+  edit('you', 3, 1, 3, 1, '//')
+  expect(file.authors[2]).toBe('you')
+  edit('you', 3, 1, 3, 3, '')
+  expect(file.authors[2]).toBe('interviewer')
 })

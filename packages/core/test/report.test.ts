@@ -83,6 +83,12 @@ test('only quotes that are in the session, and are the candidate\'s, reach the r
   expect(JSON.stringify(report) + reportMarkdown(report)).not.toContain('hash map')
 })
 
+test('a level with no real quote behind it earns nothing', async () => {
+  const areas = { ...reply.areas, talking: area('strong', { from: 's1', quote: 'Think about an empty book.' }, { from: 's2', quote: 'I will use a hash map' }) }
+  const report = await gradeSession({ pack, style, events, models: fakeGrader({ ...reply, areas }) })
+  expect(report.areas.map((a) => a.score)).toEqual([6.7, 3.3, 0])
+})
+
 test('the score is the weighted average of the levels', async () => {
   expect(totalScore([{ level: 'strong', weight: 3 }, { level: 'miss', weight: 1 }])).toBe(7.5)
   expect(totalScore([{ level: 'solid', weight: 1 }, { level: 'solid', weight: 2 }])).toBe(6.7)

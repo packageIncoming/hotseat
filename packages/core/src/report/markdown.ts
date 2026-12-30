@@ -24,7 +24,6 @@ export function reportMarkdown(report: Report): string {
     ...areas.flatMap((a) => [
       `### ${a.name}: ${a.level}`,
       a.why,
-      a.evidence.length === 0 && a.level !== 'miss' && 'Nothing you said or wrote was quoted for this.',
       ...a.evidence.map(quote),
     ]),
     '## Stages',

@@ -58,8 +58,9 @@ export async function gradeSession({ pack, style, events: saved, models }: {
   }
 }
 
-const levelScore = (level: Level) => (LEVELS.indexOf(level) / 3) * 10
 const oneDecimal = (n: number) => Math.round(n * 10) / 10
+// Rounded here, so that the total adds up from the scores the report shows.
+const levelScore = (level: Level) => oneDecimal((LEVELS.indexOf(level) / 3) * 10)
 
 export function totalScore(areas: Pick<AreaGrade, 'level' | 'weight'>[]): number {
   const weight = areas.reduce((sum, a) => sum + a.weight, 0)
@@ -137,7 +138,11 @@ function check(pack: Pack, reached: Stage[], events: SessionEvent[], reply: Repl
 
   const areas = pack.rubric.areas.map((area) => {
     const { level, why, evidence: quotes } = reply.areas[area.id]!
-    return areaGrade(area, level, prose(area.name, why), evidence(area.name, quotes))
+    const backing = evidence(area.name, quotes)
+    if (level === 'miss' || backing.length) return areaGrade(area, level, prose(area.name, why), backing)
+    problems.push(`${area.name} is ${level}, but no real quote of the candidate backs it up. Only a miss may have none`)
+    const unbacked = `The grader called this ${level}, but nothing you said or wrote was found to back that up, so it earns nothing.`
+    return areaGrade(area, 'miss', unbacked, [])
   })
   const bugs = reply.bugs.flatMap((bug): Bug[] => {
     const where = `Bug (${bug.what})`
@@ -168,7 +173,7 @@ function check(pack: Pack, reached: Stage[], events: SessionEvent[], reply: Repl
 }
 
 function areaGrade({ id, name, weight }: Pack['rubric']['areas'][number], level: Level, why: string, evidence: Evidence[]): AreaGrade {
-  return { id, name, weight, level, score: oneDecimal(levelScore(level)), why, evidence }
+  return { id, name, weight, level, score: levelScore(level), why, evidence }
 }
 
 function stageResult(stage: Stage, reached: Stage[], events: SessionEvent[]): Report['stages'][number] {

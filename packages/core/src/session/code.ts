@@ -1,6 +1,11 @@
 import type { Authors, Edit, Who } from './types.ts'
 
-export type CodeFile = { lines: string[]; authors: Authors }
+export type CodeFile = {
+  lines: string[]
+  authors: Authors
+  // Lines of the interviewer's that the candidate changed or removed, in case one comes back.
+  taken?: Map<string, Who>
+}
 
 const solid = (text: string) => /\S/.test(text)
 
@@ -26,6 +31,15 @@ export function applyEdit(file: CodeFile, edit: Edit): void {
   const tailLost = solid(lines[last]!.slice(first === last ? from : 0, to))
   const added = edit.text.replace(/\r\n?/g, '\n').split('\n')
 
+  // Copying a line someone else wrote, moving it, or changing it and back doesn't make it yours.
+  const theirs = (index: number): Who | undefined => {
+    const line = `${index === 0 ? head : ''}${added[index]}${index === added.length - 1 ? tail : ''}`.trim()
+    if (edit.who !== 'you' || !/\w.*\w/.test(line)) return
+    const pasted = added[index]!.trim() === line
+    const at = pasted ? lines.findIndex((other, i) => authors[i] !== 'you' && other.trim() === line) : -1
+    return at < 0 ? file.taken?.get(line) : authors[at]
+  }
+
   const owner = (index: number): Who => {
     if (solid(added[index]!)) return edit.who
     const before = index === 0 && solid(head) ? head : ''
@@ -35,7 +49,10 @@ export function applyEdit(file: CodeFile, edit: Edit): void {
     return before.trim().length >= after.trim().length ? authors[first]! : authors[last]!
   }
 
-  const owners = added.map((_, index) => owner(index))
+  const owners = added.map((_, index) => theirs(index) ?? owner(index))
+  for (let i = first; i <= last; i++) {
+    if (edit.who === 'you' && authors[i] !== 'you') (file.taken ??= new Map()).set(lines[i]!.trim(), authors[i]!)
+  }
   added[0] = head + added[0]!
   added[added.length - 1] += tail
   lines.splice(first, last - first + 1, ...added)

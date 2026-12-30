@@ -15,7 +15,7 @@ Grading
 - If the session was too short to show an area, that area is a miss, and the reason is that there was nothing to judge. Say that. Don't invent a fault.
 
 Quotes
-- Back each area with one to three quotes, or none if there is nothing to quote.
+- Back each area with one to three quotes. Only a miss may have none.
 - Copy each quote exactly from one event and put that event's id in "from". Use the candidate's own words, or code from C lines of a code event. Leave out the C, N and line number marks. Lines marked with a minus were deleted, so quote them from the earlier event that had them.
 - Keep quotes short: a sentence, or a few lines of code.
 - A program looks up every quote and throws out any it can't find.

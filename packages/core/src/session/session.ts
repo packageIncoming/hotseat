@@ -10,7 +10,7 @@ import { mayInterject, mayType, TYPING_MS } from './gate.ts'
 import { mergeNotes, NoteList } from './notes.ts'
 import { LineEdit, placeEdit } from './placing.ts'
 import * as prompts from './prompts.ts'
-import { steady, within, Words } from './stream.ts'
+import { steady, within } from './stream.ts'
 import type { Clock, Edit, Note, SessionControls, SessionEvent, SessionUpdate, Typing } from './types.ts'
 import { messageOf, type Outcome, Utterance } from './utterance.ts'
 
@@ -102,6 +102,8 @@ class Session implements SessionControls {
   // The conversation
   #partial = ''
   #lastHeardAt = 0
+  // When their newest word came in, which is well before speech recognition calls it finished.
+  #lastWordAt = 0
   #lastTypedAt = -Infinity
   #lastSpokeAt = 0
   // What they said that nobody has dealt with yet.
@@ -342,7 +344,9 @@ class Session implements SessionControls {
     const idle = !this.#running && !this.#writing && this.#idleMs() >= this.#pauseMs()
     if (idle && this.#changed() && !this.#looking && now >= this.#nextLookAt) this.#look()
 
-    const mayTry = !this.#looking && now >= this.#nextChanceAt
+    // A look can take longer than the pause, so something already noted doesn't wait for it.
+    const ready = !this.#looking || this.#notes.some((note) => note.status === 'open')
+    const mayTry = ready && now >= this.#nextChanceAt
     const why = this.#overdue === 'yes' && mayTry ? 'over' : this.#justLooked ? 'look' : idle && mayTry ? 'pause' : null
     const allowed = this.#mayInterject()
     // Only a style that cuts in holds on to a thought until it can say it.
@@ -519,20 +523,25 @@ class Session implements SessionControls {
 
   #hearing(text: string): void {
     if (this.#ended) return
-    this.#partial = text.trim()
-    if (this.#partial) this.#lastHeardAt = this.#clock.now()
+    const words = text.trim()
+    if (words) this.#lastHeardAt = this.#clock.now()
+    if (words && words !== this.#partial) this.#lastWordAt = this.#lastHeardAt
+    this.#partial = words
     this.#update({ type: 'hearing', text })
     this.#makeRoom(this.#partial)
   }
 
   #heard(text: string): void {
     if (this.#ended) return
-    this.#partial = ''
-    this.#update({ type: 'hearing', text: '' })
     const words = text.trim()
     if (words) {
-      this.#makeRoom(words)
       this.#lastHeardAt = this.#clock.now()
+      if (!this.#partial) this.#lastWordAt = this.#lastHeardAt
+    }
+    this.#partial = ''
+    this.#update({ type: 'hearing', text: '' })
+    if (words) {
+      this.#makeRoom(words)
       this.#news++
       this.#recordCandidate(words, false)
       this.#waiting.push(words)
@@ -622,7 +631,7 @@ class Session implements SessionControls {
         this.#postpone({ ...step, text: step.text.trim().slice(startOfLastSentence(heard)) })
       if (step.from === 'check') this.#ask(step.text, true)
       else if (step.from === 'stage' && this.#pack.meta.type === 'technical') this.#ask(step.text)
-      else this.#askIfQuestion(heard)
+      else this.#askIfQuestion({ heard, rest, cut })
     }
     this.#release(utterance)
   }
@@ -631,7 +640,7 @@ class Session implements SessionControls {
   async #reply(quiet = false): Promise<void> {
     const lines = quiet ? this.#unanswered.splice(0) : [...this.#waiting]
     const quietSeconds = quiet ? Math.round(this.#idleMs() / 1000) : null
-    const utterance = this.#begin({ answers: quiet ? null : this.#lastHeardAt })
+    const utterance = this.#begin({ answers: quiet ? null : this.#lastWordAt })
     utterance.warmUp()
     const answer = await this.#consult(utterance, { kind: 'heard', lines, quietSeconds })
     if (!answer) return this.#release(utterance)
@@ -680,10 +689,10 @@ class Session implements SessionControls {
   // The stage isn't finished after all. This has to be said, so it doesn't depend on the model.
   async #sendBack(step: Extract<Step, { kind: 'send_back' }>): Promise<void> {
     const utterance = this.#begin()
+    utterance.warmUp()
     const answer = await this.#consult(utterance, step)
     if (answer && !answer.words) {
       const start = step.how === 'tell' ? "That's not working yet." : 'Before we move on, try something for me.'
-      utterance.words = new Words()
       utterance.words.add(
         step.built
           ? `${start} ${asSentence(step.tryIt)} What do you get?`
@@ -696,7 +705,7 @@ class Session implements SessionControls {
     else {
       this.#remember('(They said the stage was finished. It was not right, so you sent them back.)', 'say', spoken.heard)
       this.#rememberCut(spoken)
-      this.#askIfQuestion(spoken.heard)
+      this.#askIfQuestion(spoken)
     }
     this.#release(utterance)
   }
@@ -778,15 +787,17 @@ class Session implements SessionControls {
       else if (this.#pack.meta.type === 'technical') this.#look()
       this.#question = null
     }
-    if (spoken && !this.#check) this.#askIfQuestion(spoken.heard)
+    if (spoken && !this.#check) this.#askIfQuestion(spoken)
   }
 
   #ask(text: string, endsStage = false): void {
     this.#question = { text, askedAt: this.#clock.now(), typedMs: 0, endsStage }
   }
 
-  #askIfQuestion(text: string): void {
-    const asked = text.match(/[^.!?\n]*\?/g)?.at(-1)?.trim()
+  // People often answer before a question is all the way out, so one that was cut off still counts.
+  #askIfQuestion({ heard, rest, cut }: Outcome): void {
+    const broken = cut && !/[.!?]$/.test(heard) ? (/^[^.!?\n]*[.!?]?/.exec(rest)?.[0] ?? '') : ''
+    const asked = `${heard} ${broken}`.match(/[^.!?\n]*\?/g)?.at(-1)?.trim()
     if (asked) this.#ask(asked)
   }
 

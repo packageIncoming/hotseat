@@ -8,7 +8,8 @@ type Options = Pick<Anthropic.Messages.MessageCreateParams, 'thinking'> & {
   effort?: 'low' | 'medium' | 'high'
 }
 
-const CACHE = { type: 'ephemeral' } as const
+// An hour, because five minutes of quiet typing would otherwise make the next answer a slow one.
+const CACHE = { type: 'ephemeral', ttl: '1h' } as const
 
 // Thinking counts toward these limits, so they leave room for more than the reply.
 const STREAM_TOKENS = 8_000
@@ -86,7 +87,8 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
 
       if (reply.stop_reason === 'refusal') throw new Error(refused(model))
       if (reply.stop_reason !== 'end_turn') return { problem: `it stopped early (${reply.stop_reason})` }
-      const text = reply.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
+      // An earlier text block can hold JSON that was started and dropped.
+      const text = reply.content.findLast((block) => block.type === 'text')?.text ?? ''
       return read(text, schema)
     }
 
