@@ -1,0 +1,296 @@
+import { createHash } from 'node:crypto'
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { basename, join, resolve } from 'node:path'
+import { parseDocument } from 'yaml'
+import type { z } from 'zod'
+import { PackFile, RubricFile, StageFile, StyleFile } from './schema.ts'
+import type { Pack, PackCard, Style } from './schema.ts'
+import { readTree } from './tree.ts'
+
+const FILES_CAP = 600 * 1024
+const TOP_LEVEL = new Set(['pack.yaml', 'interviewer.md', 'rubric.yaml', 'stages', 'files', 'tests', 'reference'])
+
+export type LoadedPack = { ok: true; pack: Pack } | { ok: false; problems: string[] }
+
+export async function loadPack(dir: string): Promise<LoadedPack> {
+  try {
+    return await load(resolve(dir))
+  } catch (error) {
+    return { ok: false, problems: [`The pack could not be read. ${(error as Error).message}`] }
+  }
+}
+
+export function cardOf(pack: Pack): PackCard {
+  const { title, type, statement, pair, difficulty, minutes } = pack.meta
+  return { id: pack.id, title, type, statement, pair, difficulty, minutes }
+}
+
+export async function loadStyles(dir: string): Promise<Style[]> {
+  const names = (await readdir(dir)).filter((name) => name.endsWith('.yaml')).sort()
+  const problems: string[] = []
+  const styles: Style[] = []
+  for (const name of names) {
+    const style = parse(name, await readFile(join(dir, name)), StyleFile, problems).value
+    if (style) styles.push({ ...style, id: name.slice(0, -'.yaml'.length) })
+  }
+  if (problems.length > 0) throw new Error(problems.join('\n'))
+  return styles
+}
+
+async function load(dir: string): Promise<LoadedPack> {
+  const found = await stat(dir).catch(() => null)
+  if (!found?.isDirectory()) return { ok: false, problems: [`There is no pack folder at ${dir}.`] }
+
+  const problems: string[] = []
+  const tree = await readTree(dir)
+  // Dotfiles beside pack.yaml belong to git or an editor, not to the pack.
+  for (const path of tree.keys()) if (path.startsWith('.')) tree.delete(path)
+  const top = new Set([...tree.keys()].map((path) => path.split('/')[0]!))
+  for (const name of top) if (!TOP_LEVEL.has(name)) problems.push(`${name} does not belong at the top of a pack.`)
+
+  const under = (folder: string) =>
+    new Map([...tree].filter(([path]) => path.startsWith(`${folder}/`)).map(([path, bytes]) => [path.slice(folder.length + 1), bytes]))
+  const read = <T>(path: string, schema: z.ZodType<T>) => {
+    const bytes = tree.get(path)
+    if (bytes) return parse(path, bytes, schema, problems)
+    problems.push(`${path} is missing.`)
+    return { value: undefined, raw: undefined }
+  }
+
+  const meta = read('pack.yaml', PackFile)
+  const rubric = read('rubric.yaml', RubricFile)
+  const interviewer = tree.get('interviewer.md')?.toString('utf8').trim() ?? ''
+  if (!tree.has('interviewer.md')) problems.push('interviewer.md is missing.')
+  else if (!interviewer) problems.push('interviewer.md is empty.')
+  for (const id of repeated(list(get(rubric.raw, 'areas')).map((area) => get(area, 'id')))) {
+    problems.push(`rubric.yaml: the area id "${id}" is used more than once.`)
+  }
+
+  // The checks below read what was written, not what passed the schema, so that one bad field
+  // doesn't hide the other problems.
+  const listed = texts(get(meta.raw, 'stages'))
+  for (const id of repeated(listed)) problems.push(`pack.yaml: the stage "${id}" is listed more than once.`)
+  const order = [...new Set(listed)]
+  const stageFiles = under('stages')
+  for (const path of stageFiles.keys()) {
+    if (!/^[^/]+\.yaml$/.test(path)) problems.push(`stages/${path} is not a stage file. Stage files are named stages/<id>.yaml.`)
+    else if (!order.includes(path.slice(0, -5))) problems.push(`stages/${path} is not listed under stages in pack.yaml.`)
+  }
+  const stages = order.map((id) => {
+    if (stageFiles.has(`${id}.yaml`)) return { id, ...read(`stages/${id}.yaml`, StageFile) }
+    problems.push(`stages/${id}.yaml is missing, but pack.yaml lists the stage "${id}".`)
+    return { id, value: undefined, raw: undefined }
+  })
+
+  checkStages(meta.raw, stages, problems)
+  const files = checkCode(meta.raw, stages, under, problems)
+
+  if (problems.length > 0 || !meta.value || !rubric.value) return { ok: false, problems }
+  const hash = createHash('sha256')
+  for (const [path, bytes] of tree) hash.update(`${path}\0${bytes.length}\0`).update(bytes)
+  return {
+    ok: true,
+    pack: {
+      id: basename(dir),
+      dir,
+      hash: hash.digest('hex'),
+      meta: meta.value,
+      interviewer,
+      rubric: rubric.value,
+      stages: stages.map((stage) => ({ ...stage.value!, id: stage.id })),
+      files,
+    },
+  }
+}
+
+type RawStage = { id: string; raw: unknown }
+
+function checkStages(meta: unknown, stages: RawStage[], problems: string[]) {
+  const order = stages.map((stage) => stage.id)
+  const statement = get(meta, 'statement')
+  const minutes = get(meta, 'minutes')
+  const keys = stages.flatMap((stage, at) =>
+    list(get(stage.raw, 'answers')).map((answer) => ({ key: get(answer, 'key'), at })),
+  )
+  for (const key of repeated(keys.map((one) => one.key))) {
+    problems.push(`The answer key "${key}" is used more than once in the pack.`)
+  }
+  for (const name of repeated(stages.flatMap((stage) => casesOf(stage).map((one) => one.name)))) {
+    problems.push(`The case name "${name}" is used more than once in the pack.`)
+  }
+
+  let last = 0
+  stages.forEach((stage, at) => {
+    if (!stage.raw) return
+    const file = `stages/${stage.id}.yaml`
+    const has = get(stage.raw, 'statement') !== undefined
+    if (statement === 'shown' && !has) problems.push(`${file}: statement is missing, and pack.yaml says the statement is shown.`)
+    if (statement === 'spoken' && has) problems.push(`${file}: statement must be left out, because pack.yaml says the statement is spoken.`)
+
+    const target = get(stage.raw, 'target_minute')
+    if (typeof target === 'number') {
+      if (at > 0 && target <= last) problems.push(`${file}: target_minute must be later than the stage before it (${last}).`)
+      if (typeof minutes === 'number' && target > minutes) {
+        problems.push(`${file}: target_minute is ${target}, past the end of the interview (${minutes} minutes).`)
+      }
+      last = target
+    }
+
+    for (const { name, needs, until } of casesOf(stage)) {
+      const one = typeof name === 'string' ? `case "${name}"` : 'a case with no name'
+      for (const need of needs) {
+        const from = keys.find(({ key }) => key === need)
+        if (!from) problems.push(`${file}: ${one} needs the answer "${need}", which no stage has.`)
+        else if (from.at > at) {
+          problems.push(`${file}: ${one} needs the answer "${need}", which belongs to a later stage (${order[from.at]}).`)
+        }
+      }
+      if (until === undefined) continue
+      if (!order.includes(until)) problems.push(`${file}: ${one} has until: ${until}, which is not a stage.`)
+      else if (order.indexOf(until) < at) problems.push(`${file}: ${one} has until: ${until}, a stage before its own.`)
+    }
+  })
+}
+
+function checkCode(
+  meta: unknown,
+  stages: RawStage[],
+  under: (folder: string) => Map<string, Buffer>,
+  problems: string[],
+): Record<string, string> {
+  const type = get(meta, 'type')
+  const files = under('files')
+  const tests = under('tests')
+  const reference = under('reference')
+  const cases = stages.flatMap((stage, at) => casesOf(stage).map((one) => ({ ...one, at })))
+
+  if (type === 'technical') {
+    for (const field of ['code', 'tests']) {
+      if (get(meta, field) !== undefined) problems.push(`pack.yaml: a technical pack has no ${field}. Remove it.`)
+    }
+    for (const [folder, inside] of Object.entries({ files, tests, reference })) {
+      if (inside.size > 0) problems.push(`A technical pack has no ${folder}/ folder. Remove it.`)
+    }
+    if (cases.length > 0) problems.push('A technical pack has no test cases. Remove cases from its stages.')
+    if (get(meta, 'pair') === true) problems.push('pack.yaml: pair must be false in a technical pack, since there is no code.')
+    return {}
+  }
+
+  if (type === 'coding' || type === 'repo') {
+    if (get(meta, 'code') === undefined) problems.push(`pack.yaml: code is missing. A ${type} pack needs it.`)
+    if (cases.length === 0) problems.push(`A ${type} pack needs at least one test case in its stages.`)
+    else {
+      if (get(meta, 'tests') === undefined) problems.push('pack.yaml: tests is missing, but the stages have cases.')
+      if (tests.size === 0) problems.push('The tests/ folder is missing or empty, but the stages have cases.')
+    }
+  }
+
+  const open = get(get(meta, 'code'), 'open')
+  if (typeof open === 'string' && !files.has(open)) problems.push(`pack.yaml: code.open is ${open}, which is not in files/.`)
+  if ([...files.keys()].some((path) => path.startsWith('tests/'))) {
+    problems.push('files/tests/ is not allowed, because the hidden tests are copied to tests/.')
+  }
+  const total = [...files.values()].reduce((sum, bytes) => sum + bytes.length, 0)
+  if (total > FILES_CAP) {
+    problems.push(`files/ holds ${Math.ceil(total / 1024)} KB. The most allowed is 600 KB, because the interviewer reads all of it.`)
+  }
+
+  const order = stages.map((stage) => stage.id)
+  const solved = new Set<string>()
+  for (const path of reference.keys()) {
+    const id = path.split('/')[0]!
+    if (path.includes('/') && order.includes(id)) solved.add(id)
+    else problems.push(`reference/${path} is not in a folder named after a stage.`)
+  }
+  order.forEach((id, now) => {
+    const active = cases.some((one) => one.at <= now && (one.until === undefined || order.indexOf(one.until) >= now))
+    if (active && !solved.has(id)) problems.push(`reference/${id}/ is missing. It must solve everything up to the stage "${id}".`)
+  })
+  for (const [path, bytes] of reference) textOf(`reference/${path}`, bytes, problems)
+
+  return Object.fromEntries([...files].map(([path, bytes]) => [path, textOf(`files/${path}`, bytes, problems)]))
+}
+
+export function textOf(path: string, bytes: Buffer, problems: string[]): string {
+  try {
+    if (bytes.includes(0)) throw new Error()
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replaceAll('\r\n', '\n')
+  } catch {
+    problems.push(`${path} is not a text file. Only UTF-8 text is allowed there.`)
+    return ''
+  }
+}
+
+function casesOf(stage: RawStage) {
+  return list(get(stage.raw, 'cases')).map((one) => {
+    const until = get(one, 'until')
+    return {
+      name: get(one, 'name'),
+      needs: texts(get(one, 'needs')),
+      until: typeof until === 'string' ? until : undefined,
+    }
+  })
+}
+
+function get(value: unknown, name: string | number): unknown {
+  return typeof value === 'object' && value !== null ? (value as Record<string | number, unknown>)[name] : undefined
+}
+
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+const texts = (value: unknown): string[] => list(value).filter((one) => typeof one === 'string')
+const repeated = (values: unknown[]) =>
+  new Set(values.filter((one, at) => typeof one === 'string' && values.indexOf(one) !== at))
+
+function parse<T>(path: string, bytes: Buffer, schema: z.ZodType<T>, problems: string[]) {
+  // The first line of a YAML error has the reason and the place. The rest is a picture of the text.
+  const invalid = (error: Error) => problems.push(`${path} is not valid YAML. ${error.message.split('\n')[0]}`)
+  const document = parseDocument(textOf(path, bytes, problems))
+  document.errors.forEach(invalid)
+  let raw: unknown
+  try {
+    if (document.errors.length === 0) raw = document.toJS()
+  } catch (error) {
+    invalid(error as Error)
+  }
+  if (raw === undefined) return { value: undefined, raw }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    problems.push(`${path} ${raw === null ? 'is empty' : 'must be a set of fields'}.`)
+    return { value: undefined, raw: undefined }
+  }
+  const result = schema.safeParse(raw)
+  if (result.success) return { value: result.data, raw }
+  for (const issue of result.error.issues) problems.push(...explain(path, issue, raw))
+  return { value: undefined, raw }
+}
+
+const KINDS: Record<string, string> = {
+  string: 'text',
+  number: 'a number',
+  int: 'a whole number',
+  boolean: 'true or false',
+  array: 'a list',
+  object: 'a set of fields',
+}
+
+function explain(path: string, issue: z.core.$ZodIssue, raw: unknown): string[] {
+  const where = issue.path.reduce<string>(
+    (name, part) => (typeof part === 'number' ? `${name}[${part}]` : name ? `${name}.${String(part)}` : String(part)),
+    '',
+  )
+  const value = issue.path.reduce<unknown>((inside, part) => get(inside, part as string | number), raw)
+  if (issue.code === 'unrecognized_keys') {
+    return issue.keys.map((key) => `${path}: ${where ? `${where}.` : ''}${key} is not a known field.`)
+  }
+  const say = (what: string) => [`${path}: ${where} ${what}`]
+  if (value === undefined) return say('is missing.')
+  if (value === null) return say('is empty.')
+  if (issue.code === 'invalid_value') return say(`must be one of: ${issue.values.join(', ')}.`)
+  if (issue.code === 'invalid_type') return say(`must be ${KINDS[issue.expected] ?? issue.expected}.`)
+  if (issue.code === 'too_small') {
+    if (issue.origin === 'string') return say('is empty.')
+    if (issue.origin === 'array') return say(`needs at least ${issue.minimum}.`)
+    return say(`must be ${issue.inclusive ? 'at least' : 'more than'} ${issue.minimum}.`)
+  }
+  if (issue.code === 'too_big') return say(issue.origin === 'array' ? `has more than ${issue.maximum}.` : `must be at most ${issue.maximum}.`)
+  return say(`is not right: ${issue.message}.`)
+}

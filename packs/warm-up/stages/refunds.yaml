@@ -1,0 +1,38 @@
+title: Refunds
+target_minute: 14
+say: >-
+  Okay, one change. A negative amount isn't ignored anymore. It's a refund, so it comes out of that
+  person's total. A total can never go below zero.
+statement: |
+  ## Refunds
+
+  The rule for amounts that aren't positive changes.
+
+  - A negative amount passed to `add` is a refund. It comes out of that person's total.
+  - A total never goes below zero. A refund larger than the total leaves it at zero.
+  - An amount of zero still does nothing.
+
+  ```cpp
+  jar.add("ana", 500);
+  jar.add("ana", -200);
+  jar.total("ana");  // 300
+  ```
+answers:
+  - key: refund_stranger
+    about: What a refund does for someone who isn't in the jar
+    answer: Nothing at all. They still aren't in the jar afterwards.
+check:
+  ask: Someone has three hundred, and I refund five hundred, then add one hundred. What does total say, and why?
+  expect: >-
+    One hundred. The refund stops at zero, so the extra two hundred is not remembered.
+probes:
+  - If they clamp inside total instead of inside add, ask what happens to the next tip after a large refund.
+  - If the old check for amounts that aren't positive is still there, ask them to walk through a refund line by line.
+cases:
+  - name: refund
+    try: add five hundred, refund two hundred, and ask for the total
+  - name: refund_too_large
+    try: refund more than the person has, then add one hundred
+  - name: refund_stranger
+    try: refund someone who never got a tip, then ask for their total
+    needs: [refund_stranger, missing_person]

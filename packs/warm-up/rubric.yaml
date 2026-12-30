@@ -1,0 +1,33 @@
+areas:
+  - id: correctness
+    name: Correctness
+    weight: 4
+    levels:
+      miss: Stage one never worked. A tip added for a person did not come back from total.
+      thin: Stage one worked, but refunds in stage two were wrong or never finished.
+      solid: Both stages worked by the end, with at least one bug that the interviewer had to point at.
+      strong: Both stages worked, and the candidate found every one of their own bugs before the interviewer mentioned it.
+  - id: clarifying
+    name: Asking about gaps
+    weight: 2
+    levels:
+      miss: Never asked what total returns for a person who isn't in the jar, and never said they were assuming something.
+      thin: Said out loud what they assumed for a missing person, but did not ask.
+      solid: Asked what total returns for a missing person, after writing code that guessed.
+      strong: Asked what total returns for a missing person before writing total.
+  - id: testing
+    name: Checking their own work
+    weight: 2
+    levels:
+      miss: Never ran the code.
+      thin: Ran the code, but only with ordinary tips for one or two people.
+      solid: Ran at least one edge case, such as a missing person or a tip that isn't positive.
+      strong: Ran a missing person, a tip that isn't positive, and a refund larger than the total.
+  - id: explaining
+    name: Explaining
+    weight: 1
+    levels:
+      miss: Did not answer the question asked at the end of either stage.
+      thin: Answered one of the two, or answered with something the code doesn't do.
+      solid: Answered both, and both answers match the code.
+      strong: Answered both, both match the code, and gave the reason for at least one choice without being asked.

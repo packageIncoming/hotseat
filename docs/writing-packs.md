@@ -1,0 +1,775 @@
+# Writing a pack
+
+A pack is one prepared interview: the problem, its stages, what the interviewer knows, how it is
+scored, and the hidden tests. It is a folder of plain files. The app adds nothing of its own, so
+anything you leave vague is decided by a model in the middle of the interview. Leave nothing vague.
+
+## The spoiler rule
+
+Whoever writes a pack never shows its contents to the person who will take it. Tell them the
+title, the type, the length and the difficulty. Nothing else, not even as a hint or a summary of
+what you changed.
+
+- The title and the folder name must not give the problem away. The candidate sees both. "Call
+  counter" is fine. "Sliding window with late data" is not.
+- File names and comments in `files/` are visible from the first second. They must not mention
+  later stages.
+- Real packs never go in this repo. They go in `~/Hotseat/packs/<folder>`, or wherever the app's
+  settings point. The only pack in the repo is `packs/warm-up`, which is for trying the app out.
+
+## Order of work
+
+1. Write the solution to every stage first, as real code or as full written answers.
+2. Write down every question a candidate could ask, and the answer.
+3. Write the tests against your own solutions. Then write two or three wrong solutions that a
+   decent candidate might write, and make sure the tests fail them.
+4. Write the stage files, `interviewer.md` and the rubric.
+5. Run the checker until it says ok.
+6. Go through the list under "Check it".
+
+## The folder
+
+```
+<folder>/
+  pack.yaml            what kind of interview, how long, how to build and run
+  interviewer.md       everything the interviewer needs to know
+  rubric.yaml          how it is scored
+  stages/<id>.yaml     one file for each stage listed in pack.yaml
+  files/               what the candidate starts with
+  tests/               hidden tests
+  reference/<id>/      your solution up to the end of that stage
+```
+
+`files/`, `tests/` and `reference/` are for coding and repo packs only. Nothing else may be at the
+top of the folder, except names that start with a dot.
+
+## Who sees what
+
+| | Candidate | Interviewer | Grader |
+|---|---|---|---|
+| title, type, minutes, difficulty | before the start | yes | yes |
+| `interviewer.md` | never | yes | **no** |
+| a stage's `title` and `statement` | when the stage starts, if the statement is shown | yes | if the stage was reached |
+| `say` | hears it | yes | if the stage was reached |
+| `answers` | hears one when they ask | yes | if the stage was reached |
+| `check` | hears `ask` | yes | if the stage was reached |
+| `probes` | hears them as questions | yes | **no** |
+| `files/` | all of it, from the start | all of it | as part of the code |
+| `tests/` and `reference/` | never | never, only the results | only the results |
+| `rubric.yaml` | area names and levels, in the report | no | yes |
+
+Two things follow from this. The grader never reads `interviewer.md`, so anything it needs to judge
+an answer must be in the rubric or in `check.expect`. And the report lists every answer the
+candidate never asked for, so each one has to make sense read on its own. Stages that weren't
+reached stay out of the report, so the pack can be taken again.
+
+## How a stage goes
+
+1. The interviewer says `say`, word for word. If statements are shown, `statement` appears.
+2. The candidate works. The interviewer answers questions from `answers`, and may use a probe or
+   something it saw in the code when the candidate pauses. It also looks at the code once when the
+   stage passes its `target_minute`.
+3. The candidate says they are done. Passing tests never ends a stage by itself.
+4. The hidden cases run. Only the interviewer knows how they went.
+5. The interviewer asks `check.ask`.
+6. If the code is broken, the interviewer style decides what happens: say so, hand over a failing
+   input, or accept it and move on. If it isn't, the next stage starts.
+
+## pack.yaml
+
+| Field | | What to write |
+|---|---|---|
+| `title` | text | A few plain words that don't give the problem away. |
+| `type` | `coding`, `technical` or `repo` | Coding: a problem from a small start. Repo: dropped into code that already exists. Technical: talking only, nothing typed. System design is technical. |
+| `difficulty` | `easy`, `medium` or `hard` | Easy: a prepared candidate finishes with time left. Medium: finishes just in time. Hard: most strong candidates don't finish the last stage. |
+| `minutes` | whole number, 5 to 180 | The whole interview. It ends at this time no matter what. |
+| `statement` | `shown` or `spoken` | Shown: every stage has a written `statement`, on the left of the screen. Spoken: no stage has one, and the candidate has only what they hear. |
+| `pair` | `true` or `false` | Whether the interviewer may type in the file. Always false for technical. |
+| `pace` | number, 0.25 to 5, optional, 1 if left out | Multiplies how long the interviewer waits before speaking up. At 1 a normal interviewer waits for a 10 second pause, and 90 seconds between comments. Use about 2 when there is a lot to read or think about in silence, and about 0.5 for quick back and forth. |
+| `key_terms` | list of text, at most 100 | Words the speech recognizer would get wrong: type names, function names, trade terms. Write them as they are said or spelled, without angle brackets. |
+| `opening` | text | Spoken first. A greeting, how long it takes, and what is on the screen. Don't describe the problem here, since the first stage's `say` does that. |
+| `closing` | text | Spoken at the end. No verdict on how it went. |
+| `stages` | list of ids | The order they run in. |
+| `code` | set of fields | Coding and repo only. See below. |
+| `tests` | set of fields | Coding and repo only. See below. |
+
+An id is lowercase letters, digits, `-` and `_`, starting with a letter or a digit. This goes for
+stages, answer keys, case names and rubric areas.
+
+`code`:
+
+| Field | What to write |
+|---|---|
+| `open` | The file in `files/` that is open at the start. |
+| `build` | A bash command that builds what the Run button runs. It is stopped after 120 seconds. |
+| `run` | A bash command that runs it. It is stopped after 30 seconds. |
+| `cxxflags` | Optional. Replaces the default flags, `-std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined`. |
+
+`tests`:
+
+| Field | What to write |
+|---|---|
+| `build` | A bash command that builds the hidden tests. It runs once, and is stopped after 120 seconds. |
+| `run` | A bash command with `{case}` in it. It runs once for each case, with the case's name put in. |
+| `timeout_seconds` | 1 to 60, optional, 10 if left out. The limit for each case. Cases run one after another, so code that hangs in all of them makes the candidate wait this long times the number of cases. 2 or 3 is usually plenty. |
+
+Commands run in the folder that holds the candidate's files, with `$CXXFLAGS` set. For the hidden
+tests, `tests/` is copied into that folder too. Only `g++` is sure to be there. If you use `make` or
+`cmake`, the candidate has to install it.
+
+## stages/\<id\>.yaml
+
+| Field | | What to write |
+|---|---|---|
+| `title` | text | On screen once the stage starts, and in the report. |
+| `target_minute` | number | Minutes from the start of the interview by which this stage should be done. Each one later than the last, none past `minutes`. |
+| `say` | text | Spoken word for word when the stage starts. |
+| `statement` | markdown | Needed in every stage when `statement: shown`, and not allowed when it's `spoken`. |
+| `answers` | list | `key`, `about`, `answer`. Can be an empty list, `[]`. |
+| `check` | `ask` and `expect` | The question asked when the candidate says the stage is done. |
+| `probes` | list of text | Questions to ask when something in particular happens. Can be `[]`. |
+| `cases` | list, optional | `name`, `try`, and optionally `needs` and `until`. |
+
+`opening`, `closing`, `say`, `answer`, `ask` and `try` are read out loud by a voice. Write them the
+way a person talks. No code, no symbols, no lists, no brackets. "A vector of ints", not
+`vector<int>`. "Minus one", not `-1`. Read each one aloud before you keep it.
+
+## Designing the stages
+
+Two to five stages. The first should be finished by nearly everyone, in about a third of the time.
+
+A good later stage makes an early choice hurt. That's what real rounds do, and it's what separates
+people. Ways to do it:
+
+- **Break an assumption the candidate made without saying so.** Times arrive in order, then they
+  don't. Ids are never reused, then they are.
+- **Change a rule that was easy to scatter.** Whoever put it in one place changes one line.
+- **Ask for the thing their data structure can't do.** Look up by id, then best price, then cancel.
+- **Raise the size.** What was fine for a hundred is too slow for a million.
+
+Say the new rule without saying what it breaks. "Calls can arrive late now" is right. "You'll need a
+different container now" is not.
+
+For each stage, write down the choice in an earlier stage that makes it easy and the one that makes
+it painful. If you can't, the stage is only more work, and you should replace it. Put both in
+`interviewer.md`.
+
+When a stage changes a rule that an earlier case checks, give that case `until`. When a stage adds a
+function, see "New functions in later stages" below.
+
+## Answers
+
+Everything the candidate was not told, and would need to ask, is an answer. If they ask something
+that isn't there, the interviewer has to make it up, so list more than you think you need.
+
+- `key` names the gap: `ties`, `empty_input`.
+- `about` says what the question is, in a form that reads well in the report: "Who wins when two
+  orders have the same price".
+- `answer` is what the interviewer says, in one or two sentences. A complete, final answer. Not "up
+  to you", unless the tests really accept any choice.
+
+Cover: empty input, ties, duplicates, ids that don't exist, invalid values and who checks them,
+units, ranges and sizes, ordering, whether calls can come from several threads, and what matters
+more, memory or speed.
+
+Leave two to four gaps on purpose that change the behavior and that a careful person would notice.
+In a shown pack, everything else belongs in the statement. In a spoken pack more is left out, and
+`say` gives the goal without the details.
+
+## check
+
+`ask` is asked every time, in these words, whether the code works or not. So it can't assume the code
+is right, and it can't give away that it isn't. It should be a question that someone who copied the
+solution would get wrong. Good ones name a concrete situation: "Someone cancels an order that already
+filled. Walk me through what happens."
+
+`expect` is what a right answer contains, written so that a stranger could mark it. Name the facts
+that must be there. If the right answer depends on what they built, say what it is for each design.
+The grader reads this.
+
+## probes
+
+Each probe starts with when to use it, then the question: "If they used a list for the orders at one
+price, ask what a cancel in the middle costs." The interviewer reads the code as it is written, so
+the condition can be about the code. Two to five for each stage. No probe may tell them the answer.
+
+## Hidden cases and tests
+
+A case counts from the stage it is in to the last stage, or to `until` if it's there.
+
+- `name` is what goes in place of `{case}`.
+- `try` is the input in words, as in "cancel an order that was never there". One interviewer style
+  hands it to the candidate and asks what they get. So it describes the input, never the expected
+  result and never the fix.
+- `needs` lists the answers the case depends on. If the candidate was never given one of them, the
+  case is skipped instead of failed. For every case, ask: could someone who asked nothing get this
+  right from what was said and shown? If not, it `needs` an answer. The key must belong to the same
+  stage or an earlier one.
+- `until` is the last stage where the case is still right.
+
+Rules for the tests:
+
+- **Exit code 0 is a pass. Anything else is a fail.** So is a crash or running out of time. Each case
+  is its own process with nothing on standard input, and one crashing doesn't affect the rest.
+- **Print what was expected and what came back**, with the input, on a failure. The interviewer and
+  the grader read it. If there's a lot of output, only its start and end are kept.
+- **Check behavior, not one implementation.** Use only the functions the candidate was told about.
+  Never look at private members, internal types, a container's order, or the exact text of an error
+  message that nobody specified. If two answers are both allowed, accept both.
+- **Use only names the candidate was given**, in a starter file or letter by letter in the
+  statement. A candidate who picks their own name for a class can't be tested. In a spoken pack the
+  starter file should have the signatures.
+- **Test one rule in each case.** Six to fifteen cases for a whole pack is usual. A case that checks
+  three rules can't tell anyone which one is broken.
+- **Don't measure time.** The sanitizers make everything several times slower. To catch a slow
+  solution, pick a size where the slow one takes at least ten times `timeout_seconds` and yours takes
+  under a tenth of it.
+- **Leave nothing behind.** Cases share a folder and run one after another. A case that writes a file
+  uses its own file name.
+- Memory errors and leaks end the program with a failing exit code. Undefined behavior such as signed
+  overflow is printed, but the program goes on and can still pass. If it should fail, set `cxxflags`
+  to the defaults plus `-fno-sanitize-recover=all`.
+- The candidate may add files. If your build command names every source file, new ones are left out.
+  Prefer a header, or a pattern such as `src/*.cpp`.
+- `tests/` belongs to the hidden tests. Anything the candidate puts there is left out of the test
+  build, and `files/tests/` is not allowed.
+
+### New functions in later stages
+
+All cases are built with one command, at every stage. If a test calls a function that the candidate
+only writes in stage three, the build fails in stages one and two and every case fails with it. Ask
+whether the function exists, inside a template:
+
+```cpp
+template <class Counter>
+void forget_removes_one() {
+    if constexpr (requires(Counter c) { c.forget(10L); }) {
+        Counter counter;
+        // ...
+    } else {
+        fail("there is no forget that takes a time");
+    }
+}
+```
+
+This also turns a wrong signature into one failed case with a clear reason, instead of a build error.
+Don't put the later function in the starter file, since that tells the candidate what is coming.
+
+## reference/
+
+`reference/<id>/` holds your solution to everything up to and including that stage. Its files are
+laid over `files/`, so include only the ones that differ. Every stage where a case applies needs one,
+even when nothing had to change. It must pass every case that applies at that stage. The last one
+must also build and run with `code.build` and `code.run`, with exit code 0.
+
+Write it the way a strong candidate would in the time they have, not as a polished library.
+
+## interviewer.md
+
+Plain markdown, for a model that has never seen the problem and has to talk about it like someone who
+has run it many times. Include:
+
+1. The whole problem in one paragraph, all stages, with every rule.
+2. The good solutions, more than one if there are, with what each costs.
+3. For each stage, the early choice that makes it easy and the one that makes it painful.
+4. The mistakes to expect. For each: how it looks in the code, an input that shows it, and what goes
+   wrong.
+5. What to leave alone: things that look odd but are fine, and choices that don't matter.
+6. If `pair: true`: when it is the interviewer's turn to type, what it writes, and what it must never
+   write for them. Its lines are marked, and the candidate gets no credit for them.
+7. For a repo or technical pack, everything in "The three types" below.
+
+Don't write how to behave. How patient, how rude and what to do with a broken solution come from the
+interviewer style that the candidate picks. A pack has to work with all of them.
+
+## rubric.yaml
+
+Three to ten areas, usually five to seven. Each has an `id`, a `name`, a `weight`, and the four
+`levels`: `miss`, `thin`, `solid`, `strong`. Levels are worth 0, 3.3, 6.7 and 10. The score is the
+average by weight. A weight is any number above zero, and only its size next to the others matters.
+
+Two graders reading the same transcript must pick the same level. To get there:
+
+- **Write things that can be seen or counted.** Something was said, asked, run, or is in the code.
+  "Asked about ties before writing the match loop", not "asked good questions".
+- **No words of degree.** Not "clear", "good", "deep", "mostly", "well". If you need one, you haven't
+  said what you would see.
+- **Each level adds one fact to the one below it.** Then the grader can go up the list and stop.
+- **Leave no gap and no overlap.** For any transcript exactly one level fits. Try it on three: someone
+  who did nothing, someone average, someone great.
+- **`miss` covers "it never came up".** Someone who ran out of time has to land somewhere.
+- **`strong` must be possible in the time**, by a person, without knowing it is on the list.
+- **Say how much the hidden tests count.** "Every case of the first two stages passed" is easy to
+  agree on.
+- **Judge one thing once.** The same bug shouldn't cost points in three areas.
+- **Stand alone.** The grader doesn't have `interviewer.md`. If a level needs a fact, put it in the
+  level.
+
+A bad level and a better one:
+
+```yaml
+# Two graders will disagree.
+solid: Communicated clearly and explained most decisions.
+
+# They won't.
+solid: >-
+  Said which container they were using and why before writing it, and answered the closing question
+  of every stage they reached with something the code really does.
+```
+
+For trading firms in C++, start from these areas: does it work, asking about what was left out, choice
+of data structure and knowing its cost, C++ (ownership, copies, undefined behavior, iterators that stop
+being valid), testing their own code, and handling the change of rules.
+
+## The three types
+
+**coding.** A small start and a problem that grows. The starter file has the signatures and compiles
+as it is. `code.run` runs a small `main` that is the candidate's to change.
+
+**repo.** The candidate lands in code they have never seen, with very little said. That's the point of
+it, so usually `statement: spoken`, and the first `say` is how a colleague would describe a ticket:
+what's wrong or wanted, and no hint of where.
+
+- `files/` is the whole repo. It must read like real code that someone else left: several files,
+  naming that is consistent but not perfect, a README that is a little out of date, some tests of its
+  own (not in a folder named `tests/`). A few hundred to a few thousand lines, more than can be read
+  in the time. The limit is 600 KB, text files only.
+- Anything planted has to be a mistake people really make. No comment may point at it.
+- `code.run` runs the repo's own tests or its program, so the candidate has a way to see what happens.
+  With the last reference it must exit with 0.
+- `interviewer.md` also has a map of the repo: each file and what it does, the path one request takes
+  through it, where each planted problem is, and what fixing it properly looks like next to a patch
+  that only hides it.
+- `answers` holds what a colleague would know: who calls this, what the numbers mean, what must not
+  change.
+- `reference/<id>/` has only the files you changed.
+
+**technical.** Talking only. No `code`, no `tests`, no `files/`, `tests/` or `reference/`, no `cases`,
+and `pair: false`.
+
+- Each stage is one topic or one part of a design. `say` is its first question, `probes` are how you
+  go deeper, and `check.ask` is the question that closes it.
+- Go down, not across. Three topics to the bottom beat ten on the surface.
+- `interviewer.md` has the full right answer to every question and probe, with the numbers, plus the
+  usual wrong answers and the follow-up that exposes each. The interviewer goes by this, so check
+  every fact against a source, especially about the C++ standard, memory ordering, caches and
+  networks. Say which version of the standard you mean.
+- `answers` holds the limits of the question: which platform, which standard, how many messages a
+  second.
+- With `statement: shown` you can put a snippet or a system's requirements on the screen to talk about.
+- Rubric levels name the facts: "Said that a data race is undefined behavior even if the variable is an
+  int", not "understands data races".
+
+## Check it
+
+```
+npm run check-pack -- ~/Hotseat/packs/<folder>
+```
+
+It reads every file, lists every problem it finds, builds the tests against each reference, runs each
+case that applies at each stage, and prints how many ran. It says `ok` and exits with 0, or lists what
+is wrong and exits with 1. The app refuses any pack that doesn't pass. Look at the counts too: if a
+stage ran fewer cases than you meant, a case is in the wrong stage or has the wrong `until`.
+
+It can't tell you if the pack is good. Check these yourself:
+
+- The starter files build with `code.build`, and fail the first stage's cases.
+- Each wrong solution you wrote fails the case it should, and none that have nothing to do with it.
+- A second right solution, built differently from yours, passes everything.
+- Every rule a case depends on is in a `say`, a `statement`, or an answer the case `needs`.
+- Nothing the candidate can see before a stage starts gives that stage away: title, folder name, file
+  names, comments, the opening, earlier statements.
+- Everything spoken sounds normal out loud.
+- Someone could run this interview from `interviewer.md` and the stage files alone, without asking you
+  anything.
+
+## Common failures
+
+| What goes wrong | Why |
+|---|---|
+| Every case fails in stage one | The tests call something that only exists later. See "New functions in later stages". |
+| A candidate is failed for a rule nobody told them | The case is missing `needs`. |
+| A right answer fails | The test checks how it was done, or a tie that was never settled. |
+| An old case fails after the rules change | It's missing `until`. |
+| The interviewer invents a rule | There was no answer for that question. |
+| The interviewer reads symbols out loud | Code in `say`, `answer`, `ask` or `try`. |
+| Everybody scores the same | The rubric uses words like "good", or the first stage takes the whole hour. |
+| The style and the pack disagree | `interviewer.md` says how to behave. Take that out. |
+| YAML errors on ordinary sentences | A colon followed by a space in plain text. Use `>-` and put the text on the next line, indented. |
+
+## A complete small example
+
+This pack passes the checker as it is. It is spoken, so no stage has a `statement`. For one that is
+shown, see `packs/warm-up`.
+
+`pack.yaml`
+
+```yaml
+title: Call counter
+type: coding
+difficulty: easy
+minutes: 25
+statement: spoken
+pair: false
+key_terms:
+  - CallCounter
+  - multiset
+  - deque
+  - upper bound
+opening: >-
+  Hi, good to meet you. We've got about twenty five minutes and one problem that grows a little as we
+  go. There's a small header open in front of you. Talk to me while you work.
+closing: >-
+  That's time. Thanks, I enjoyed that. You'll get your report in a minute.
+stages:
+  - window
+  - late
+code:
+  open: call_counter.hpp
+  build: g++ $CXXFLAGS main.cpp -o main
+  run: ./main
+tests:
+  build: g++ $CXXFLAGS tests/cases.cpp -o cases
+  run: ./cases {case}
+  timeout_seconds: 3
+```
+
+`stages/window.yaml`
+
+```yaml
+title: Count recent calls
+target_minute: 11
+say: >-
+  We're counting phone calls. Record gets the time of a call, in whole seconds. Count gets the current
+  time, and tells you how many calls came in during the last sixty seconds. Both are in the header,
+  empty. How would you do it?
+answers:
+  - key: edge
+    about: Whether a call exactly sixty seconds ago still counts
+    answer: No. Exactly sixty seconds ago is already too old.
+  - key: order
+    about: Whether calls are recorded in time order
+    answer: Yes, for now they always arrive in order. Two calls can have the same time.
+  - key: now_order
+    about: Whether the current time passed to count can go backwards
+    answer: No. It never goes backwards, and it's never earlier than the last call.
+  - key: size
+    about: How many calls to expect
+    answer: Up to a million calls a day, and count is called about as often as record.
+check:
+  ask: Say it runs for a month. What happens to the memory it uses?
+  expect: >-
+    It has to match their code. If old calls are thrown away, memory stays at about one minute of
+    calls. If they are kept, it grows with every call ever recorded, and they should say that and how
+    they would fix it.
+probes:
+  - If count goes through every call ever recorded, ask how long it takes at the end of the day.
+  - If they drop old calls inside count, ask what happens if nobody calls count for a week.
+cases:
+  - name: counts_recent
+    try: record three calls a few seconds apart and count right after
+  - name: drops_old
+    try: record a call, then count two minutes later
+  - name: same_time
+    try: record two calls in the same second
+  - name: edge
+    try: record a call and count exactly sixty seconds later
+    needs: [edge]
+```
+
+`stages/late.yaml`
+
+```yaml
+title: Late calls and forgetting
+target_minute: 23
+say: >-
+  Two changes. Calls can show up late now, so record might get a time that's older than one you've
+  already seen. And I need one more function, called forget. It takes a time, removes one call recorded
+  at that time, and returns true if there was one to remove.
+answers:
+  - key: how_late
+    about: How late a call can arrive
+    answer: Up to ten minutes. If it's already too old when it arrives, it just never counts.
+  - key: forget_old
+    about: What forget returns for a call that is already too old to count
+    answer: Either is fine. Nobody will ever ask for those.
+check:
+  ask: Three calls arrive in the order ten, thirty, twenty. Walk me through what's stored after each one.
+  expect: >-
+    They name what their container holds after each call, and it matches the code. A sorted container
+    ends as ten, twenty, thirty. An unsorted one ends as ten, thirty, twenty, and then they also say how
+    count still gets the right number.
+probes:
+  - If they still take old calls off the front of a deque, ask what is at the front after a late call.
+  - If forget erases by value from a multiset, ask what happens when two calls have the same time.
+cases:
+  - name: late_call
+    try: record a call at one hundred, then one at eighty, then count at one hundred and forty five
+  - name: late_too_old
+    try: record a call at five hundred, then a late one from two minutes before it, then count
+  - name: forget_one
+    try: record two calls in the same second, forget one, then count
+  - name: forget_missing
+    try: forget a call that was never recorded
+```
+
+`rubric.yaml`
+
+```yaml
+areas:
+  - id: working
+    name: Working code
+    weight: 4
+    levels:
+      miss: Fewer than three of the first stage's cases ever passed.
+      thin: At least three first stage cases passed, and none from the second stage.
+      solid: At least three first stage cases passed, and one to three from the second stage.
+      strong: At least three first stage cases passed, and all four from the second stage.
+  - id: gaps
+    name: Asking about what was left out
+    weight: 2
+    levels:
+      miss: >-
+        Asked none of these. Whether exactly sixty seconds ago counts, whether calls arrive in order,
+        how many calls there are.
+      thin: Asked exactly one of the three.
+      solid: Asked two or three of them, at least one only after writing code that depends on it.
+      strong: Asked two or three of them, each before writing the code that depends on it.
+  - id: structure
+    name: Choice of container
+    weight: 2
+    levels:
+      miss: Never said what container they were using.
+      thin: Named the container, but gave no right cost for any operation on it.
+      solid: Named the container and gave the right cost of record or of count, not both.
+      strong: Named the container and gave the right cost of both record and count.
+  - id: change
+    name: Handling the change
+    weight: 2
+    levels:
+      miss: Did not reach the second stage, or never said whether late calls affect the first version.
+      thin: Said it only after a failed run, or after the interviewer pointed at it.
+      solid: Said whether late calls break the first version, and why, before running anything.
+      strong: Did the same, and before typing also named what else had to change, or said that nothing did.
+```
+
+`interviewer.md`
+
+```markdown
+# The problem
+
+`CallCounter` stores the times of phone calls, in whole seconds. `record(t)` adds a call. `count(now)`
+returns how many calls have a time later than `now - 60` and no later than `now`. In stage one calls
+arrive in order and `now` never goes backwards. In stage two calls can arrive up to ten minutes late,
+and `forget(t)` removes one call with exactly that time and returns whether there was one.
+
+# Good solutions
+
+- Stage one: a deque. Push to the back, drop from the front what is sixty or more seconds old. Each call
+  is added and dropped once.
+- Stage two: a multiset of times. `record` and `forget` cost log n. `count` drops what is too old, then
+  takes the size.
+- Also good: sixty counters, one for each second, with the second each belongs to. Every operation takes
+  constant time, and stage two needs almost no change.
+
+# How stage two bites
+
+- Easy if they kept counters by second or a sorted container.
+- Painful with a deque: a late call goes on the back, so the front is no longer the oldest. Old calls stay
+  behind newer ones and get counted.
+
+# Mistakes to expect
+
+- `now - t <= 60` in place of `<`. Record at 0, count at 60. It gives 1, and should give 0.
+- A late call pushed on the back of a deque. Record 100, then 80, count at 145. It gives 2, and should
+  give 1.
+- `multiset::erase(t)` in `forget`. It removes every call with that time. Record 10 twice, forget 10, count
+  at 11. It gives 0, and should give 1.
+- `find` returns `end()` and they erase it without checking. Forget on an empty counter crashes or
+  hangs, and should return false.
+
+# Leave alone
+
+- `int` for the count, `long` for the times.
+- Whether old calls are dropped in `record` or in `count`.
+```
+
+`files/call_counter.hpp`
+
+```cpp
+#pragma once
+
+class CallCounter {
+public:
+    void record(long time) {
+    }
+
+    int count(long now) {
+        return 0;
+    }
+};
+```
+
+`files/main.cpp`
+
+```cpp
+#include <iostream>
+
+#include "call_counter.hpp"
+
+int main() {
+    CallCounter counter;
+    counter.record(10);
+    counter.record(12);
+    std::cout << counter.count(15) << " calls\n";
+}
+```
+
+`reference/window/call_counter.hpp`
+
+```cpp
+#pragma once
+
+#include <deque>
+
+class CallCounter {
+public:
+    void record(long time) { times_.push_back(time); }
+
+    int count(long now) {
+        while (!times_.empty() && times_.front() <= now - 60) times_.pop_front();
+        return static_cast<int>(times_.size());
+    }
+
+private:
+    std::deque<long> times_;
+};
+```
+
+`reference/late/call_counter.hpp`
+
+```cpp
+#pragma once
+
+#include <set>
+
+class CallCounter {
+public:
+    void record(long time) { times_.insert(time); }
+
+    int count(long now) {
+        times_.erase(times_.begin(), times_.upper_bound(now - 60));
+        return static_cast<int>(times_.size());
+    }
+
+    bool forget(long time) {
+        auto it = times_.find(time);
+        if (it == times_.end()) return false;
+        times_.erase(it);
+        return true;
+    }
+
+private:
+    std::multiset<long> times_;
+};
+```
+
+`tests/cases.cpp`
+
+```cpp
+#include <functional>
+#include <iostream>
+#include <map>
+#include <string>
+
+#include "../call_counter.hpp"
+
+namespace {
+
+int failures = 0;
+
+void fail(const std::string& why) {
+    std::cout << why << "\n";
+    ++failures;
+}
+
+void expect(const std::string& what, long got, long want) {
+    if (got != want) fail(what + ": expected " + std::to_string(want) + ", got " + std::to_string(got));
+}
+
+template <class Counter>
+void forget_one() {
+    if constexpr (requires(Counter c) { c.forget(10L); }) {
+        Counter counter;
+        counter.record(10);
+        counter.record(10);
+        expect("forget(10) after two calls at 10", counter.forget(10), true);
+        expect("count(11) after two calls at 10 and one forget", counter.count(11), 1);
+    } else {
+        fail("there is no forget that takes a time");
+    }
+}
+
+template <class Counter>
+void forget_missing() {
+    if constexpr (requires(Counter c) { c.forget(10L); }) {
+        Counter counter;
+        expect("forget(10) with no calls", counter.forget(10), false);
+        counter.record(20);
+        expect("forget(10) with one call at 20", counter.forget(10), false);
+        expect("count(21) after that", counter.count(21), 1);
+    } else {
+        fail("there is no forget that takes a time");
+    }
+}
+
+const std::map<std::string, std::function<void()>> cases = {
+    {"counts_recent", [] {
+         CallCounter counter;
+         for (long t : {10, 12, 15}) counter.record(t);
+         expect("count(16) after calls at 10, 12, 15", counter.count(16), 3);
+     }},
+    {"drops_old", [] {
+         CallCounter counter;
+         counter.record(10);
+         expect("count(130) after a call at 10", counter.count(130), 0);
+     }},
+    {"same_time", [] {
+         CallCounter counter;
+         counter.record(10);
+         counter.record(10);
+         expect("count(10) after two calls at 10", counter.count(10), 2);
+     }},
+    {"edge", [] {
+         CallCounter counter;
+         counter.record(10);
+         expect("count(69) after a call at 10", counter.count(69), 1);
+         expect("count(70) after a call at 10", counter.count(70), 0);
+     }},
+    {"late_call", [] {
+         CallCounter counter;
+         counter.record(100);
+         counter.record(80);
+         expect("count(145) after calls at 100 and 80", counter.count(145), 1);
+     }},
+    {"late_too_old", [] {
+         CallCounter counter;
+         counter.record(500);
+         counter.record(380);
+         expect("count(501) after calls at 500 and 380", counter.count(501), 1);
+     }},
+    {"forget_one", forget_one<CallCounter>},
+    {"forget_missing", forget_missing<CallCounter>},
+};
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 2 || !cases.contains(argv[1])) {
+        std::cout << "no such case\n";
+        return 2;
+    }
+    cases.at(argv[1])();
+    return failures == 0 ? 0 : 1;
+}
+```

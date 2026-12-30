@@ -1,0 +1,29 @@
+title: Tip jar
+type: coding
+difficulty: easy
+minutes: 15
+statement: shown
+pair: true
+key_terms:
+  - tip jar
+  - std::map
+  - std::unordered_map
+  - refund
+  - cents
+opening: >-
+  Hey, thanks for making time. This is a short one, about fifteen minutes, in C++. The problem is
+  on your left and there's a header started for you. Take a second to read it, and ask me anything
+  that isn't clear before you start.
+closing: >-
+  Okay, that's our time. Thanks for walking me through it. You'll get a report in a minute.
+stages:
+  - jar
+  - refunds
+code:
+  open: tip_jar.hpp
+  build: g++ $CXXFLAGS main.cpp -o main
+  run: ./main
+tests:
+  build: g++ $CXXFLAGS tests/cases.cpp -o cases
+  run: ./cases {case}
+  timeout_seconds: 3

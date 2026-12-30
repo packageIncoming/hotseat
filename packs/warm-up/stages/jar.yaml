@@ -1,0 +1,52 @@
+title: Keep a total for each person
+target_minute: 7
+say: >-
+  So it's a tip jar. You add tips for people by name, and you can ask what anyone's total is.
+  Everything is in cents. Go ahead whenever you're ready.
+statement: |
+  ## Tip jar
+
+  Finish the `TipJar` class in `tip_jar.hpp`.
+
+  - `add(who, cents)` records a tip for that person.
+  - `total(who)` returns the sum of that person's tips.
+  - All amounts are whole cents.
+  - A tip of zero or less is ignored.
+
+  ```cpp
+  TipJar jar;
+  jar.add("ana", 500);
+  jar.add("ana", 250);
+  jar.total("ana");  // 750
+  ```
+
+  `main.cpp` is yours to try things in.
+answers:
+  - key: missing_person
+    about: What total returns for someone who isn't in the jar
+    answer: It returns minus one.
+  - key: name_case
+    about: Whether names that differ only in upper and lower case are the same person
+    answer: No, treat them as different people. Compare names exactly.
+  - key: sizes
+    about: How many people or how large the totals can get
+    answer: A few hundred people at most, and every total fits in an int.
+check:
+  ask: If I call total for someone and then call it again, does the first call change anything inside the jar?
+  expect: >-
+    The answer has to match their code. With find or contains, nothing changes. With operator[] in
+    total, the first call adds the person with a zero, and they should say so.
+probes:
+  - If total uses operator[], ask what the map looks like after total is called for a stranger.
+  - If they picked std::map or std::unordered_map without saying why, ask why that one.
+cases:
+  - name: one_person
+    try: add two tips for the same person and ask for their total
+  - name: two_people
+    try: add tips for two different people and check that they don't mix
+  - name: ignores_negative
+    try: add a tip of minus one hundred for someone who already has five hundred
+    until: jar
+  - name: missing_person
+    try: ask for the total of someone who never got a tip
+    needs: [missing_person]
