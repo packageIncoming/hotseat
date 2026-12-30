@@ -1,0 +1,96 @@
+import type { Style } from '../pack/schema.ts'
+import type { RunResult, TestResult } from '../run/types.ts'
+
+export type Who = 'you' | 'interviewer'
+
+// One entry per line of a file. The grader gives no credit for the interviewer's lines.
+export type Authors = Who[]
+
+export type Clock = {
+  now(): number
+  after(ms: number, fn: () => void): () => void
+}
+
+// The whole session is this list, saved as it grows. The transcript, the timeline, the code
+// history and the report are all read from it. `at` is milliseconds since the start.
+export type SessionEvent = { at: number } & (
+  | { type: 'started'; packId: string; packHash: string; styleId: string; date: string }
+  | { type: 'said'; id: string; who: Who; text: string; unprompted: boolean; cutShort: boolean }
+  | { type: 'stage_started'; stageId: string }
+  | { type: 'stage_done'; stageId: string; moved: 'passed' | 'broken' | 'untested' }
+  | { type: 'sent_back'; stageId: string; how: 'tell' | 'nudge'; caseName: string }
+  | { type: 'code'; id: string; path: string; text: string; authors: Authors }
+  | { type: 'run'; result: RunResult }
+  | { type: 'tests'; stageId: string; result: TestResult }
+  | { type: 'told'; key: string }
+  | { type: 'notes'; notes: Note[] }
+  | { type: 'problem'; message: string }
+  | { type: 'ended'; why: 'finished' | 'time' | 'stopped' }
+)
+
+// Private to the interviewer. Never shown to the candidate or the grader.
+export type Note = {
+  id: string
+  kind: 'bug' | 'question' | 'strength'
+  where: string
+  what: string
+  ask: string
+  status: 'open' | 'raised' | 'gone'
+}
+
+// A change made in the editor. Lines and columns start at 1, as in Monaco.
+export type Edit = {
+  path: string
+  who: Who
+  startLine: number
+  startColumn: number
+  endLine: number
+  endColumn: number
+  text: string
+}
+
+// Code the interviewer wants typed. The screen types it and reports each change as an Edit.
+export type Typing = {
+  id: string
+  path: string
+  startLine: number
+  startColumn: number
+  endLine: number
+  endColumn: number
+  text: string
+}
+
+// What the screen is told.
+export type SessionUpdate =
+  | { type: 'started'; startedAt: number; minutes: number; files: Record<string, string>; open: string | null }
+  | { type: 'statement'; stageId: string; title: string; markdown: string }
+  | { type: 'hearing'; text: string }
+  | { type: 'said'; id: string; who: Who; text: string; at: number }
+  | { type: 'state'; state: 'listening' | 'thinking' | 'speaking' }
+  | { type: 'audio'; utteranceId: string; pcm: Uint8Array }
+  | { type: 'audio_end'; utteranceId: string }
+  | { type: 'audio_stop' }
+  | { type: 'typing'; typing: Typing }
+  | { type: 'typing_stop' }
+  | { type: 'run_started' }
+  | { type: 'run_output'; chunk: string }
+  | { type: 'run_done'; result: RunResult }
+  | { type: 'problem'; message: string; fatal: boolean }
+  | { type: 'ended'; why: 'finished' | 'time' | 'stopped' }
+
+// What the screen can do.
+export type SessionControls = {
+  start(): Promise<void>
+  hear(pcm: Uint8Array): void
+  edit(edit: Edit): void
+  addFile(path: string): void
+  run(): void
+  stopRun(): void
+  // Playback of an utterance finished on the speakers.
+  played(utteranceId: string): void
+  // The interviewer's typing finished or was given up.
+  typed(typingId: string): void
+  end(): void
+}
+
+export type { Style }
