@@ -1,0 +1,1054 @@
+import type { ZodType } from 'zod'
+import type { Models, Prompt } from '../models/types.ts'
+import type { Pack, Stage, Style } from '../pack/schema.ts'
+import { activeCases } from '../run/runner.ts'
+import type { Files, Runner, RunResult, TestResult } from '../run/types.ts'
+import type { Ears, Mouth } from '../speech/types.ts'
+import { applyEdit, type CodeFile, textOf, toFile } from './code.ts'
+import { type Kind, readReply } from './directive.ts'
+import { mayInterject, mayType, TYPING_MS } from './gate.ts'
+import { mergeNotes, NoteList } from './notes.ts'
+import { LineEdit, placeEdit } from './placing.ts'
+import * as prompts from './prompts.ts'
+import { steady, within, Words } from './stream.ts'
+import type { Clock, Edit, Note, SessionControls, SessionEvent, SessionUpdate, Typing } from './types.ts'
+import { messageOf, type Outcome, Utterance } from './utterance.ts'
+
+const TICK_MS = 250
+const SNAPSHOT_MS = 30_000
+// Speech recognition went quiet in the middle of an utterance and never finished it.
+const LOST_WORDS_MS = 4_000
+// This much typing after a question means they went back to work instead of answering.
+const BACK_TO_WORK_MS = 15_000
+// A question left hanging this long no longer keeps the interviewer quiet.
+const STALE_QUESTION_MS = 90_000
+const MODEL_STALL_MS = 10_000
+const LOOK_LIMIT_MS = 120_000
+const LOOK_RETRY_MS = 15_000
+const WRITE_LIMIT_MS = 60_000
+const WRITE_TRIES = 3
+const TYPING_LIMIT_MS = 120_000
+const REPEAT_PROBLEM_MS = 60_000
+
+const TIME_LINE = "We're at time, let's stop there."
+
+type Parts = {
+  pack: Pack
+  style: Style
+  runner: Runner | null
+  ears: Ears
+  mouth: Mouth
+  models: Models
+  clock?: Clock
+  onUpdate(update: SessionUpdate): void
+  onEvent(event: SessionEvent): void
+}
+
+// Things the app has decided to do next, in order.
+type Step =
+  | { kind: 'line'; text: string; from: 'opening' | 'stage' | 'check' | 'goodbye' }
+  | { kind: 'stage'; index: number }
+  | { kind: 'send_back'; how: 'tell' | 'nudge'; built: boolean; tryIt: string; detail: string }
+  | { kind: 'end'; why: 'finished' | 'time' }
+
+type Question = { text: string; askedAt: number; typedMs: number; endsStage: boolean }
+
+// From "I'm done" until the stage is settled.
+type Check = { answered: boolean; tests: TestResult | 'none' | null; version: number; rerun: boolean }
+
+type Writing = {
+  abort: AbortController
+  promised: string
+  tries: number
+  // Checked, and waiting for a moment when they aren't typing.
+  ready: { typing: Typing; basedOn: string } | null
+  // On its way into the editor.
+  typing: Typing | null
+  since: number
+}
+
+type Answer =
+  | { kind: Kind; words: boolean; line: string; told: string[]; note: string | null }
+  | { kind: 'failed'; words: false; reason: string }
+
+const systemClock: Clock = {
+  now: () => Date.now(),
+  after(ms, fn) {
+    const timer = setTimeout(fn, ms)
+    return () => clearTimeout(timer)
+  },
+}
+
+export const createSession = (parts: Parts): SessionControls => new Session(parts)
+
+class Session implements SessionControls {
+  #pack: Pack
+  #style: Style
+  #runner: Runner | null
+  #ears: Ears
+  #mouth: Mouth
+  #models: Models
+  #clock: Clock
+  #onUpdate: (update: SessionUpdate) => void
+  #onEvent: (event: SessionEvent) => void
+
+  #startedAt = 0
+  #ended = false
+  #stopTick = () => {}
+  #ids = { said: 0, code: 0, note: 0, typing: 0 }
+  #state: 'listening' | 'thinking' | 'speaking' = 'listening'
+  #problems = new Map<string, number>()
+
+  // The conversation
+  #partial = ''
+  #lastHeardAt = 0
+  #lastTypedAt = -Infinity
+  #lastSpokeAt = 0
+  // What they said that nobody has dealt with yet.
+  #waiting: string[] = []
+  // What they said since the interviewer last spoke that got nothing back.
+  #unanswered: string[] = []
+  #question: Question | null = null
+  // There is never more than one.
+  #utterance: Utterance | null = null
+  #speakerSystem: string
+  #speakerHistory: Prompt['messages'] = []
+
+  // Where the interview is
+  #steps: Step[] = []
+  #stageIndex = 0
+  #stageOpen = false
+  #stageDueAt = 0
+  #overdue: 'no' | 'yes' | 'said' = 'no'
+  #check: Check | null = null
+  #checkAnswered = false
+  #sentBack = 0
+  #closing = false
+  #told = new Set<string>()
+  // Broken stages it accepted without a word.
+  #letGo: { stage: string; failures: string[] }[] = []
+
+  // The code
+  #files = new Map<string, CodeFile>()
+  #given = new Map<string, string>()
+  #saved = new Map<string, string>()
+  #savedAt = 0
+  #version = 0
+  #running: AbortController | null = null
+  #runEndedAt = 0
+  #lastRun: RunResult | null = null
+  #lastTests: TestResult | null = null
+  #writing: Writing | null = null
+
+  // The half that reads and thinks
+  #readerSystem: string
+  #readerHistory: Prompt['messages'] = []
+  #readerBacklog: string[] = []
+  #notes: Note[] = []
+  // Goes up with every edit, utterance, run and test. A look is worth it when it moved.
+  #news = 0
+  #seenNews = 0
+  #seenVersion = 0
+  #looking: AbortController | null = null
+  #lookAgain = false
+  #lookFailed = false
+  #justLooked = false
+  #lastLookAt = 0
+  #nextLookAt = 0
+  #nextChanceAt = 0
+
+  constructor(parts: Parts) {
+    this.#pack = parts.pack
+    this.#style = parts.style
+    this.#runner = parts.runner
+    this.#ears = parts.ears
+    this.#mouth = parts.mouth
+    this.#models = parts.models
+    this.#clock = parts.clock ?? systemClock
+    this.#onUpdate = parts.onUpdate
+    this.#onEvent = parts.onEvent
+    this.#speakerSystem = prompts.speakerSystem(parts.pack, parts.style)
+    this.#readerSystem = prompts.readerSystem(parts.pack)
+    for (const [path, text] of Object.entries(parts.pack.files)) {
+      const file = toFile(text, 'interviewer')
+      this.#files.set(path, file)
+      this.#given.set(path, textOf(file))
+      this.#saved.set(path, textOf(file))
+    }
+  }
+
+  // ---- Controls
+
+  async start(): Promise<void> {
+    const { id, hash, meta } = this.#pack
+    const now = this.#clock.now()
+    this.#startedAt = this.#lastHeardAt = this.#lastSpokeAt = this.#savedAt = this.#lastLookAt = now
+    this.#event({ type: 'started', packId: id, packHash: hash, styleId: this.#style.id, date: new Date(now).toISOString() })
+    this.#update({ type: 'started', startedAt: now, minutes: meta.minutes, files: this.#texts(), open: meta.code?.open ?? null })
+    this.#speakerHistory.push({ role: 'user', content: '(The interview begins.)' })
+    this.#readerHistory.push({
+      role: 'user',
+      content: this.#files.size ? `The files they were given:\n\n${prompts.describeFiles(this.#files)}` : 'The interview begins.',
+    })
+    this.#steps = [{ kind: 'line', text: meta.opening, from: 'opening' }, { kind: 'stage', index: 0 }]
+    this.#background(() => this.#listen())
+    this.#tick()
+  }
+
+  hear(pcm: Uint8Array): void {
+    if (!this.#ended) this.#ears.hear(pcm)
+  }
+
+  edit(edit: Edit): void {
+    if (this.#ended) return
+    let file = this.#files.get(edit.path)
+    if (!file) this.#files.set(edit.path, (file = toFile('', edit.who)))
+    applyEdit(file, edit)
+    this.#version++
+    this.#news++
+    if (edit.who === 'interviewer') return
+
+    const now = this.#clock.now()
+    const question = this.#question
+    if (question) {
+      question.typedMs += Math.min(now - Math.max(this.#lastTypedAt, question.askedAt), TYPING_MS)
+      if (question.typedMs >= BACK_TO_WORK_MS) {
+        this.#question = null
+        if (question.endsStage) {
+          this.#check = null
+          this.#tellBoth('(They went back to work instead of answering, so the stage is not finished.)')
+        }
+      }
+    }
+    this.#lastTypedAt = now
+  }
+
+  addFile(path: string): void {
+    if (this.#ended || this.#files.has(path)) return
+    if (/[\\:]/.test(path) || path.split('/').some((part) => ['', '.', '..'].includes(part.trim()))) {
+      this.#problem(`"${path}" can't be used as a file name. Use a plain name like book.hpp or src/book.hpp.`)
+      return
+    }
+    this.#files.set(path, toFile('', 'you'))
+  }
+
+  run(): void {
+    const runner = this.#runner
+    if (!runner || this.#ended || this.#running) return
+    const quit = new AbortController()
+    this.#running = quit
+    this.#snapshot()
+    this.#update({ type: 'run_started' })
+    this.#background(async () => {
+      let result: RunResult
+      try {
+        result = await runner.run(this.#texts(), (chunk) => this.#update({ type: 'run_output', chunk }), quit.signal)
+        this.#event({ type: 'run', result })
+        this.#lastRun = result
+        this.#news++
+      } catch (error) {
+        this.#problem(`Your code could not be run. ${messageOf(error)}`)
+        result = { phase: 'run', ok: false, code: null, output: messageOf(error), timedOut: false }
+      }
+      this.#running = null
+      this.#runEndedAt = this.#clock.now()
+      this.#update({ type: 'run_done', result })
+      this.#look()
+    })
+  }
+
+  stopRun(): void {
+    this.#running?.abort()
+  }
+
+  played(utteranceId: string): void {
+    if (this.#utterance?.id === utteranceId) this.#utterance.played()
+  }
+
+  typed(typingId: string): void {
+    const typing = this.#writing?.typing
+    if (typing?.id !== typingId) return
+    this.#writing = null
+    this.#tellBoth(`(You typed this into ${typing.path}, or as much of it as you got to:\n${typing.text.trim()})`)
+  }
+
+  end(): void {
+    this.#finish('stopped')
+  }
+
+  // ---- The loop. Everything that starts by itself starts here.
+
+  #tick(): void {
+    if (this.#ended) return
+    this.#stopTick = this.#clock.after(TICK_MS, () => this.#tick())
+    const now = this.#clock.now()
+    const { minutes, pace } = this.#pack.meta
+
+    if (this.#partial && !this.#talking()) {
+      this.#partial = ''
+      this.#update({ type: 'hearing', text: '' })
+    }
+    if (this.#question && !this.#question.endsStage) {
+      const quietMs = now - Math.max(this.#question.askedAt, this.#lastHeardAt)
+      if (quietMs >= STALE_QUESTION_MS * pace) this.#question = null
+    }
+    if (now - this.#savedAt >= SNAPSHOT_MS) this.#snapshot()
+
+    if (!this.#closing && now - this.#startedAt >= minutes * 60_000) {
+      this.#closing = true
+      this.#check = null
+      this.#steps = [{ kind: 'line', text: TIME_LINE, from: 'goodbye' }, { kind: 'end', why: 'time' }]
+      if (this.#utterance?.audioAt === null) this.#utterance.interrupt()
+    }
+    if (this.#stageOpen && !this.#closing) {
+      if (this.#overdue === 'no' && now >= this.#stageDueAt) {
+        this.#overdue = 'yes'
+        this.#look()
+      }
+      const typing = now - this.#lastTypedAt < TYPING_MS
+      if (this.#style.cuts_in && typing && this.#changed() && now - this.#lastLookAt >= this.#gapMs()) this.#look()
+    }
+    this.#pump()
+  }
+
+  // Decides the one next thing to do. Called whenever something changed.
+  #pump(): void {
+    if (this.#ended) return
+    this.#typeWhenQuiet()
+    if (this.#utterance) return
+    if (!this.#closing) {
+      if (this.#talking()) return
+      if (this.#waiting.length) return this.#background(() => this.#reply())
+    }
+    const step = this.#steps.shift()
+    if (step?.kind === 'line') this.#background(() => this.#sayLine(step))
+    else if (step?.kind === 'stage') this.#startStage(step.index)
+    else if (step?.kind === 'send_back') this.#background(() => this.#sendBack(step))
+    else if (step?.kind === 'end') this.#finish(step.why)
+    else if (this.#check?.answered) this.#settle(this.#check)
+    else if (this.#leftHanging()) this.#background(() => this.#reply(true))
+    else if (!this.#check) this.#maybeSpeakUp()
+  }
+
+  // In a conversation, and after the question that ends a stage, it is the interviewer's turn once
+  // they stop. If their answer was taken for thinking out loud, both would wait for each other.
+  #leftHanging(): boolean {
+    const turnTaking = this.#pack.meta.type === 'technical' || this.#question?.endsStage
+    return Boolean(turnTaking) && this.#unanswered.length > 0 && this.#idleMs() >= this.#pauseMs()
+  }
+
+  #maybeSpeakUp(): void {
+    const now = this.#clock.now()
+    const idle = !this.#running && !this.#writing && this.#idleMs() >= this.#pauseMs()
+    if (idle && this.#changed() && !this.#looking && now >= this.#nextLookAt) this.#look()
+
+    const mayTry = !this.#looking && now >= this.#nextChanceAt
+    const why = this.#overdue === 'yes' && mayTry ? 'over' : this.#justLooked ? 'look' : idle && mayTry ? 'pause' : null
+    const allowed = this.#mayInterject()
+    // Only a style that cuts in holds on to a thought until it can say it.
+    if (allowed || !this.#style.cuts_in) this.#justLooked = false
+    if (why && allowed) this.#background(() => this.#speakUp(why))
+  }
+
+  // ---- Stages
+
+  #startStage(index: number): void {
+    const stage = this.#pack.stages[index]!
+    this.#stageIndex = index
+    this.#stageOpen = true
+    this.#checkAnswered = false
+    this.#sentBack = 0
+    this.#overdue = 'no'
+    // A stage that starts after its own target still gets the time that was planned for it.
+    const now = this.#clock.now()
+    const target = this.#startedAt + stage.target_minute * 60_000
+    const planned = stage.target_minute - (this.#pack.stages[index - 1]?.target_minute ?? 0)
+    this.#stageDueAt = target > now ? target : now + Math.max(planned, 1) * 60_000
+
+    this.#event({ type: 'stage_started', stageId: stage.id })
+    if (this.#pack.meta.statement === 'shown' && stage.statement)
+      this.#update({ type: 'statement', stageId: stage.id, title: stage.title, markdown: stage.statement })
+    this.#tellBoth(prompts.stageBrief(this.#pack, stage, index))
+    this.#steps.unshift({ kind: 'line', text: stage.say, from: 'stage' })
+    this.#pump()
+  }
+
+  // They say they're done. The stage's question is asked while the hidden cases run.
+  #startCheck(): void {
+    this.#question = null
+    if (this.#check) {
+      this.#check.answered = true
+      this.#steps = this.#steps.filter((step) => step.kind !== 'line' || step.from !== 'check')
+      return
+    }
+    if (!this.#stageOpen || this.#closing) return
+    this.#stopWriting()
+    // Having been sent back, they don't get asked the same thing again.
+    if (!this.#checkAnswered) this.#steps.unshift({ kind: 'line', text: this.#stage().check.ask, from: 'check' })
+    this.#check = { answered: this.#checkAnswered, tests: null, version: this.#version, rerun: false }
+    this.#test(this.#check)
+  }
+
+  #test(check: Check): void {
+    const stage = this.#stage()
+    const runner = this.#runner
+    this.#snapshot()
+    check.version = this.#version
+    check.tests = null
+    if (!runner || !activeCases(this.#pack, stage.id).length) {
+      check.tests = 'none'
+      this.#look()
+      return
+    }
+    this.#background(async () => {
+      const files = this.#texts()
+      const told = new Set(this.#told)
+      try {
+        const result = await runner.test(files, stage.id, told).catch(() => runner.test(files, stage.id, told))
+        this.#event({ type: 'tests', stageId: stage.id, result })
+        this.#lastTests = result
+        this.#news++
+        check.tests = result
+      } catch (error) {
+        // Only in the log, because the candidate is never told that hidden cases exist.
+        this.#event({ type: 'problem', message: `The hidden cases for "${stage.title}" could not run. ${messageOf(error)}` })
+        check.tests = 'none'
+      }
+      this.#look()
+    })
+  }
+
+  #settle(check: Check): void {
+    const { tests } = check
+    if (tests === null) return this.#setState('thinking')
+    this.#setState('listening')
+    if (tests === 'none') return this.#completeStage('untested')
+    if (check.version !== this.#version && !check.rerun) {
+      check.rerun = true
+      return this.#test(check)
+    }
+    const counted = tests.cases.filter((c) => c.status !== 'skipped')
+    const failed = counted.filter((c) => c.status === 'fail')
+    if (tests.built && !failed.length) return this.#completeStage(counted.length ? 'passed' : 'untested')
+
+    const how = this.#style.broken_done
+    if (how === 'accept') {
+      this.#letGo.push({ stage: this.#stage().title, failures: tests.built ? failed.map((c) => c.try) : ['It does not compile.'] })
+      // It was accepted without a word, so nothing already known about it may slip out later.
+      // The next look gets told, and only writes it down again if it shows by itself.
+      this.#notes = this.#notes.filter((note) => note.kind !== 'bug')
+      if (this.#looking) {
+        this.#looking.abort()
+        this.#lookAgain = true
+      }
+      return this.#completeStage('broken')
+    }
+    if (this.#sentBack >= this.#style.send_backs) return this.#completeStage('broken')
+
+    this.#sentBack++
+    this.#check = null
+    this.#question = null
+    const first = tests.built ? failed[0] : undefined
+    this.#event({ type: 'sent_back', stageId: this.#stage().id, how, caseName: first?.name ?? 'build' })
+    this.#steps.push({
+      kind: 'send_back',
+      how,
+      built: tests.built,
+      tryIt: first?.try ?? '',
+      detail: first?.detail ?? tests.buildOutput,
+    })
+    this.#pump()
+  }
+
+  #completeStage(moved: 'passed' | 'broken' | 'untested'): void {
+    const { id, title } = this.#stage()
+    this.#event({ type: 'stage_done', stageId: id, moved })
+    this.#tellBoth(`(The stage "${title}" is over.)`)
+    this.#check = null
+    this.#question = null
+    this.#stageOpen = false
+    if (this.#stageIndex + 1 < this.#pack.stages.length) this.#steps.push({ kind: 'stage', index: this.#stageIndex + 1 })
+    else {
+      this.#closing = true
+      this.#steps.push({ kind: 'line', text: this.#pack.meta.closing, from: 'goodbye' }, { kind: 'end', why: 'finished' })
+    }
+    this.#pump()
+  }
+
+  #finish(why: 'finished' | 'time' | 'stopped'): void {
+    if (this.#ended) return
+    if (this.#utterance) {
+      this.#utterance.interrupt()
+      this.#recordUtterance(this.#utterance)
+    }
+    if (this.#partial) this.#recordCandidate(this.#partial, true)
+    this.#stopWriting()
+    this.#looking?.abort()
+    this.#running?.abort()
+    this.#snapshot()
+    this.#event({ type: 'ended', why })
+    this.#update({ type: 'ended', why })
+    this.#ended = true
+    this.#stopTick()
+    this.#ears.stop().catch(() => {})
+  }
+
+  // ---- Listening
+
+  async #listen(): Promise<void> {
+    const events = {
+      onPartial: (text: string) => this.#hearing(text),
+      onFinal: (text: string) => this.#heard(text),
+      // It has given up by the time it says so.
+      onError: (message: string) => {
+        this.#problem(message)
+        this.#background(() => this.#listen())
+      },
+    }
+    for (let waitMs = 1000; !this.#ended; waitMs = Math.min(waitMs * 2, 30_000)) {
+      try {
+        await this.#ears.start(this.#pack.meta.key_terms, events)
+        if (this.#ended) await this.#ears.stop()
+        return
+      } catch (error) {
+        this.#problem(`The interviewer can't hear you. ${messageOf(error)} It will keep trying.`)
+      }
+      await new Promise<void>((resolve) => this.#clock.after(waitMs, resolve))
+    }
+  }
+
+  #hearing(text: string): void {
+    if (this.#ended) return
+    this.#partial = text.trim()
+    if (this.#partial) this.#lastHeardAt = this.#clock.now()
+    this.#update({ type: 'hearing', text })
+    this.#makeRoom(this.#partial)
+  }
+
+  #heard(text: string): void {
+    if (this.#ended) return
+    this.#partial = ''
+    this.#update({ type: 'hearing', text: '' })
+    const words = text.trim()
+    if (words) {
+      this.#makeRoom(words)
+      this.#lastHeardAt = this.#clock.now()
+      this.#news++
+      this.#recordCandidate(words, false)
+      this.#waiting.push(words)
+    }
+    this.#pump()
+  }
+
+  // Stops talking when they talk. One word on its own is often just "yeah", but it is enough to
+  // hold back something that hasn't made a sound yet. That gets worked out again afterwards.
+  #makeRoom(words: string): void {
+    const utterance = this.#utterance
+    if (!words || !utterance || utterance.options.uninterruptible) return
+    if (utterance.audioAt === null || words.split(/\s+/).length >= 2) utterance.interrupt()
+  }
+
+  // ---- Speaking
+
+  #begin({ unprompted = false, uninterruptible = false, answers = null as number | null } = {}): Utterance {
+    this.#utterance = new Utterance(
+      `s${++this.#ids.said}`,
+      { unprompted, uninterruptible, answers },
+      {
+        mouth: this.#mouth,
+        clock: this.#clock,
+        startedAt: this.#startedAt,
+        update: (update) => this.#update(update),
+        problem: (message) => this.#problem(message),
+        onSound: () => this.#setState('speaking'),
+      },
+    )
+    return this.#utterance
+  }
+
+  async #speak(utterance: Utterance): Promise<Outcome> {
+    this.#setState('thinking')
+    await utterance.speak()
+    return this.#recordUtterance(utterance)
+  }
+
+  #recordUtterance(utterance: Utterance): Outcome {
+    const outcome = utterance.conclude()
+    if (utterance.recorded) return outcome
+    utterance.recorded = true
+    const { id, at, audioAt, options } = utterance
+    if (outcome.heard) {
+      this.#event({
+        at,
+        type: 'said',
+        id,
+        who: 'interviewer',
+        text: outcome.heard,
+        unprompted: options.unprompted,
+        cutShort: outcome.cut,
+        ...(options.answers !== null && audioAt !== null && { waitedMs: audioAt - options.answers }),
+      })
+      this.#lastSpokeAt = this.#clock.now()
+      this.#unanswered = []
+      this.#readerBacklog.push(`Interviewer: "${outcome.heard}"`)
+    }
+    return outcome
+  }
+
+  #release(utterance: Utterance): void {
+    utterance.interrupt()
+    if (this.#utterance === utterance) this.#utterance = null
+    this.#setState('listening')
+    this.#pump()
+  }
+
+  // Puts a step back that never got to make a sound.
+  #postpone(step: Step): void {
+    if (!this.#closing) this.#steps.unshift(step)
+  }
+
+  // A line from the pack, word for word.
+  async #sayLine(step: Extract<Step, { kind: 'line' }>): Promise<void> {
+    const utterance = this.#begin({ uninterruptible: step.from === 'goodbye' })
+    utterance.words.add(step.text)
+    utterance.words.end()
+    const { heard, rest, cut } = await this.#speak(utterance)
+    if (!heard) this.#postpone(step)
+    else {
+      this.#remember('(You say this next, word for word.)', 'say', heard)
+      if (cut) this.#tellSpeaker('(They spoke over you there, so you stopped.)')
+      // What they missed of an introduction still gets said, from the start of the broken sentence.
+      if (rest && (step.from === 'opening' || step.from === 'stage'))
+        this.#postpone({ ...step, text: step.text.trim().slice(startOfLastSentence(heard)) })
+      if (step.from === 'check') this.#ask(step.text, true)
+      else if (step.from === 'stage' && this.#pack.meta.type === 'technical') this.#ask(step.text)
+      else this.#askIfQuestion(heard)
+    }
+    this.#release(utterance)
+  }
+
+  // They said something. The model decides whether it was for the interviewer.
+  async #reply(quiet = false): Promise<void> {
+    const lines = quiet ? this.#unanswered.splice(0) : [...this.#waiting]
+    const quietSeconds = quiet ? Math.round(this.#idleMs() / 1000) : null
+    const utterance = this.#begin({ answers: quiet ? null : this.#lastHeardAt })
+    utterance.warmUp()
+    const answer = await this.#consult(utterance, { kind: 'heard', lines, quietSeconds })
+    if (!answer) return this.#release(utterance)
+
+    if (answer.kind === 'write') this.#startWriting(utterance)
+    const spoken = answer.words ? await this.#speak(utterance) : null
+    // Cut off before a sound came out, so it is decided again with whatever they say next.
+    if (spoken && !spoken.heard) {
+      if (answer.kind === 'write') this.#stopWriting()
+      return this.#release(utterance)
+    }
+
+    if (!quiet) this.#waiting.splice(0, lines.length)
+    if (!quiet && !spoken) this.#unanswered.push(...lines)
+    const said = quiet ? `(They said nothing more for ${quietSeconds} seconds.)` : `They said:\n${lines.map((line) => `"${line}"`).join('\n')}`
+    if (answer.kind === 'failed') {
+      this.#tellSpeaker(`${said}\n(You did not get to answer.)`)
+      this.#problem(`The interviewer could not answer. ${answer.reason} If you asked something, ask again.`, true)
+    } else {
+      this.#remember(said, answer.line, spoken?.heard)
+      this.#follow(answer, spoken)
+    }
+    this.#release(utterance)
+  }
+
+  // Nobody asked, but this may be a moment to say something.
+  async #speakUp(why: 'look' | 'pause' | 'over'): Promise<void> {
+    this.#nextChanceAt = this.#clock.now() + this.#gapMs()
+    const utterance = this.#begin({ unprompted: true })
+    const answer = await this.#consult(utterance, { kind: 'chance', why, idleSeconds: Math.round(this.#idleMs() / 1000) })
+    if (answer?.kind === 'failed') this.#problem(`The interviewer model is not answering. ${answer.reason}`)
+    else if (answer?.kind === 'done') this.#startCheck()
+    // The moment may have passed while the model was at it.
+    else if (answer?.words && this.#mayInterject()) {
+      if (answer.kind === 'write') this.#startWriting(utterance)
+      const spoken = await this.#speak(utterance)
+      if (spoken.heard) {
+        if (why === 'over') this.#overdue = 'said'
+        this.#remember('(Nobody had spoken to you. You spoke up.)', answer.line, spoken.heard)
+        this.#follow(answer, spoken)
+      } else if (answer.kind === 'write') this.#stopWriting()
+    }
+    this.#release(utterance)
+  }
+
+  // The stage isn't finished after all. This has to be said, so it doesn't depend on the model.
+  async #sendBack(step: Extract<Step, { kind: 'send_back' }>): Promise<void> {
+    const utterance = this.#begin()
+    const answer = await this.#consult(utterance, step)
+    if (answer && !answer.words) {
+      const start = step.how === 'tell' ? "That's not working yet." : 'Before we move on, try something for me.'
+      utterance.words = new Words()
+      utterance.words.add(
+        step.built
+          ? `${start} ${asSentence(step.tryIt)} What do you get?`
+          : "Something in there doesn't compile. Can you check that it builds, and that the names match what was asked for?",
+      )
+      utterance.words.end()
+    }
+    const spoken = answer && (await this.#speak(utterance))
+    if (!spoken?.heard) this.#postpone(step)
+    else {
+      this.#remember('(They said the stage was finished. It was not right, so you sent them back.)', 'say', spoken.heard)
+      this.#rememberCut(spoken)
+      this.#askIfQuestion(spoken.heard)
+    }
+    this.#release(utterance)
+  }
+
+  // Asks the speaker model what to do. When it has something to say, the words keep arriving in
+  // utterance.words after this returns. Null means they started talking first.
+  async #consult(utterance: Utterance, occasion: prompts.Occasion): Promise<Answer | null> {
+    const now = prompts.speakerTurn(this.#pack, this.#style, this.#situation(), occasion)
+    const prompt: Prompt = { system: this.#speakerSystem, messages: [...this.#speakerHistory, { role: 'user', content: now }] }
+    const allowed = prompts.kindsFor(this.#pack, occasion)
+
+    const read = async (quit: AbortController): Promise<Answer> => {
+      const stream = this.#models.stream('speaker', prompt, AbortSignal.any([utterance.signal, quit.signal]))
+      const { kind, told, note, words } = await readReply(steady(this.#clock, MODEL_STALL_MS, stream), allowed)
+      const speaks = kind !== 'silent' && kind !== 'done' && (await this.#collect(utterance, words))
+      if (!speaks) quit.abort()
+      const extras = [told.length && ` told=${told.join(',')}`, note && ` note=${note}`].filter(Boolean).join('')
+      return kind === 'say' && !speaks
+        ? { kind: 'silent', words: false, line: 'silent', told: [], note: null }
+        : { kind, words: speaks, line: kind + extras, told, note }
+    }
+
+    for (let attempt = 1; ; attempt++) {
+      const quit = new AbortController()
+      try {
+        const answer = await Promise.race([read(quit), utterance.stopped])
+        return utterance.signal.aborted ? null : answer
+      } catch (error) {
+        quit.abort()
+        if (utterance.signal.aborted) return null
+        if (attempt === 2) return { kind: 'failed', words: false, reason: messageOf(error) }
+      }
+    }
+  }
+
+  // Waits for the first word, then lets the rest come in while the voice is already going.
+  async #collect({ words, signal }: Utterance, source: AsyncIterable<string>): Promise<boolean> {
+    const incoming = source[Symbol.asyncIterator]()
+    let first = ''
+    while (!first.trim()) {
+      const next = await incoming.next()
+      if (next.done) return false
+      first += next.value
+    }
+    words.add(first.trimStart())
+    this.#background(async () => {
+      try {
+        for (let next = await incoming.next(); !next.done; next = await incoming.next()) words.add(next.value)
+      } catch (error) {
+        if (!signal.aborted)
+          this.#problem(`The interviewer lost its connection in the middle of a sentence. ${messageOf(error)} Ask again if you need the rest.`, true)
+      }
+      words.end()
+    })
+    return true
+  }
+
+  // What follows from a reply, apart from saying it.
+  #follow(answer: Exclude<Answer, { kind: 'failed' }>, spoken: Outcome | null): void {
+    // Once most of it was heard, it counts as said.
+    if (spoken && spoken.heard.length >= spoken.rest.length) {
+      const known = this.#pack.stages.slice(0, this.#stageIndex + 1).flatMap((stage) => stage.answers.map((a) => a.key))
+      for (const key of answer.told) {
+        if (!known.includes(key) || this.#told.has(key)) continue
+        this.#told.add(key)
+        this.#event({ type: 'told', key })
+      }
+      if (this.#notes.some((note) => note.id === answer.note && note.status === 'open')) {
+        this.#notes = this.#notes.map((note) => (note.id === answer.note ? { ...note, status: 'raised' } : note))
+        this.#event({ type: 'notes', notes: this.#notes })
+      }
+    }
+    if (spoken) this.#rememberCut(spoken)
+
+    if (answer.kind === 'done') return this.#startCheck()
+    if (answer.kind === 'answered' && this.#question) {
+      if (this.#question.endsStage && this.#check) this.#check.answered = this.#checkAnswered = true
+      // With no code to go by, their answers are what there is to look at.
+      else if (this.#pack.meta.type === 'technical') this.#look()
+      this.#question = null
+    }
+    if (spoken && !this.#check) this.#askIfQuestion(spoken.heard)
+  }
+
+  #ask(text: string, endsStage = false): void {
+    this.#question = { text, askedAt: this.#clock.now(), typedMs: 0, endsStage }
+  }
+
+  #askIfQuestion(text: string): void {
+    const asked = text.match(/[^.!?\n]*\?/g)?.at(-1)?.trim()
+    if (asked) this.#ask(asked)
+  }
+
+  // ---- Looking at the work
+
+  #look(): void {
+    if (this.#ended) return
+    if (this.#looking) {
+      this.#lookAgain = true
+      return
+    }
+    this.#snapshot()
+    this.#lookAgain = false
+    const quit = new AbortController()
+    this.#looking = quit
+    const seen = { news: this.#news, version: this.#version }
+    this.#background(async () => {
+      try {
+        const found = await this.#read(this.#lookPrompt(), NoteList, LOOK_LIMIT_MS, quit)
+        quit.signal.throwIfAborted()
+        const notes = mergeNotes(this.#notes, found.notes, () => `n${++this.#ids.note}`)
+        if (JSON.stringify(notes) !== JSON.stringify(this.#notes)) this.#event({ type: 'notes', notes })
+        this.#notes = notes
+        this.#seenNews = seen.news
+        this.#seenVersion = seen.version
+        this.#lookFailed = false
+      } catch (error) {
+        if (!quit.signal.aborted) {
+          this.#nextLookAt = this.#clock.now() + LOOK_RETRY_MS
+          // Said once, not on every retry.
+          if (!this.#lookFailed) this.#problem(`The model that follows your work is not answering. It will be tried again. ${messageOf(error)}`)
+          this.#lookFailed = true
+        }
+      }
+      this.#looking = null
+      this.#lastLookAt = this.#clock.now()
+      if (this.#lookAgain && this.#changed() && !this.#lookFailed) this.#look()
+      else this.#justLooked = true
+    })
+  }
+
+  #lookPrompt(): string {
+    return prompts.lookTurn({
+      minute: this.#minute(),
+      stage: this.#stage().title,
+      code: this.#changedCode(),
+      lastRun: this.#lastRun,
+      tests: this.#lastTests,
+      letGo: this.#letGo,
+      notes: this.#notes,
+    })
+  }
+
+  async #read<T>(ask: string, schema: ZodType<T>, limitMs: number, quit: AbortController): Promise<T> {
+    if (this.#readerBacklog.length) this.#readerHistory.push({ role: 'user', content: this.#readerBacklog.splice(0).join('\n') })
+    const prompt: Prompt = { system: this.#readerSystem, messages: [...this.#readerHistory, { role: 'user', content: ask }] }
+    const late = new AbortController()
+    try {
+      const signal = AbortSignal.any([quit.signal, late.signal])
+      return await within(this.#clock, limitMs, this.#models.json('background', prompt, schema, signal))
+    } finally {
+      late.abort()
+    }
+  }
+
+  // ---- Typing into their file
+
+  #startWriting({ words }: Utterance): void {
+    this.#stopWriting()
+    const writing: Writing = { abort: new AbortController(), promised: '', tries: 0, ready: null, typing: null, since: this.#clock.now() }
+    this.#writing = writing
+    this.#background(async () => {
+      if (words.text) await words.finished
+      writing.promised = words.text.trim()
+      await this.#compose(writing)
+    })
+  }
+
+  async #compose(writing: Writing): Promise<void> {
+    let wrong: string | null = null
+    while (this.#writing === writing && writing.tries++ < WRITE_TRIES) {
+      const before = this.#texts()
+      const ask = prompts.writeTurn(prompts.describeFiles(this.#files), writing.promised, wrong)
+      try {
+        const edit = await this.#read(ask, LineEdit, WRITE_LIMIT_MS, writing.abort)
+        const placed = placeEdit(edit, before[edit.path])
+        if (typeof placed !== 'string') {
+          writing.ready = { typing: { id: `t${++this.#ids.typing}`, ...placed }, basedOn: before[edit.path]! }
+          return
+        }
+        wrong = placed
+      } catch (error) {
+        wrong = messageOf(error)
+      }
+    }
+    if (this.#writing === writing) this.#giveUpWriting(wrong ?? 'You were typing.')
+  }
+
+  #typeWhenQuiet(): void {
+    const writing = this.#writing
+    if (!writing) return
+    const now = this.#clock.now()
+    if (now - writing.since >= TYPING_LIMIT_MS) return writing.typing ? this.#stopWriting() : this.#giveUpWriting('You were typing.')
+    if (!writing.ready || this.#utterance || !mayType(now, this.#lastTypedAt)) return
+    const { typing, basedOn } = writing.ready
+    writing.ready = null
+    // They changed the file in the meantime, so the place it was meant for may have moved.
+    if (textOf(this.#files.get(typing.path)!) !== basedOn) return this.#background(() => this.#compose(writing))
+    writing.typing = typing
+    writing.since = now
+    this.#update({ type: 'typing', typing })
+  }
+
+  #giveUpWriting(why: string): void {
+    this.#writing = null
+    this.#tellBoth('(You did not get to type the code you meant to.)')
+    this.#problem(`The interviewer did not get to write its code. ${why}`)
+  }
+
+  #stopWriting(): void {
+    if (!this.#writing) return
+    this.#writing.abort.abort()
+    if (this.#writing.typing) this.#update({ type: 'typing_stop' })
+    this.#writing = null
+  }
+
+  // ---- What the models get to know
+
+  #situation(): prompts.Situation {
+    const now = this.#clock.now()
+    const secondsSince = (time: number) => Math.round((now - time) / 1000)
+    const next = this.#steps[0]
+    const changed = this.#changedFiles()
+    return {
+      minute: this.#minute(),
+      minutes: this.#pack.meta.minutes,
+      stage: this.#stage().title,
+      pastTarget: this.#overdue !== 'no',
+      secondsSinceTyping: Number.isFinite(this.#lastTypedAt) ? secondsSince(this.#lastTypedAt) : null,
+      question: this.#question && {
+        text: this.#question.text,
+        secondsAgo: secondsSince(this.#question.askedAt),
+        endsStage: this.#question.endsStage,
+      },
+      stillToSay: next?.kind === 'line' ? next.text : null,
+      letGo: this.#letGo.map(({ stage }) => stage),
+      code: changed.size ? prompts.describeFiles(changed) : null,
+      untouched: [...this.#files.keys()].filter((path) => !changed.has(path)),
+      lastRun: this.#lastRun,
+      notes: this.#notes,
+      notesAreOld: this.#seenVersion !== this.#version,
+    }
+  }
+
+  #changedFiles(): Map<string, CodeFile> {
+    return new Map([...this.#files].filter(([path, file]) => this.#given.get(path) !== textOf(file)))
+  }
+
+  #changedCode(): string | null {
+    const changed = this.#changedFiles()
+    if (changed.size) return `${prompts.describeFiles(changed)}\n\nAll other files are as they were given.`
+    return this.#files.size ? 'Nothing has changed in the files they were given.' : null
+  }
+
+  #tellSpeaker(text: string): void {
+    this.#speakerHistory.push({ role: 'user', content: text })
+  }
+
+  #tellBoth(text: string): void {
+    this.#tellSpeaker(text)
+    this.#readerBacklog.push(text)
+  }
+
+  #remember(before: string, line: string, spoken = ''): void {
+    this.#tellSpeaker(before)
+    this.#speakerHistory.push({ role: 'assistant', content: spoken ? `${line}\n${spoken}` : line })
+  }
+
+  #rememberCut({ cut, rest }: Outcome): void {
+    if (cut) this.#tellSpeaker(`(They spoke over you there, so you stopped.${rest ? ` You had not got to: "${rest}"` : ''})`)
+  }
+
+  // ---- Small things
+
+  #stage = (): Stage => this.#pack.stages[this.#stageIndex]!
+  #minute = () => Math.floor((this.#clock.now() - this.#startedAt) / 60_000)
+  #pauseMs = () => this.#style.pause_seconds * this.#pack.meta.pace * 1000
+  #gapMs = () => this.#style.gap_seconds * this.#pack.meta.pace * 1000
+  #changed = () => this.#seenNews !== this.#news
+  #talking = () => this.#partial !== '' && this.#clock.now() - this.#lastHeardAt < LOST_WORDS_MS
+  #texts = (): Files => Object.fromEntries([...this.#files].map(([path, file]) => [path, textOf(file)]))
+  #idleMs = () =>
+    this.#clock.now() - Math.max(this.#lastTypedAt, this.#lastHeardAt, this.#lastSpokeAt, this.#runEndedAt)
+
+  #mayInterject(): boolean {
+    if (this.#writing) return false
+    return mayInterject(this.#style, this.#pack.meta.pace, {
+      now: this.#clock.now(),
+      lastSpokeAt: this.#lastSpokeAt,
+      lastTypedAt: this.#lastTypedAt,
+      questionOpen: this.#question !== null,
+      candidateTalking: this.#talking() || this.#waiting.length > 0,
+      ending: this.#closing,
+    })
+  }
+
+  #snapshot(): void {
+    this.#savedAt = this.#clock.now()
+    for (const [path, file] of this.#files) {
+      const text = textOf(file)
+      if (this.#saved.get(path) === text) continue
+      this.#saved.set(path, text)
+      this.#event({ type: 'code', id: `c${++this.#ids.code}`, path, text, authors: [...file.authors] })
+    }
+  }
+
+  #recordCandidate(text: string, cutShort: boolean): void {
+    const id = `s${++this.#ids.said}`
+    this.#event({ type: 'said', id, who: 'you', text, unprompted: false, cutShort })
+    this.#update({ type: 'said', id, who: 'you', text, at: this.#clock.now() - this.#startedAt })
+    this.#readerBacklog.push(`Candidate: "${text}"`)
+  }
+
+  #setState(state: 'listening' | 'thinking' | 'speaking'): void {
+    if (state === this.#state) return
+    this.#state = state
+    this.#update({ type: 'state', state })
+  }
+
+  // The same trouble isn't reported over and over, unless it cost them an answer.
+  #problem(message: string, always = false): void {
+    const now = this.#clock.now()
+    if (!always && now - (this.#problems.get(message) ?? -Infinity) < REPEAT_PROBLEM_MS) return
+    this.#problems.set(message, now)
+    this.#event({ type: 'problem', message })
+    this.#update({ type: 'problem', message, fatal: false })
+  }
+
+  #event(event: WithoutAt<SessionEvent> & { at?: number }): void {
+    if (!this.#ended) this.#onEvent({ ...event, at: event.at ?? this.#clock.now() - this.#startedAt })
+  }
+
+  #update(update: SessionUpdate): void {
+    if (!this.#ended) this.#onUpdate(update)
+  }
+
+  // Nothing that goes wrong in here may take the session down.
+  #background(work: () => Promise<void>): void {
+    work()
+      .catch((error) => {
+        this.#problem(`Something went wrong inside Hotseat. ${messageOf(error)}`)
+        if (this.#utterance) this.#release(this.#utterance)
+      })
+      .then(() => this.#pump())
+  }
+}
+
+type WithoutAt<T> = T extends unknown ? Omit<T, 'at'> : never
+
+const startOfLastSentence = (text: string) => (/^.*[.!?]\s+/s.exec(text)?.[0].length ?? 0)
+
+function asSentence(text: string): string {
+  const clean = text.trim()
+  return `${clean[0]?.toUpperCase()}${clean.slice(1)}${/[.!?]$/.test(clean) ? '' : '.'}`
+}

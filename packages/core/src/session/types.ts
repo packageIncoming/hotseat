@@ -4,6 +4,7 @@ import type { RunResult, TestResult } from '../run/types.ts'
 export type Who = 'you' | 'interviewer'
 
 // One entry per line of a file. The grader gives no credit for the interviewer's lines.
+// Lines that came with the pack count as the interviewer's.
 export type Authors = Who[]
 
 export type Clock = {
@@ -15,7 +16,10 @@ export type Clock = {
 // history and the report are all read from it. `at` is milliseconds since the start.
 export type SessionEvent = { at: number } & (
   | { type: 'started'; packId: string; packHash: string; styleId: string; date: string }
-  | { type: 'said'; id: string; who: Who; text: string; unprompted: boolean; cutShort: boolean }
+  // An interviewer's line is added when it ends, with `at` set to when it began, so the list is
+  // not strictly in time order. When cutShort is true, `text` is the part that was likely heard.
+  // waitedMs is on replies only: from the end of the candidate's words to the first sound.
+  | { type: 'said'; id: string; who: Who; text: string; unprompted: boolean; cutShort: boolean; waitedMs?: number }
   | { type: 'stage_started'; stageId: string }
   | { type: 'stage_done'; stageId: string; moved: 'passed' | 'broken' | 'untested' }
   | { type: 'sent_back'; stageId: string; how: 'tell' | 'nudge'; caseName: string }
@@ -65,6 +69,7 @@ export type SessionUpdate =
   | { type: 'started'; startedAt: number; minutes: number; files: Record<string, string>; open: string | null }
   | { type: 'statement'; stageId: string; title: string; markdown: string }
   | { type: 'hearing'; text: string }
+  // Can come again with the same id and shorter text, when the interviewer was cut off.
   | { type: 'said'; id: string; who: Who; text: string; at: number }
   | { type: 'state'; state: 'listening' | 'thinking' | 'speaking' }
   | { type: 'audio'; utteranceId: string; pcm: Uint8Array }
