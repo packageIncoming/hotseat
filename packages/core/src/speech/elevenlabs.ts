@@ -1,0 +1,134 @@
+import WebSocket from 'ws'
+
+export const API = 'https://api.elevenlabs.io'
+
+export type Failure = {
+  message: string
+  // Trying again might work.
+  retry: boolean
+}
+
+export const NO_NETWORK: Failure = {
+  message: 'Could not reach ElevenLabs. Check your internet connection.',
+  retry: true,
+}
+
+const REFUSALS: [RegExp, string][] = [
+  [
+    /insufficient_credits|quota_exceeded|payment_required/,
+    'The ElevenLabs account is out of credit. Add credit at elevenlabs.io, then start again.',
+  ],
+  [
+    /voice/,
+    'This ElevenLabs account cannot use the chosen voice. Pick another one in Settings, or add this one to My Voices at elevenlabs.io. Free accounts cannot use library voices.',
+  ],
+  [
+    /unaccepted_terms/,
+    'ElevenLabs wants its Speech to Text terms accepted first. Sign in at elevenlabs.io and accept them.',
+  ],
+  [
+    /subscription_required|feature_not_available|model_access_denied/,
+    'Your ElevenLabs plan does not include the voice models Hotseat needs. Check your plan at elevenlabs.io.',
+  ],
+  [
+    /auth|api_key|permission|forbidden|sign_in/,
+    'ElevenLabs refused the API key. Check it in Settings, and check at elevenlabs.io that the key may use Speech to Text, Text to Speech and Voices.',
+  ],
+]
+
+const PERMANENT = /invalid|input_error|chunk_size_exceeded|not_found/
+
+// `code` is the machine-readable name ElevenLabs gives an error.
+export function failure(code: string, detail: string): Failure {
+  const known = REFUSALS.find(([pattern]) => pattern.test(code))
+  if (known) return { message: known[1], retry: false }
+  return { message: `ElevenLabs reported a problem: ${detail || code}`, retry: !PERMANENT.test(code) }
+}
+
+export function httpFailure(status: number, body: string): Failure {
+  let detail: { code?: string; status?: string; message?: string } = {}
+  try {
+    detail = JSON.parse(body).detail ?? {}
+  } catch {
+    // Not every refusal comes with a JSON body.
+  }
+  const code = detail.code ?? detail.status
+  if (code) return failure(code, detail.message ?? '')
+  if (status === 401 || status === 403) return failure('auth', '')
+  if (status === 402) return failure('payment_required', '')
+  const temporary = status === 408 || status === 429 || status >= 500
+  return { message: `ElevenLabs answered with error ${status}. Try again in a minute.`, retry: temporary }
+}
+
+export type Link = {
+  // Anything sent before the connection is up waits for it.
+  send(message: object): void
+  fail(failure: Failure): void
+  close(): void
+}
+
+// `onFail` is called at most once, for any reason the connection ended other than `close`.
+export function connect(
+  url: string,
+  apiKey: string,
+  onMessage: (message: any) => void,
+  onFail: (failure: Failure) => void,
+): Link {
+  const socket = new WebSocket(url, { headers: { 'xi-api-key': apiKey }, handshakeTimeout: 10_000 })
+  const waiting: string[] = []
+  let over = false
+  let heard = true
+  let heartbeat: NodeJS.Timeout | undefined
+
+  function close() {
+    over = true
+    clearInterval(heartbeat)
+    socket.terminate()
+  }
+  function fail(failure: Failure) {
+    if (over) return
+    close()
+    onFail(failure)
+  }
+
+  socket.on('open', () => {
+    for (const text of waiting.splice(0)) socket.send(text)
+    // A dead network does not close the socket by itself for many minutes.
+    heartbeat = setInterval(() => {
+      if (!heard) return fail(NO_NETWORK)
+      heard = false
+      socket.ping()
+    }, 5000)
+  })
+  socket.on('pong', () => (heard = true))
+  socket.on('message', (data) => {
+    heard = true
+    if (over) return
+    let message
+    try {
+      message = JSON.parse(String(data))
+    } catch {
+      return fail({ message: 'ElevenLabs sent something unreadable.', retry: true })
+    }
+    onMessage(message)
+  })
+  socket.on('unexpected-response', (_request, response) => {
+    let body = ''
+    response.on('data', (chunk) => (body += chunk))
+    response.on('close', () => fail(httpFailure(response.statusCode ?? 0, body)))
+  })
+  socket.on('error', () => fail(NO_NETWORK))
+  socket.on('close', (_code, reason) =>
+    fail(reason.length ? { message: `ElevenLabs closed the connection: ${reason}`, retry: true } : NO_NETWORK),
+  )
+
+  return {
+    send(message) {
+      const text = JSON.stringify(message)
+      if (socket.readyState === WebSocket.OPEN) socket.send(text)
+      else if (!over) waiting.push(text)
+    },
+    fail,
+    close,
+  }
+}
