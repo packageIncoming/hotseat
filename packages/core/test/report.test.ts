@@ -1,0 +1,121 @@
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import type { Models, Prompt } from '../src/models/types.ts'
+import type { Level, Pack, Style } from '../src/pack/schema.ts'
+import { gradeSession, totalScore } from '../src/report/grade.ts'
+import { reportMarkdown } from '../src/report/markdown.ts'
+import { openStore } from '../src/report/store.ts'
+import type { SessionEvent } from '../src/session/types.ts'
+
+const levels = { miss: 'm', thin: 't', solid: 's', strong: 'x' }
+const stage = (id: string, title: string) => ({
+  id,
+  title,
+  target_minute: 10,
+  say: `Please do ${title}.`,
+  answers: [{ key: `${id}-size`, about: `${title} size`, answer: 'About a thousand.' }],
+  check: { ask: 'Done?', expect: 'Yes.' },
+  probes: [],
+  cases: [{ name: `${id}-empty`, try: 'an empty book', needs: [] }],
+})
+const pack = {
+  id: 'book',
+  dir: '',
+  hash: '',
+  meta: { title: 'Order book', type: 'coding', minutes: 45 },
+  interviewer: '',
+  rubric: {
+    areas: ['correctness', 'speed', 'talking'].map((id) => ({ id, name: id, weight: 1, levels })),
+  },
+  stages: [stage('one', 'First part'), stage('two', 'Unreached part')],
+  files: {},
+} as unknown as Pack
+const style = { id: 'plain', name: 'Plain' } as unknown as Style
+
+const events: SessionEvent[] = [
+  { at: 0, type: 'started', packId: 'book', packHash: '', styleId: 'plain', date: '2026-12-30T10:00:00Z' },
+  { at: 0, type: 'stage_started', stageId: 'one' },
+  { at: 1000, type: 'said', id: 's1', who: 'interviewer', text: 'Think about an empty book.', unprompted: false, cutShort: false },
+  { at: 5000, type: 'said', id: 's2', who: 'you', text: 'I will use a map keyed by price.', unprompted: false, cutShort: false },
+  { at: 6000, type: 'notes', notes: [{ id: 'n1', kind: 'bug', where: 'book.cpp', what: 'PRIVATE NOTE', ask: 'PRIVATE ASK', status: 'open' }] },
+  { at: 9000, type: 'code', id: 'c1', path: 'book.cpp', text: 'int best() {\n    return bids.begin()->first;\n}', authors: ['interviewer', 'you', 'interviewer'] },
+  { at: 12000, type: 'sent_back', stageId: 'one', how: 'tell', caseName: 'one-empty' },
+  { at: 60000, type: 'ended', why: 'stopped' },
+]
+
+const area = (level: Level, ...evidence: { from: string; quote: string }[]) => ({ level, why: 'Because.', evidence })
+
+function fakeGrader(...replies: unknown[]): Models & { prompts: Prompt[] } {
+  const prompts: Prompt[] = []
+  return {
+    prompts,
+    stream: () => {
+      throw new Error('not used')
+    },
+    async json(_role, prompt, schema) {
+      prompts.push(prompt)
+      return schema.parse(replies[Math.min(prompts.length, replies.length) - 1])
+    },
+  }
+}
+
+const reply = {
+  areas: {
+    correctness: area('solid', { from: 'c1', quote: 'return  bids.begin()->first;' }, { from: 'c1', quote: 'int best() {' }),
+    speed: area('thin', { from: 's2', quote: 'I will use a map' }, { from: 's2', quote: 'I will use a hash map' }),
+    talking: area('miss', { from: 's1', quote: 'Think about an empty book.' }, { from: 's99', quote: 'I will use a map' }),
+  },
+  bugs: [{ what: 'You said "it never happens" about an empty book.', appeared: 'c1', evidence: [], outcome: 'caught', case: 'one-empty' }],
+  fix: 'Check for an empty book.',
+  summary: 'You got one part. It broke on an empty book.',
+}
+
+test('only quotes that are in the session, and are the candidate\'s, reach the report', async () => {
+  const models = fakeGrader(reply)
+  const report = await gradeSession({ pack, style, events, models })
+
+  expect(models.prompts).toHaveLength(2)
+  expect(report.areas.map((a) => a.evidence.map((e) => e.quote))).toEqual([['return bids.begin()->first;'], ['I will use a map'], []])
+  expect(report.bugs[0]!.what).toBe('You said it never happens about an empty book.')
+  expect(report.bugs[0]!.outcome).toBe('told')
+  expect(JSON.stringify(report) + reportMarkdown(report)).not.toContain('hash map')
+})
+
+test('the score is the weighted average of the levels', async () => {
+  expect(totalScore([{ level: 'strong', weight: 3 }, { level: 'miss', weight: 1 }])).toBe(7.5)
+  expect(totalScore([{ level: 'solid', weight: 1 }, { level: 'solid', weight: 2 }])).toBe(6.7)
+  const report = await gradeSession({ pack, style, events, models: fakeGrader(reply) })
+  expect(report.areas.map((a) => a.score)).toEqual([6.7, 3.3, 0])
+  expect(report.score).toBe(3.3)
+})
+
+test('the grader never sees the interviewer\'s notes, and stages not reached stay out of everything', async () => {
+  const models = fakeGrader(reply)
+  const report = await gradeSession({ pack, style, events, models })
+  expect(JSON.stringify(models.prompts)).not.toContain('PRIVATE')
+  expect(JSON.stringify([models.prompts, report])).not.toContain('Unreached')
+  expect(report.neverAsked.map((q) => q.about)).toEqual(['First part size'])
+})
+
+test('a session with nothing said or written scores zero without asking the grader', async () => {
+  const models = fakeGrader()
+  const report = await gradeSession({ pack, style, events: events.filter((e) => e.type !== 'code' && !(e.type === 'said' && e.who === 'you')), models })
+  expect(models.prompts).toHaveLength(0)
+  expect(report.score).toBe(0)
+})
+
+test('a line cut off by a crash loses only that line', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hotseat-'))
+  try {
+    const store = openStore(dir)
+    const id = store.create('book')
+    for (const event of events.slice(0, 4)) store.append(id, event)
+    appendFileSync(join(store.folder(id), 'events.jsonl'), '{"at":7000,"type":"sa')
+    expect(openStore(dir).events(id)).toEqual(events.slice(0, 4))
+    expect(openStore(dir).list()).toEqual([{ id, packTitle: 'book', date: '2026-12-30T10:00:00Z', score: null }])
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+})

@@ -1,0 +1,166 @@
+import type { Pack, Stage } from '../pack/schema.ts'
+import type { Authors, SessionEvent } from '../session/types.ts'
+import { clock } from './time.ts'
+
+export const GRADER = `You grade a mock interview after it is over. You were not in the room. You get the problem as the interviewer had it, a rubric, and a timed record of the session: what was said, the code as it changed, runs, and hidden test results.
+
+Grading
+- For each rubric area, pick the level whose description fits what happened. Not what the candidate might have done with more time.
+- Judge only what came up. If the rubric mentions something that is nowhere in the problem or the record, leave it out of the report and don't say it was missing.
+- Trust the code and the hidden tests over what anyone said. The interviewer may accept broken work without saying so.
+- Code lines marked C were written by the candidate. Lines marked N were not: they came with the problem, or the interviewer typed them. N lines earn the candidate nothing, but whether the candidate read, questioned or tested them does count.
+- A stage can have several hidden test runs. The last one counts.
+- The candidate's words come from speech recognition. Ignore odd spellings and filler.
+- Where the interviewer was cut off, the text is only what the candidate likely heard. Don't hold the rest against them.
+- If the session was too short to show an area, that area is a miss, and the reason is that there was nothing to judge. Say that. Don't invent a fault.
+
+Quotes
+- Back each area with one to three quotes, or none if there is nothing to quote.
+- Copy each quote exactly from one event and put that event's id in "from". Use the candidate's own words, or code from C lines of a code event. Leave out the C, N and line number marks. Lines marked with a minus were deleted, so quote them from the earlier event that had them.
+- Keep quotes short: a sentence, or a few lines of code.
+- A program looks up every quote and throws out any it can't find.
+- Quotes go in the evidence lists only. No quotation marks in your own sentences.
+
+Bugs
+- List the real bugs that were in the code at any point, including ones that were fixed. No style complaints. With no code, the list is empty.
+- "appeared" is the id of the code event where the bug first shows up.
+- "outcome" is "caught" if the candidate found it with no help, "told" if the interviewer pointed at it or hinted, "never knew" if the candidate didn't know about it by the end.
+- "case" is the name of a hidden test case that fails because of it, or null.
+- If the bug is on an N line, say that the candidate didn't write it.
+
+fix: the one change that would have raised this score the most. One or two sentences, concrete enough to act on.
+summary: exactly two sentences on how it went.
+
+Write to the candidate as "you". Be blunt, plain and specific. No praise as padding, no softening, no guess at whether this would pass anywhere, no comparison with other people, no closing lesson. No em dashes.`
+
+export function sessionPrompt(pack: Pack, reached: Stage[], events: SessionEvent[]): string {
+  return [
+    `# The interview\n${pack.meta.title}. ${KINDS[pack.meta.type]} Planned for ${pack.meta.minutes} minutes.`,
+    `# Stages reached\n\n${reached.map(stageText).join('\n\n')}`,
+    `# Rubric\n\n${pack.rubric.areas.map(areaText).join('\n\n')}`,
+    `# The session\nEach entry starts with its time. Entries you can quote have an id in brackets.\n\n${timeline(events).join('\n')}`,
+    finalCode(events),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+const KINDS = {
+  coding: 'A coding round.',
+  technical: 'A spoken technical round with no code.',
+  repo: 'A round in an existing codebase, with little explained up front.',
+}
+
+function stageText(stage: Stage): string {
+  return [
+    `## ${stage.title} (${stage.id})`,
+    `Asked: ${stage.say}`,
+    stage.statement && `Shown on screen:\n${stage.statement}`,
+    stage.answers.length > 0 &&
+      `Given only if the candidate asked:\n${stage.answers.map((a) => `- ${a.key}: ${a.about}: ${a.answer}`).join('\n')}`,
+    `Closing question: ${stage.check.ask}\nExpected: ${stage.check.expect}`,
+    stage.cases.length > 0 && `Hidden test cases:\n${stage.cases.map((c) => `- ${c.name}: ${c.try}`).join('\n')}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+function areaText({ id, name, levels }: Pack['rubric']['areas'][number]): string {
+  return `## ${name} (${id})\n${Object.entries(levels).map(([level, text]) => `- ${level}: ${text}`).join('\n')}`
+}
+
+type Code = Extract<SessionEvent, { type: 'code' }>
+
+function timeline(events: SessionEvent[]): string[] {
+  const latest = new Map<string, Code>()
+  return events.flatMap((event) => {
+    const text = entry(event, latest)
+    return text ? [`${clock(event.at)} ${text}`] : []
+  })
+}
+
+function entry(event: SessionEvent, latest: Map<string, Code>): string | null {
+  switch (event.type) {
+    case 'said': {
+      const who = event.who === 'you' ? 'Candidate' : 'Interviewer'
+      return `[${event.id}] ${who}${event.cutShort ? ' (cut off)' : ''}: ${event.text}`
+    }
+    case 'code': {
+      const before = latest.get(event.path)
+      latest.set(event.path, event)
+      const change = before ? changed(before, event) : listing(event.text, event.authors)
+      return change && `[${event.id}] ${event.path}${before ? ' changed' : ''}\n${change}`
+    }
+    case 'stage_started':
+      return `Stage started: ${event.stageId}`
+    case 'stage_done':
+      return `Stage over: ${event.stageId}, ${MOVED[event.moved]}`
+    case 'sent_back':
+      return `The interviewer ${event.how === 'tell' ? 'said it was broken' : 'hinted that it was broken'}, hidden case ${event.caseName}`
+    case 'told':
+      return `The candidate was given the answer to ${event.key}`
+    case 'run': {
+      const { phase, ok, code, timedOut, output } = event.result
+      const how = ok ? 'worked' : timedOut ? 'timed out' : `failed with exit code ${code}`
+      return `The candidate ran the code. The ${phase} ${how}.\n${clip(output)}`
+    }
+    case 'tests': {
+      const { built, buildOutput, cases } = event.result
+      if (!built) return `Hidden tests for ${event.stageId}: did not build\n${clip(buildOutput)}`
+      return `Hidden tests for ${event.stageId}:\n${cases.map((c) => `- ${c.name}: ${c.status}${c.status === 'fail' ? `. ${clip(c.detail)}` : ''}`).join('\n')}`
+    }
+    case 'problem':
+      return `The app had a problem: ${event.message}`
+    case 'ended':
+      return `The session ended: ${ENDED[event.why]}`
+    // The interviewer's notes are its own guesses. The grader has to judge from the record.
+    case 'notes':
+    case 'started':
+      return null
+  }
+}
+
+const MOVED = {
+  passed: 'hidden tests passed',
+  broken: 'moved on with hidden tests failing',
+  untested: 'moved on without hidden tests',
+}
+
+const ENDED = { finished: 'every stage was done', time: 'time ran out', stopped: 'the candidate stopped it' }
+
+function listing(text: string, authors: Authors, first = 0): string {
+  return text
+    .split('\n')
+    .map((line, i) => `${authors[first + i] === 'you' ? 'C' : 'N'} ${first + i + 1}| ${line}`)
+    .join('\n')
+}
+
+// Snapshots are taken close together, so one block from the first to the last changed line is enough.
+function changed(before: Code, after: Code): string | null {
+  const old = before.text.split('\n')
+  const now = after.text.split('\n')
+  const same = (i: number, j: number) => old[i] === now[j] && before.authors[i] === after.authors[j]
+  const shorter = Math.min(old.length, now.length)
+  let top = 0
+  while (top < shorter && same(top, top)) top++
+  let bottom = 0
+  while (bottom < shorter - top && same(old.length - 1 - bottom, now.length - 1 - bottom)) bottom++
+
+  const removed = old.slice(top, old.length - bottom).map((line) => `- ${line}`)
+  const added = now.slice(top, now.length - bottom)
+  if (!removed.length && !added.length) return null
+  return [...removed, ...(added.length ? [listing(added.join('\n'), after.authors, top)] : [])].join('\n')
+}
+
+function finalCode(events: SessionEvent[]): string | null {
+  const last = new Map(events.filter((e) => e.type === 'code').map((e) => [e.path, e]))
+  if (!last.size) return null
+  return `# Code at the end\n\n${[...last.values()].map((e) => `[${e.id}] ${e.path}\n${listing(e.text, e.authors)}`).join('\n\n')}`
+}
+
+const CLIP = 3000
+
+function clip(output: string): string {
+  if (output.length <= CLIP) return output.trimEnd()
+  return `${output.slice(0, CLIP / 2)}\n[${output.length - CLIP} characters left out]\n${output.slice(-CLIP / 2).trimEnd()}`
+}
