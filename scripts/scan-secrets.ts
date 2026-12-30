@@ -1,0 +1,24 @@
+import { execFileSync } from 'node:child_process'
+
+const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 })
+
+const SECRETS: [string, RegExp][] = [
+  ['an Anthropic key', /sk-ant-[\w-]{20,}/],
+  ['an ElevenLabs key', /\bsk_[0-9a-f]{40,}\b/],
+  ['a GitHub token', /\b(gh[pousr]_\w{30,}|github_pat_\w{30,})\b/],
+  ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+]
+
+const PRIVATE_FILES = /(^|\/)(\.env[^/]*|keys\.json|events\.jsonl)$|^packs\/(?!warm-up\/)/
+
+const problems: string[] = []
+for (const path of git('diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z').split('\0').filter(Boolean)) {
+  if (PRIVATE_FILES.test(path)) problems.push(`${path}: this file should never be in the repo`)
+  const text = git('show', `:${path}`)
+  for (const [what, pattern] of SECRETS) if (pattern.test(text)) problems.push(`${path}: contains what looks like ${what}`)
+}
+
+if (problems.length) {
+  console.error(`Commit stopped.\n${problems.join('\n')}`)
+  process.exit(1)
+}

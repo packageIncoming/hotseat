@@ -11,6 +11,7 @@
     "packages/*"
   ],
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "dev": "npm run dev -w @hotseat/app",
     "build": "npm run build -w @hotseat/app",
     "start": "npm run start -w @hotseat/app",
