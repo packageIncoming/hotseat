@@ -178,6 +178,8 @@ function listing(text: string, authors: Authors, first = 0): string {
     .join('\n')
 }
 
+const MOST_SEARCHED = 2000
+
 // Only the lines that are different. A block from the first to the last of them would bring along a
 // whole file for one change at its top and one at its end, and an hour of that is too long to be read.
 function changed(before: Code, after: Code): string | null {
@@ -195,7 +197,11 @@ function changed(before: Code, after: Code): string | null {
       continue
     }
     let [gone, added] = [0, 1]
-    while (!meet(i + gone, j + added)) [gone, added] = added ? [gone + 1, added - 1] : [0, gone + 1]
+    while (!meet(i + gone, j + added)) {
+      ;[gone, added] = added ? [gone + 1, added - 1] : [0, gone + 1]
+      // A long log pasted in or taken out again would keep the app busy for minutes.
+      if (gone + added > MOST_SEARCHED) [gone, added] = [old.length - i, now.length - j]
+    }
     parts.push(...old.slice(i, i + gone).map((line) => `- ${line}`))
     if (added) parts.push(listing(now.slice(j, j + added).join('\n'), after.authors, j))
     i += gone
