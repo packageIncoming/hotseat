@@ -25,7 +25,7 @@ import { messageOf, type Outcome, Utterance } from './utterance.ts'
 
 const TICK_MS = 250
 const HOLD_MS = 100
-const SNAPSHOT_MS = 30_000
+const SNAPSHOT_MS = 10_000
 // Speech recognition went quiet in the middle of an utterance and never finished it. It finishes
 // real words within 1.5 s of silence, so what is left is a noise it took for a word.
 const LOST_WORDS_MS = 2_000
@@ -106,12 +106,21 @@ type Answer =
   | { kind: Kind; words: boolean; line: string; told: string[]; note: string | null; now: boolean; asked: boolean }
   | { kind: 'failed'; words: false; reason: string }
 
-const systemClock: Clock = {
-  now: () => Date.now(),
-  after(ms, fn) {
-    const timer = setTimeout(fn, ms)
-    return () => clearTimeout(timer)
-  },
+// The computer can put its clock back in the middle, when it checks the time online. In here time only goes on,
+// or for as long as that was, nothing would be saved and nobody would speak up.
+function systemClock(): Clock {
+  let last = 0
+  let behind = 0
+  return {
+    now() {
+      behind += Math.max(0, last - (Date.now() + behind))
+      return (last = Date.now() + behind)
+    },
+    after(ms, fn) {
+      const timer = setTimeout(fn, ms)
+      return () => clearTimeout(timer)
+    },
+  }
 }
 
 export const createSession = (parts: Parts): SessionControls => new Session(parts)
@@ -222,7 +231,7 @@ class Session implements SessionControls {
     this.#ears = parts.ears
     this.#mouth = parts.mouth
     this.#models = parts.models
-    this.#clock = parts.clock ?? systemClock
+    this.#clock = parts.clock ?? systemClock()
     this.#onUpdate = parts.onUpdate
     this.#onEvent = parts.onEvent
     this.#speakerSystem = prompts.speakerSystem(parts.pack, parts.persona, Boolean(parts.targets?.length))
