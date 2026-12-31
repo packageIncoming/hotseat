@@ -192,7 +192,7 @@ const MOVED = {
   passed: 'hidden tests passed',
   broken: 'moved on with hidden tests failing',
   untested: 'moved on without hidden tests',
-  skipped: "the candidate asked to skip the rest of it, which counts the same as not getting it done",
+  skipped: "the candidate asked to skip the rest of it, so what never came up there is theirs and counts as not done",
 }
 
 const ENDED = { finished: 'every stage was done', time: 'time ran out', stopped: 'the candidate stopped it' }
