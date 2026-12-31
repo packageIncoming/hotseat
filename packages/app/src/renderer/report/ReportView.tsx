@@ -46,7 +46,7 @@ export function ReportView({ report, children }: { report: Report; children?: Re
                   <Disc full={LEVELS[area.level!].full} />
                   {LEVELS[area.level!].word}
                 </span>
-                <span>{Math.round((100 * area.weight) / allWeight)}% of the score</span>
+                {report.score !== null && <span>{Math.round((100 * area.weight) / allWeight)}% of the score</span>}
               </>
             }
           >
