@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { LANGUAGES, languagesOf, NO_COMPILER } from '../make/languages.ts'
 import type { PackMeta } from '../pack/schema.ts'
 import type { ExecOptions, ExecResult, Shell } from './types.ts'
@@ -22,8 +23,14 @@ export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 // The braces make bash read the whole script before it starts, which leaves the rest of stdin
 // for the command's input. After that stdin stays open: when it closes, because we cancelled or
 // the app died, the command and everything it started is killed.
+// Go and Rust are put on the PATH by a profile, which only a login shell reads. WSL and an app that
+// was started from an icon don't.
 // The command closes fds 3 and 4 itself. As redirections on its bash they make bash 3.2, the one on
-// every Mac, free the same buffer twice and crash.
+// every Mac, free the same buffer twice and crash. It also sends its own errors to stdout, so what
+// bash says before it starts, such as that LC_ALL is a locale it doesn't have, isn't in the output.
+// Killing its group misses what moved to a group of its own, so the rest is found by a mark in its
+// environment. A Mac can't be asked for that, and there grep finds nothing.
+// If the memory runs out, Linux ends what has 1000 there before anything else, such as this app.
 function script(command: string, options: ExecOptions, inputSize: number): string {
   const limit = options.timeoutSeconds === undefined ? null : Math.ceil(options.timeoutSeconds)
   const env = Object.entries(options.env ?? {}).map(([name, value]) => `export ${name}=${quote(value)}`)
@@ -31,12 +38,17 @@ function script(command: string, options: ExecOptions, inputSize: number): strin
 exec 3<&0 4>&2 2> /dev/null
 echo hotseat-ready >&4
 cd
+more=$(bash -lc 'echo; echo "$PATH"' < /dev/null | tail -n 1)
+[ "$more" ] && PATH=$PATH:$more
+${options.cwd ? `{ mkdir -p ${quote(options.cwd)} && cd ${quote(options.cwd)}; } 2>&1 || { echo hotseat-exit 1 >&4; exit; }` : ''}
 in=/dev/null
 ${inputSize > 0 ? `in=$(mktemp) && head -c ${inputSize} <&3 > "$in"` : ''}
 ${env.join('\n')}
-${options.cwd ? `cd ${quote(options.cwd)} 2>&1 || { echo hotseat-exit 1 >&4; exit; }` : ''}
+export HOTSEAT_RUN=${randomUUID()}
 set -m
-bash -c ${quote(`exec 3<&- 4>&-; ${command}`)} < "$in" 2>&1 &
+bash -c ${quote(`exec 2>&1 3<&- 4>&-
+{ echo 1000 > /proc/self/oom_score_adj; } 2> /dev/null
+${command}`)} < "$in" &
 job=$!
 {
   began=$SECONDS
@@ -48,6 +60,11 @@ watch=$!
 wait $job
 code=$?
 kill -9 -- -$watch -$job
+for _ in 1 2 3 4 5 6 7 8 9; do
+  rest=$(grep -lzxF "HOTSEAT_RUN=$HOTSEAT_RUN" /proc/[0-9]*/environ)
+  [ "$rest" ] || break
+  kill -9 \${rest//[!0-9]/ }
+done
 [ "$in" = /dev/null ] || rm -f "$in"
 echo "hotseat-exit $code" >&4
 exit
@@ -101,8 +118,13 @@ function exec(command: string, options: ExecOptions): Promise<ExecResult> {
       }, 2000)
     }
 
+    // For when even the script can't go on, such as when Linux has no memory left.
+    const { timeoutSeconds } = options
+    const overdue = timeoutSeconds && setTimeout(finish, START_LIMIT_MS + timeoutSeconds * 1000)
+
     const settle = (how: () => void) => {
       clearTimeout(startLimit)
+      clearTimeout(overdue)
       clearTimeout(finishing)
       signal?.removeEventListener('abort', finish)
       child.stdout.destroy()
