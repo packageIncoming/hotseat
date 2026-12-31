@@ -98,6 +98,8 @@ const EARLY_MS = 180_000
 // Between two stages with code, where there is more to do, and everywhere else.
 const EXTRA = { inCode: 1, else: 3 }
 
+const NOT_TYPED = '(You did not get to type the code you meant to.)'
+
 type Parts = {
   pack: Pack
   persona: Persona
@@ -252,6 +254,8 @@ class Session implements SessionControls {
   // For this stage, so that the same code isn't built again.
   #tested: { version: number; tests: TestResult } | null = null
   #writing: Writing | null = null
+  // What the screen was given to type and hasn't answered for yet.
+  #typing: Typing | null = null
   #assistant: Assistant | null = null
 
   // The whiteboard
@@ -432,11 +436,21 @@ class Session implements SessionControls {
     if (this.#utterance?.id === utteranceId) this.#utterance.played()
   }
 
-  typed(typingId: string): void {
-    const typing = this.#writing?.typing
-    if (typing?.id !== typingId) return
-    this.#writing = null
-    this.#tellBoth(`(You typed this into ${typing.path}, or as much of it as you got to:\n${typing.text.trim()})`)
+  typed({ id, got }: Parameters<SessionControls['typed']>[0]): void {
+    const typing = this.#typing
+    if (typing?.id !== id) return
+    this.#typing = null
+    const writing = this.#writing?.typing === typing ? this.#writing : null
+    if (got === 'nothing' && writing) {
+      writing.typing = null
+      this.#background(() => this.#compose(writing, 'they changed those lines before you got to type.'))
+      return
+    }
+    if (writing) this.#writing = null
+    const code = typing.text.trim()
+    if (got === 'nothing') this.#tellBoth(NOT_TYPED)
+    else if (got === 'all') this.#tellBoth(`(You typed this into ${typing.path}:\n${code})`)
+    else this.#tellBoth(`(You were typing this into ${typing.path}, but they changed it while you were at it. Not all of it is there, and the code shows what is:\n${code})`)
   }
 
   ask(text: string): void {
@@ -1007,7 +1021,7 @@ class Session implements SessionControls {
     const spoken = answer.words ? await this.#speak(utterance) : null
     // Cut off before a sound came out, so it is decided again with whatever they say next.
     if (spoken && !spoken.heard) {
-      if (answer.kind === 'write') this.#stopWriting()
+      if (answer.kind === 'write') this.#stopWriting(false)
       return this.#release(utterance)
     }
 
@@ -1089,7 +1103,7 @@ class Session implements SessionControls {
         if (why === 'over') this.#overdue = 'said'
         this.#remember('(Nobody had spoken to you. You spoke up.)', answer.line, spoken.heard)
         this.#follow(answer, spoken)
-      } else if (answer.kind === 'write') this.#stopWriting()
+      } else if (answer.kind === 'write') this.#stopWriting(false)
     }
     this.#release(utterance)
   }
@@ -1362,8 +1376,7 @@ class Session implements SessionControls {
     })
   }
 
-  async #compose(writing: Writing): Promise<void> {
-    let wrong: string | null = null
+  async #compose(writing: Writing, wrong: string | null = null): Promise<void> {
     while (this.#writing === writing && writing.tries++ < WRITE_TRIES) {
       const before = this.#texts()
       const ask = prompts.writeTurn(prompts.describeFiles(this.#files, MOST_CODE.toWrite, writing.promised), writing.promised, wrong)
@@ -1396,22 +1409,26 @@ class Session implements SessionControls {
     if (textOf(this.#files.get(typing.path)!) !== basedOn) return this.#background(() => this.#compose(writing))
     const { lines, authors } = this.#files.get(typing.path)!
     writing.before = { lines: [...lines], authors: [...authors] }
-    writing.typing = typing
+    writing.typing = this.#typing = typing
     writing.since = now
     this.#update({ type: 'typing', typing })
   }
 
   #giveUpWriting(why: string): void {
     this.#writing = null
-    this.#tellBoth('(You did not get to type the code you meant to.)')
+    this.#tellBoth(NOT_TYPED)
     this.#problem(`The interviewer did not get to write its code. ${why}`)
   }
 
-  #stopWriting(): void {
-    if (!this.#writing) return
-    this.#writing.abort.abort()
-    if (this.#writing.typing) this.#update({ type: 'typing_stop' })
+  // Without having said so, when what it was going to say about it was never heard.
+  #stopWriting(saidSo = true): void {
+    const writing = this.#writing
+    if (!writing) return
     this.#writing = null
+    writing.abort.abort()
+    // How much got there is known when the screen answers.
+    if (writing.typing) this.#update({ type: 'typing_stop' })
+    else if (saidSo) this.#tellBoth(NOT_TYPED)
   }
 
   // ---- What the models get to know

@@ -156,8 +156,9 @@ export type SessionControls = {
   stopRun(): void
   // Playback of an utterance finished on the speakers.
   played(utteranceId: string): void
-  // The interviewer's typing finished or was given up.
-  typed(typingId: string): void
+  // The interviewer's typing is over. It gets nothing in when the candidate changed the lines it was
+  // meant for, and only a part when they did that while it was typing.
+  typed(typing: { id: string; got: 'all' | 'part' | 'nothing' }): void
   // Sends the assistant what they typed. One at a time, and it does nothing in a pack without one.
   ask(text: string): void
   stopAssistant(): void

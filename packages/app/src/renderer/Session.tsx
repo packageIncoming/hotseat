@@ -118,7 +118,7 @@ type Props = {
 export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Props) {
   const [state, dispatch] = useReducer(reduce, BEFORE)
   const [failed, setFailed] = useState<string | null>(null)
-  const [files, setFiles] = useState<ReturnType<Pad['view']>>({ paths: [], open: null, typing: false, canUndoTheirs: false })
+  const [files, setFiles] = useState<ReturnType<Pad['view']>>({ paths: [], open: null, typing: false, canUndoTheirs: false, unseen: null })
   const [output, printOutput] = useOutput()
   const [transcript, setTranscript] = useState(false)
   const [micOn, setMicOn] = useState(true)
@@ -260,6 +260,10 @@ export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Pr
     pad.current?.undoTheirs()
     pad.current?.focus()
   }
+  function goToTheirs() {
+    pad.current?.goToTheirs()
+    pad.current?.focus()
+  }
   useShortcut((event) => event.altKey && !event.ctrlKey && ['z', 'ω'].includes(event.key.toLowerCase()), undoTheirs)
 
   if (failed) {
@@ -373,10 +377,23 @@ export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Pr
                 onCancel={() => pad.current?.focus()}
               />
               <div className="work-run">
-                {files.canUndoTheirs && (
-                  <button className="txt" onMouseDown={keepFocus} onClick={undoTheirs}>
-                    Undo what {name ?? 'they'} typed <kbd>{MAC ? 'Option+Z' : 'Alt+Z'}</kbd>
+                {files.unseen ? (
+                  <button className="txt" title="Go there" onMouseDown={keepFocus} onClick={goToTheirs}>
+                    {name ?? 'The interviewer'} {files.typing ? 'is typing' : 'typed'}{' '}
+                    {files.unseen.path ? (
+                      <>
+                        in <code>{files.unseen.path}</code>
+                      </>
+                    ) : (
+                      `further ${files.unseen.up ? 'up' : 'down'}`
+                    )}
                   </button>
+                ) : (
+                  files.canUndoTheirs && (
+                    <button className="txt" onMouseDown={keepFocus} onClick={undoTheirs}>
+                      Undo what {name ?? 'they'} typed <kbd>{MAC ? 'Option+Z' : 'Alt+Z'}</kbd>
+                    </button>
+                  )
                 )}
                 {card.assistant && (
                   <button className="btn" aria-pressed={helping} onClick={() => setHelping(!helping)}>

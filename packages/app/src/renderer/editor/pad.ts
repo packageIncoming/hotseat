@@ -1,7 +1,7 @@
-import type { Author, Authors, Change, Edit, Typing } from '@hotseat/core'
+import type { Author, Authors, Change, Edit, SessionControls, Typing } from '@hotseat/core'
 import { differences, placeFor } from '@hotseat/core/changes'
 import { applyEdit, toFile, type CodeFile } from '@hotseat/core/code'
-import { editor, Range, Selection, Uri } from 'monaco-editor/editor'
+import { editor, Range, Selection, SelectionDirection, Uri } from 'monaco-editor/editor'
 import { createEditor } from './monaco.ts'
 
 // Lines that came with the pack. Core counts them as the interviewer's, but here they aren't
@@ -11,6 +11,8 @@ const GIVEN = 'given' as string as Author
 const QUIET_MS = 2000
 // How long the name flag stays up after the last character.
 const LINGER_MS = 1500
+// Without a key, a click or a turn of the wheel for this long, nobody minds being taken to another file.
+const IDLE_MS = 20_000
 
 type File = {
   path: string
@@ -22,6 +24,8 @@ type File = {
   latest: Authors
   marks: string[]
   view: editor.ICodeEditorViewState | null
+  // Where their cursors are while another file is open, since the interviewer can type above them.
+  cursors: string[]
 }
 
 type Job = {
@@ -45,7 +49,7 @@ type Offer = { change: Change; spot: string | null; was: string; text: string; s
 type Hooks = {
   edit(edit: Edit): void
   addFile(path: string): void
-  typed(id: string): void
+  typed: SessionControls['typed']
   // Something in `view()` is different.
   changed(): void
 }
@@ -64,6 +68,9 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   const offers = new Map<string, Offer>()
   const offered = new Set<string>()
   let touchedAt = 0
+  let usedAt = Date.now()
+  // The interviewer types, or did, where they can't see it. Nobody who is busy gets taken there.
+  let unseen = false
   let composing = false
   code.onDidCompositionStart(() => (composing = true))
   code.onDidCompositionEnd(() => (composing = false))
@@ -75,7 +82,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     model.setEOL(editor.EndOfLineSequence.LF)
     // With the trimming, a line that the interviewer types takes the indentation out of the empty line they are on.
     model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false }, trimAutoWhitespace: false })
-    const file: File = { path, model, code: { ...toFile(text, by), offered }, authorsAt: new Map(), latest: [], marks: [], view: null }
+    const file: File = { path, model, code: { ...toFile(text, by), offered }, authorsAt: new Map(), latest: [], marks: [], view: null, cursors: [] }
     remember(file)
     model.onDidChangeContent((event) => changed(file, event))
     files.set(path, file)
@@ -105,6 +112,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     mark(file)
     if (last?.file === file && last.written && file.model.getDecorationRange(last.spot)?.isEmpty()) {
       last = null
+      look()
       hooks.changed()
     }
   }
@@ -149,15 +157,48 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   function show(path: string) {
     const file = files.get(path)
     if (!file || file === open) return
-    if (open) open.view = code.saveViewState()
+    if (open) {
+      const options = { stickiness: editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges, description: 'cursor' }
+      open.view = code.saveViewState()
+      open.cursors = open.model.deltaDecorations([], code.getSelections()!.map((range) => ({ range, options })))
+    }
     open = file
     code.setModel(file.model)
     if (file.view) code.restoreViewState(file.view)
+    const cursors = file.cursors.flatMap((id) => file.model.getDecorationRange(id) ?? [])
+    if (cursors.length) code.setSelections(cursors.map((range) => Selection.fromRange(range, SelectionDirection.LTR)))
+    file.cursors = file.model.deltaDecorations(file.cursors, [])
     placeFlag()
+    look()
     hooks.changed()
   }
 
   // The interviewer's hands.
+
+  const theirPlace = () => (job?.started ? job : last)
+
+  function isInSight({ file, spot }: { file: File; spot: string }) {
+    const at = file.model.getDecorationRange(spot)
+    return file === open && at !== null && code.getVisibleRanges().some((seen) => seen.startLineNumber <= at.endLineNumber && at.startLineNumber <= seen.endLineNumber)
+  }
+
+  // They went to another file or another part of it.
+  function look() {
+    const place = theirPlace()
+    if (!unseen || (place && !isInSight(place))) return
+    unseen = false
+    hooks.changed()
+  }
+  code.onDidScrollChange(look)
+
+  function goToTheirs() {
+    const place = theirPlace()
+    const at = place?.file.model.getDecorationRange(place.spot)
+    if (!at) return
+    show(place!.file.path)
+    code.revealPositionInCenterIfOutsideViewport(at.getEndPosition())
+    look()
+  }
 
   const spotOf = (job: Job) => job.file.model.getDecorationRange(job.spot) ?? job.file.model.getFullModelRange()
 
@@ -230,8 +271,10 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
         return
       }
       job.spot = track(file, place, [job.spot])
-      show(file.path)
-      code.revealPositionInCenterIfOutsideViewport(spotOf(job).getStartPosition())
+      if (Date.now() - usedAt >= IDLE_MS) {
+        show(file.path)
+        code.revealPositionInCenterIfOutsideViewport(spotOf(job).getStartPosition())
+      }
       file.model.pushStackElement()
       if (job.replaced || job.ending) write(job, spotOf(job), job.ending)
       job.started = true
@@ -288,7 +331,13 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     const at = range.getStartPosition()
     const cursors = (open === job.file && code.getSelections()) || []
 
+    const top = cursors.length ? code.getVisibleRanges()[0]?.startLineNumber : undefined
+    const above = top && range.endLineNumber < top ? code.getTopForLineNumber(top) - code.getScrollTop() : null
+
     putIn('interviewer', job.file, range, text)
+
+    // What they are looking at stays where it is when lines come in above it.
+    if (above !== null) code.setScrollTop(code.getTopForLineNumber(top! + newlines(text) - (range.endLineNumber - range.startLineNumber)) - above)
 
     const behind = model.getPositionAt(model.getOffsetAt(at) + text.length)
     // A cursor sitting exactly here stays before the new text instead of being carried along, unless
@@ -307,6 +356,9 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     }
     const end = model.getPositionAt(model.getOffsetAt(behind) + after)
     job.spot = track(job.file, new Range(line, column, end.lineNumber, end.column), [job.spot])
+    if (unseen || isInSight(job)) return
+    unseen = true
+    hooks.changed()
   }
 
   function finish() {
@@ -320,7 +372,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
       last = { file: done.file, spot: done.spot, replaced: done.replaced, written: done.written + done.ending }
       mark(done.file)
     }
-    hooks.typed(done.typing.id)
+    hooks.typed({ id: done.typing.id, got: !done.started ? 'nothing' : done.left.length ? 'part' : 'all' })
     hooks.changed()
     const next = waiting.shift()
     if (next) type(next)
@@ -328,7 +380,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   }
 
   function stopTyping() {
-    for (const typing of waiting.splice(0)) hooks.typed(typing.id)
+    for (const { id } of waiting.splice(0)) hooks.typed({ id, got: 'nothing' })
     // Half a line wouldn't compile, so the rest goes in at once.
     if (job?.started && isInPlace(job)) {
       const rest = job.left.splice(0).join('')
@@ -357,6 +409,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
       file.model.deltaDecorations([spot], [])
       code.revealPositionInCenterIfOutsideViewport(range.getStartPosition())
     }
+    unseen = false
     placeFlag()
     hooks.changed()
   }
@@ -427,6 +480,13 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     code.revealRangeInCenterIfOutsideViewport(place.range)
   }
 
+  // Which way it is from what they are looking at.
+  function whereabouts() {
+    const place = theirPlace()
+    const line = place?.file.model.getDecorationRange(place.spot)?.startLineNumber ?? 1
+    return { path: place && place.file !== open ? place.file.path : null, up: line < (code.getVisibleRanges()[0]?.startLineNumber ?? 1) }
+  }
+
   const flag = document.createElement('div')
   flag.className = 'their-cursor'
   const widget: editor.IContentWidget = {
@@ -450,6 +510,9 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     job.waited = true
   }
   window.addEventListener('keydown', touched, true)
+  const used = () => (usedAt = Date.now())
+  const uses = ['keydown', 'pointerdown', 'wheel'] as const
+  for (const kind of uses) window.addEventListener(kind, used, { capture: true, passive: true })
 
   return {
     load(all: Record<string, string>, first: string | null) {
@@ -469,11 +532,18 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
       show(path)
       code.focus()
     },
-    view: () => ({ paths: [...files.keys()].sort(), open: open?.path ?? null, typing: job?.started === true, canUndoTheirs: last !== null || job?.started === true }),
+    view: () => ({
+      paths: [...files.keys()].sort(),
+      open: open?.path ?? null,
+      typing: job?.started === true,
+      canUndoTheirs: last !== null || job?.started === true,
+      unseen: unseen ? whereabouts() : null,
+    }),
     focus: () => code.focus(),
     type,
     stopTyping,
     undoTheirs,
+    goToTheirs,
     offer,
     take,
     drop,
@@ -482,6 +552,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     wasShown: (lines: string[]) => lines.forEach((line) => offered.add(line)),
     dispose() {
       window.removeEventListener('keydown', touched, true)
+      for (const kind of uses) window.removeEventListener(kind, used, true)
       clearTimeout(timer)
       job = null
       code.dispose()

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import type { Models } from '../src/models/types.ts'
+import type { Models, Prompt } from '../src/models/types.ts'
 import type { Pack } from '../src/pack/schema.ts'
 import type { Persona } from '../src/persona/persona.ts'
 import type { Target } from '../src/rematch/types.ts'
@@ -104,7 +104,7 @@ async function begin(options: {
   broken?: boolean
   // What the speaker model says. Asked again on every call.
   speaker?: () => string | Error
-  background?: () => unknown
+  background?: (prompt: Prompt) => unknown
   targets?: Target[]
   startAfter?: number
 }) {
@@ -127,7 +127,7 @@ async function begin(options: {
     },
     json: async (_role, prompt, schema) => {
       systems.background.add(prompt.system)
-      return schema.parse((await options.background?.()) ?? { notes: [] })
+      return schema.parse((await options.background?.(prompt)) ?? { notes: [] })
     },
   }
   const result: TestResult = {
@@ -386,11 +386,15 @@ test('someone who cuts in may talk while they type', async () => {
   expect(s.spoken()).toContain('Why a map?')
 })
 
-test('it never starts typing while they type', async () => {
+test('it never starts typing while they type, and knows what got into the file', async () => {
+  let asked = ''
   const s = await begin({
     pack: pack({ pair: true }),
     persona: persona({ cuts_in: true }),
-    background: () => ({ notes: [], path: 'book.hpp', first_line: 2, last_line: 1, replaces: '', text: '  void add(int id);' }),
+    background: ({ messages }) => {
+      asked = messages.map(({ content }) => content).join('\n')
+      return { notes: [], path: 'book.hpp', first_line: 2, last_line: 1, replaces: '', text: '  void add(int id);' }
+    },
   })
   const typing = () => s.updates.filter((u) => u.type === 'typing')
   await s.say('can you put the signature in?', 'write\nSure, a signature for add.', 0)
@@ -403,6 +407,16 @@ test('it never starts typing while they type', async () => {
   await s.clock.advance(5000)
   expect(typing()).toMatchObject([{ typing: { path: 'book.hpp', startLine: 2, startColumn: 1, text: '  void add(int id);\n' } }])
   expect(typing()[0]!.at - lastKey).toBeGreaterThanOrEqual(2000)
+
+  // They changed that place first, so it tries again.
+  s.session.typed({ id: typing()[0]!.typing.id, got: 'nothing' })
+  await s.clock.advance(3000)
+  expect(asked).toContain('changed those lines before you got to type')
+  expect(typing()).toHaveLength(2)
+  s.session.typed({ id: typing()[1]!.typing.id, got: 'part' })
+  await s.say('one more please', 'write\nOkay.', 3000)
+  expect(asked).toContain('Not all of it is there')
+  expect(asked).not.toContain('You typed this')
 })
 
 test('a story gets room, and is cut in on when it goes on for too long', async () => {
