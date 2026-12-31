@@ -1,0 +1,12 @@
+{
+  "name": "hotseat-installer",
+  "private": true,
+  "description": "Turns the built app into installers. Kept apart, so that running Hotseat from source doesn't need any of it.",
+  "type": "module",
+  "scripts": {
+    "pack": "electron-builder --projectDir ../packages/app --config ../../installer/config.js"
+  },
+  "devDependencies": {
+    "electron-builder": "26.18.0"
+  }
+}

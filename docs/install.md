@@ -10,6 +10,8 @@ This starts from a computer with nothing installed. Do the steps in order. After
 
 Later: [update](#update), [remove](#remove).
 
+There is no installer to download yet. When there is one, it will be on the [releases page](https://github.com/packageIncoming/hotseat/releases), and [With an installer](#with-an-installer) replaces steps 1 to 3. Until then that page is empty, so follow the steps below.
+
 You need about 1.5 GB of free space, and a few GB more on Windows for WSL.
 
 ## 1. Install the tools
@@ -276,6 +278,57 @@ If you changed the folders in Settings, look there instead of `Hotseat` in your 
 
 Then delete the two keys on the pages where you made them. That stops them from working anywhere, so do it even if you delete nothing else.
 
+## With an installer
+
+None is published yet. This is for when the [releases page](https://github.com/packageIncoming/hotseat/releases) has one.
+
+An installed Hotseat needs no Node.js, no Git and no terminal. You still need [the two keys](#4-get-the-two-keys). Interviews where you write code also need a compiler. When it's missing, Hotseat says so as you start one, and shows the command to run with a button to copy it. Interviews that are only talk work without it.
+
+The installers aren't signed, because a certificate costs money. So your computer can't tell who made them, and it warns you. The warning is right to be careful. Go on only if you downloaded the file from the page above. If you'd rather not, use the steps at the top of this guide.
+
+### Installer on Windows
+
+1. Download the file that ends in `windows.exe`. If the browser holds it back as not commonly downloaded, choose to keep it.
+2. Open it. A blue window says **Windows protected your PC**. Click **More info**, then **Run anyway**.
+3. It installs for your account only and doesn't need an administrator. Then Hotseat opens. Later you'll find it in the Start menu.
+
+If the message is from **Smart App Control**, there is no **Run anyway**. The only way past it is to turn Smart App Control off for the whole computer, which isn't worth it for one app. Use the steps at the top of this guide instead.
+
+### Installer on macOS
+
+1. Download the file that ends in `mac-apple-silicon.dmg`. For a Mac with an Intel chip it's `mac-intel.dmg`. The Apple menu, **About This Mac**, says which chip you have.
+2. Open it and drag Hotseat into **Applications**.
+3. Open Hotseat. The Mac says that it could not verify the app. Press **Done**, not **Move to Trash**.
+4. Open **System Settings**, **Privacy & Security**, and scroll down to **Security**. Press **Open Anyway** next to Hotseat and enter your password. The button is there for about an hour after step 3.
+5. Allow the microphone when it asks.
+
+The Mac asks all of this again after each new version.
+
+### Installer on Linux
+
+Ubuntu, Debian and systems based on them: download the file that ends in `linux.deb`, open a terminal in that folder and run:
+
+```sh
+sudo apt install ./Hotseat-*-linux.deb
+```
+
+Then open Hotseat from your applications, or run `hotseat`.
+
+Other systems: download the file that ends in `linux.AppImage` and make it something that can be run:
+
+```sh
+chmod +x Hotseat-*-linux.AppImage
+./Hotseat-*-linux.AppImage
+```
+
+On a system that blocks the way Electron protects itself, the AppImage runs without that protection. On Ubuntu 24.04 and newer, use the `.deb`, which sets it up.
+
+### Update or remove it
+
+Hotseat doesn't update itself. Download the new version and install it over the old one. Your keys, settings, interviews and reports stay, and they are the same ones that a copy started with `npm start` uses.
+
+To remove it, uninstall it like any other program. On a Mac, drag it from Applications to the Trash. On Ubuntu and Debian, run `sudo apt remove hotseat`. The rest is listed under [Remove](#remove).
+
 ## Troubleshooting
 
 ### I can't hear the interviewer
@@ -320,7 +373,7 @@ npm.cmd start
 
 The install was cut off, or it couldn't download Electron from github.com. Check your connection and run `npm ci` in the `hotseat` folder again. A school or work network may block the download.
 
-### It says WSL is not installed
+### It says WSL isn't set up
 
 Run `wsl --install` in PowerShell as administrator and restart the computer. If you did that already, open **Ubuntu** from the Start menu once, so it can finish setting itself up. If WSL complains about virtualization, turn it on in the computer's BIOS. Microsoft's [WSL troubleshooting page](https://learn.microsoft.com/en-us/windows/wsl/troubleshooting) has the details.
 
@@ -334,7 +387,7 @@ wsl --set-default Ubuntu
 
 If there isn't, run `wsl --install -d Ubuntu`. Docker keeps working.
 
-### It says g++ is not installed
+### It says g++ isn't installed
 
 - Windows: open Ubuntu from the Start menu and run `sudo apt update && sudo apt install -y g++`. Installing a compiler on Windows itself doesn't help.
 - macOS: run `xcode-select --install`.
