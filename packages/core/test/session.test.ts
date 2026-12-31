@@ -436,7 +436,7 @@ test('the question that ends a stage is asked again when they dodge it, and not 
   await s.say('done', 'done')
   await s.say('it just works', 'say\nBut how fast?')
   expect(s.of('stage_done')).toEqual([])
-  await s.say('constant time', 'answered\nOkay.', 12_000)
+  await s.say('constant time', 'answered\nOkay.', 14_000)
   expect(s.spoken().slice(-4)).toEqual(['How fast is adding?', 'But how fast?', 'Okay.', 'Please build cancelling.'])
   await s.say('done, and it is as fast as I said', 'done asked', 14_000)
   expect(s.of('stage_done')).toHaveLength(2)

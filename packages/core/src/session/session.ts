@@ -33,11 +33,13 @@ const LOST_WORDS_MS = 2_000
 const BACK_TO_WORK_MS = 15_000
 // A question left hanging this long no longer keeps the interviewer quiet.
 const STALE_QUESTION_MS = 90_000
-// People stop for two seconds in the middle of an answer all the time. What sounds like the end of one
-// only counts as that after this much silence.
-const ROOM_MS = 2_800
-// Where it would leave the topic for good.
-const ROOM_AT_THE_END_MS = 4_000
+// People stop in the middle of an answer all the time, longest while they think at a whiteboard. What
+// sounds like the end only counts as that after this much silence.
+const ROOM_MS: Record<Pack['meta']['type'], number> = { coding: 2_500, repo: 2_500, technical: 2_800, behavioral: 3_500, design: 4_500 }
+// On top of that where it would leave the topic for good.
+const ROOM_AT_THE_END_MS = 1_000
+// After its own last words, or the next question lands on their "yeah".
+const BREATH_MS = 1_500
 // No end of anything: a sentence that hangs, a noise, or something they ask themselves.
 const HANGS = /(^|[\s,])(u[hm]+|h+m+|er+m*|so|and|but|or|because|like|then|the|an?|to|is|it|that|with|for|of)[.,…]*$|[?,…]$/i
 // In a behavioral round. A story should be over by then, or by half of the time for its stage. Someone
@@ -460,8 +462,9 @@ class Session implements SessionControls {
     else if (step?.kind === 'end') this.#finish(step.why)
     else if (this.#check?.answered) {
       // Not on the heels of something they just added.
-      const room = hasCode(this.#pack.meta.type) ? ROOM_MS : ROOM_AT_THE_END_MS
-      if (this.#clock.now() - this.#lastWordAt >= room) this.#settle(this.#check)
+      const room = this.#roomMs(!hasCode(this.#pack.meta.type))
+      const now = this.#clock.now()
+      if (now - this.#lastWordAt >= room && now - this.#lastSpokeAt >= BREATH_MS) this.#settle(this.#check)
     }
     else if (this.#leftHanging()) this.#background(() => this.#reply(true))
     else if (!this.#check) this.#maybeSpeakUp()
@@ -877,7 +880,8 @@ class Session implements SessionControls {
     const leaves = answer !== null && this.#leavesTopic(answer)
     // They are asked about it again if nothing more comes.
     if (leaves && !quiet && HANGS.test(lines.at(-1)!)) answer = SILENT
-    if (answer && !quiet && (leaves || this.#mayGoOn(answer))) await this.#leaveRoom(utterance, leaves ? ROOM_AT_THE_END_MS : ROOM_MS)
+    const trailsOff = answer?.kind === 'say' && HANGS.test(lines.at(-1)!) && !lines.at(-1)!.endsWith('?')
+    if (answer && !quiet && (leaves || trailsOff || this.#mayGoOn(answer))) await this.#leaveRoom(utterance, this.#roomMs(leaves))
     if (!answer || utterance.signal.aborted) return this.#release(utterance)
 
     if (answer.kind === 'write') this.#startWriting(utterance)
@@ -1285,6 +1289,7 @@ class Session implements SessionControls {
         goesOn: this.#goesOn(),
       },
       stillToSay: next?.kind === 'line' ? next.text : null,
+      endsWith: this.#stageOpen && !this.#check && !this.#checkAnswered ? this.#stage().check.ask : null,
       brokenOff: this.#brokenOff,
       letGo: this.#letGo.map(({ stage }) => stage),
       code: changed.size ? prompts.describeFiles(changed) : null,
@@ -1348,6 +1353,7 @@ class Session implements SessionControls {
 
   #stage = (): Stage => this.#pack.stages[this.#stageIndex]!
   #minute = () => Math.floor((this.#clock.now() - this.#startedAt) / 60_000)
+  #roomMs = (atTheEnd: boolean) => ROOM_MS[this.#pack.meta.type] + (atTheEnd ? ROOM_AT_THE_END_MS : 0)
   #pauseMs = () => this.#persona.pause_seconds * this.#pack.meta.pace * 1000
   #gapMs = () => this.#persona.gap_seconds * this.#pack.meta.pace * 1000
   #changed = () => this.#seenNews !== this.#news

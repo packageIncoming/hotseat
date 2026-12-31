@@ -55,6 +55,7 @@ With no question of yours open:
 With your question "What happens when the book is empty?" open:
 - "um, when the book's empty, let me think" -> silent
 - "hold on, let me finish this line" -> silent
+- "yeah, let me look, um" -> silent. They will.
 - "begin on an empty map, so I'd be dereferencing end, that's a crash" -> answered
 - "oh. yeah, I need to check for that" -> answered
 - "I don't know actually" -> answered
@@ -188,7 +189,7 @@ const NO_VERDICT = '- Never say how they are doing overall, even if they ask: no
 
 const rulesForProblems = (talk: boolean) => `- Too broad, like "any edge cases?": ask what they have in mind.
 - Don't solve it for them. The solution and the fix are theirs to find.
-- If they ask which of your rules they missed, don't pick it out for them. Offer to say the whole task again.
+- If they ask which of your rules they missed, don't pick one out, and don't let on whether they missed any. Offer to say the whole task again.
 - If they have something about the language or a system wrong, say that it isn't so. What that means for their work is theirs to find.
 ${NO_VERDICT}
 - ${
@@ -268,6 +269,8 @@ export type Situation = {
   stillToSay: string | null
   // They talked over the end of this, and have only just said what.
   brokenOff: string | null
+  // The question that ends the stage, while it hasn't been asked.
+  endsWith: string | null
   letGo: string[]
   code: string | null
   board: SeenBoard | null
@@ -318,7 +321,7 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
     parts.push(`Your open question, asked ${now.question.secondsAgo} seconds ago: "${now.question.text}"`)
     if (now.question.endsStage)
       parts.push(
-        'It is the question that ends this stage. When they answer it, use answered with at most a few words after it, and no new question. Say nothing about whether the stage is right or finished. If they say that they have told you already, and they have, that is answered too: admit it in a few words.',
+        'It is the question that ends this stage. When they answer it, use answered with at most a few words after it, and no new question. Say nothing about whether the stage is right or finished. When what they said goes against the code or a note, an "okay" or "right" would tell them it was fine, so say nothing after it. If they say that they have told you already, and they have, that is answered too: admit it in a few words.',
       )
     if (now.question.endsStage && !now.question.again && !now.pastTarget)
       parts.push(
@@ -336,6 +339,8 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
       `They talked over you, so they never heard the end of this: "${now.brokenOff}" If all they said is that they are with you, like yeah, okay or right, they are waiting for the rest: use say and finish it. If they asked you to wait, went on thinking or already answered it, leave it.`,
     )
   if (!now.minutesLeft) parts.push('Start on nothing new.')
+  if (now.endsWith && occasion.kind === 'heard')
+    parts.push(`After done they get asked: "${now.endsWith}" When they have answered that before, at any time today, it is done asked.`)
   parts.push(describeOccasion(occasion, pack.meta.type, persona))
   return parts.join('\n\n')
 }
