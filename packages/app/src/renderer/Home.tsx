@@ -384,7 +384,7 @@ function Past({ sessions, onOpen, onAll }: { sessions: PastSession[]; onOpen(ses
         </button>
       </header>
       <ul>
-        {sessions.slice(0, 3).map(({ id, packTitle, type, date, score, grading, onsite }) => (
+        {sessions.slice(0, 3).map(({ id, packTitle, type, date, graded, score, grading, onsite }) => (
           <li key={id}>
             <button onClick={() => onOpen({ id, onsite })}>
               {score !== null && <b>{score.toFixed(1)}</b>}
@@ -392,7 +392,7 @@ function Past({ sessions, onOpen, onAll }: { sessions: PastSession[]; onOpen(ses
                 <span className="home-past-title">{packTitle ?? (onsite ? 'Full onsite' : type ? TYPES[type] : 'Interview')}</span>
                 <small>
                   {dayOf(date)}
-                  {score === null && (grading ? ', being graded' : onsite?.open ? ', not over' : ', not graded')}
+                  {score === null && (graded ? ', no score' : grading ? ', being graded' : onsite?.open ? ', not over' : ', not graded')}
                 </small>
               </span>
             </button>

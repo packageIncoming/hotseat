@@ -51,13 +51,13 @@ const ended = new Map<string, { why: string; minutes: number }>()
 async function lookAround(): Promise<Facts> {
   const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok ? [[id, loaded.pack.meta]] : [])))
   const store = openStore((await readSettings()).sessionsDir)
-  const sessions = store.list().flatMap(({ id, score }): Practised[] => {
+  const sessions = store.list().flatMap(({ id, graded, score }): Practised[] => {
     const started = store.started(id)
     const record = readRecord(store.folder(id))
     const meta = record?.pack.meta ?? packs.get(started?.packId ?? '')
     if (!started || !meta) return []
     if (!ended.has(id)) {
-      const report = score === null ? null : store.report(id)
+      const report = graded ? store.report(id) : null
       const events = report ? [] : store.events(id)
       const last = events.findLast(({ type }) => type === 'ended') ?? events.at(-1)
       if (report) ended.set(id, { why: report.why, minutes: report.minutes })

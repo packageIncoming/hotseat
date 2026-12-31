@@ -34,12 +34,12 @@ export async function findPack(id: string): Promise<LoadedPack> {
 export async function packEntries(): Promise<PackEntry[]> {
   const { sessionsDir, packsDir } = await readSettings()
   const sessions = openStore(sessionsDir)
-  const scores = new Map<string, number>()
+  const scores = new Map<string, number | null>()
   // Newest first, so the last score is the one that is there already.
   try {
-    for (const { id, score } of sessions.list()) {
-      const packId = score === null ? undefined : sessions.started(id)?.packId
-      if (packId && !scores.has(packId)) scores.set(packId, score!)
+    for (const { id, graded, score } of sessions.list()) {
+      const packId = graded ? sessions.started(id)?.packId : undefined
+      if (packId && !scores.has(packId)) scores.set(packId, score)
     }
   } catch {
     // The list of past sessions says that their folder can't be opened. The interviews are still there.
@@ -49,7 +49,7 @@ export async function packEntries(): Promise<PackEntry[]> {
   const entries = (await allPacks()).map(({ id, loaded }): PackEntry => {
     if (!loaded.ok) return { card: null, id, problems: loaded.problems }
     const lastScore = scores.get(id) ?? null
-    const title = lastScore === null ? null : loaded.pack.meta.title
+    const title = scores.has(id) ? loaded.pack.meta.title : null
     return { card: { ...cardOf(loaded.pack), title, lastScore, about: asked[id] ?? null }, problems: [] }
   })
   return unopened.length > 0 ? [...entries, { card: null, id: packsDir, problems: unopened }] : entries

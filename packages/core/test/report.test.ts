@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import type { Models, Prompt } from '../src/models/types.ts'
 import type { Level, Pack } from '../src/pack/schema.ts'
-import { gradeSession, totalScore } from '../src/report/grade.ts'
+import { gradeSession } from '../src/report/grade.ts'
+import { totalScore } from '../src/report/score.ts'
 import { testLastCode } from '../src/report/last-tests.ts'
 import { reportMarkdown } from '../src/report/markdown.ts'
 import { openStore } from '../src/report/store.ts'
@@ -102,15 +103,25 @@ test('what a program prints is no entry in the record, and a question nobody ans
 test('a level with no real quote behind it earns nothing', async () => {
   const areas = { ...reply.areas, talking: area('strong', { from: 's1', quote: 'Think about an empty book.' }, { from: 's2', quote: 'I will use a hash map' }) }
   const report = await gradeSession({ pack, personaName: 'Plain', events, models: fakeGrader({ ...reply, areas }) })
-  expect(report.areas.map((a) => a.score)).toEqual([6.7, 3.3, 0])
+  expect(report.areas.map((a) => a.score)).toEqual([5, 2, 0])
 })
 
-test('the score is the weighted average of the levels', async () => {
+test('the score is the weighted average of the levels, and solid is the middle', async () => {
   expect(totalScore([{ level: 'strong', weight: 3 }, { level: 'miss', weight: 1 }])).toBe(7.5)
-  expect(totalScore([{ level: 'solid', weight: 1 }, { level: 'solid', weight: 2 }])).toBe(6.7)
+  expect(totalScore([{ level: 'solid', weight: 1 }, { level: 'solid', weight: 2 }])).toBe(5)
   const report = await gradeSession({ pack, personaName: 'Plain', events, models: fakeGrader(reply) })
-  expect(report.areas.map((a) => a.score)).toEqual([6.7, 3.3, 0])
-  expect(report.score).toBe(3.3)
+  expect(report.areas.map((a) => a.score)).toEqual([5, 2, 0])
+  expect(report.score).toBe(2.3)
+})
+
+test('what never came up through no fault of theirs is out of the score, and one good answer is no 10', async () => {
+  const leftOut = { level: 'left out', why: 'The connection was gone.', evidence: [] }
+  const some = await gradeSession({ pack, personaName: 'Plain', events, models: fakeGrader({ ...reply, areas: { ...reply.areas, talking: leftOut } }) })
+  expect(some.areas[2]).toMatchObject({ level: null, score: null, why: 'The connection was gone.' })
+  expect(some.score).toBe(3.5)
+  const little = await gradeSession({ pack, personaName: 'Plain', events, models: fakeGrader({ ...reply, areas: { ...reply.areas, speed: leftOut, talking: leftOut } }) })
+  expect(little.score).toBeNull()
+  expect(reportMarkdown(little)).toContain('Order book: no score')
 })
 
 test('the grader never sees the interviewer\'s notes, and stages not reached stay out of everything', async () => {
@@ -145,11 +156,11 @@ test('a stage the clock cut off still shows how its last code did', async () => 
   expect(reportMarkdown(report)).toContain('not finished in time, but your last code passes 1 of 1 hidden tests')
 })
 
-test('a session with nothing said or written scores zero without asking the grader', async () => {
+test('a session with nothing said or written has no score and never asks the grader', async () => {
   const models = fakeGrader()
   const report = await gradeSession({ pack, personaName: 'Plain', events: events.filter((e) => e.type !== 'code' && !(e.type === 'said' && e.who === 'you')), models })
   expect(models.prompts).toHaveLength(0)
-  expect(report.score).toBe(0)
+  expect(report.score).toBeNull()
 })
 
 test('a line cut off by a crash loses only that line', () => {
@@ -161,7 +172,7 @@ test('a line cut off by a crash loses only that line', () => {
     const lines = events.slice(0, 4).map((event) => JSON.stringify(event))
     writeFileSync(join(store.folder(id), 'events.jsonl'), `${lines.join('\n')}\n{"at":7000,"type":"sa`)
     expect(store.events(id)).toEqual(events.slice(0, 4))
-    expect(store.list()).toEqual([{ id, packTitle: null, date: '2026-12-30T10:00:00Z', score: null }])
+    expect(store.list()).toEqual([{ id, graded: false, packTitle: null, date: '2026-12-30T10:00:00Z', score: null }])
     // What is added when it is graded comes on a line of its own.
     for (const event of events.slice(4, 6)) store.append(id, event)
     expect(openStore(dir).events(id)).toEqual(events.slice(0, 6))
@@ -189,7 +200,7 @@ test('what could not be written comes with the next line, and counts in the mean
   }
 })
 
-const WHOLE = '"score":5,"date":"2026-12-30T10:00:00Z","areas":[],"stages":[],"bugs":[],"neverAsked":[]'
+const WHOLE = '"score":6.7,"date":"2026-12-30T10:00:00Z","areas":[{"level":"solid","weight":1,"score":6.7}],"stages":[],"bugs":[],"neverAsked":[]'
 
 test('a session from when personas were called styles still opens, under the new names', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hotseat-'))

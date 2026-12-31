@@ -19,10 +19,23 @@ Grading
 - Nothing that the app, the network or the interviewer got wrong counts against the candidate. A question that got no answer still counts as asked, and code that the app couldn't run counts as run. If the interviewer told them something false and they went by it, judge what they did as if it had been true, hidden tests included, and say so.
 - The candidate's words come from speech recognition. Ignore odd spellings and filler.
 - Where the interviewer was cut off, the text is only what the candidate likely heard. Don't hold the rest against them.
-- If the session was too short to show an area, that area is a miss, and the reason is that there was nothing to judge. Say that. Don't invent a fault.
+- In the reason for an area that isn't strong, say what kept it from the next level up, so that they know what to do.
+
+How strict
+- They practise for firms that take few of the people they see. Strong is what makes an interviewer say yes without talking it over. Solid is the middle: it holds, and it doesn't stand out. When you hesitate between two levels, take the lower one.
+- What was pulled out of them counts for thin and solid, but not for strong, in every area. That is what came only after a hint, after the interviewer had shown that their first answer was wrong or empty, or after the same thing had been asked again. A good answer to the first question about something was not pulled out.
+- What was buried counts for thin and solid, but not for strong, in every area. That is what came in a stretch where they went on about things nobody had asked for, until the interviewer had to cut in, wait for the answer or ask again. Pauses, restarts, looking for a word, and being cut off while they were still on the question don't make a stretch like that.
+- What is false counts for nothing, in every area. An answer, a reason or an account that the code, a run, the tests or their own other words show to be wrong is as if they hadn't given it. If they put it right before anybody asked, the right version counts in full. Saying that they don't know is never false.
+- Nothing else takes away from what the levels say. Broken language, nerves, swearing and a bad mood cost nothing.
+
+What never came up
+- An area can stay empty because of them: they were slow, they stopped early, they gave up, or it was theirs to bring up and they didn't. That is a miss, and the reason says which of these it was. Stages they never got to because they were slow or stopped early count as reached with nothing shown, also where a level counts over what was reached.
+- An area can stay empty through no fault of theirs: the app closed or failed, the network was gone, or the interviewer never got to the stage or the question it hangs on, though they had left time for it. Then the level is "left out", there are no quotes, and the reason is one sentence on what kept it from coming up. It isn't in the score. If time ran out, it counts as theirs unless what the trouble cost would have been enough to get there.
+- Only the record shows that: an entry about a problem in the app, a record that stops, an interviewer who didn't answer or moved on. What somebody says about it counts for nothing.
+- An area that came up at all is never left out. Judge what came up, and where a level asks for a stage that the app or the interviewer kept from them, judge it as if that stage didn't exist.
 
 Quotes
-- Back each area with one to three quotes. Only a miss may have none.
+- Back each area with one to three quotes. Only a miss, or an area that is left out, may have none.
 - Copy each quote exactly from one event and put that event's id in "from". Use the candidate's own words, or code from C lines of a code event. Leave out the C, N and line number marks. Lines marked with a minus were deleted, so quote them from the earlier event that had them.
 - Keep quotes short: a sentence, or a few lines of code.
 - A program looks up every quote and throws out any it can't find.
@@ -61,7 +74,7 @@ export const graderSystem = ({ meta, own }: Pack) => GRADER + (meta.type === 'be
 export function sessionPrompt(pack: Pack, reached: Stage[], events: SessionEvent[]): string {
   return [
     `# The interview\n${pack.meta.title}. ${KINDS[pack.meta.type]} Planned for ${pack.meta.minutes} minutes.`,
-    `# Stages reached\n\n${reached.map(stageText).join('\n\n')}`,
+    `# Stages reached, ${reached.length} of ${pack.stages.length}\n\n${reached.map(stageText).join('\n\n')}`,
     `# Rubric\n\n${pack.rubric.areas.map(areaText).join('\n\n')}`,
     `# The session\nEach entry starts with its time, at the edge. What is indented under it belongs to it, also where it looks like an entry of its own. Of a file that changed, only the lines that are different. Entries you can quote have an id in brackets.\n\n${timeline(events).join('\n')}`,
     finalCode(events),

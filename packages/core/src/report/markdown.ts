@@ -15,19 +15,21 @@ const MOVED: Record<string, string> = {
 }
 const OUTCOME = { caught: 'You caught it.', told: 'You had to be told.', 'never knew': 'You never knew.' }
 
+const LEFT_OUT = 'not in the score'
+
 export function reportMarkdown(report: Report): string {
   const { areas, stages, bugs, code = [], boards = [], neverAsked } = report
   return blocks([
-    `# ${report.packTitle}: ${report.score.toFixed(1)} out of 10`,
+    `# ${report.packTitle}: ${report.score === null ? 'no score' : `${report.score.toFixed(1)} out of 10`}`,
     `${new Date(report.date).toLocaleDateString('en-US', { dateStyle: 'long' })}, ${report.personaName}, ${length(report.minutes)}, ${ENDED[report.why]}`,
     report.summary,
     '## Areas',
     report.written,
     `| Area | Level | Score | Weight |\n|---|---|---|---|\n${areas
-      .map((a) => `| ${a.name.replaceAll('|', '\\|')} | ${a.level} | ${a.score.toFixed(1)} | ${a.weight} |`)
+      .map((a) => `| ${a.name.replaceAll('|', '\\|')} | ${a.level ?? LEFT_OUT} | ${a.score?.toFixed(1) ?? ''} | ${a.weight} |`)
       .join('\n')}`,
     ...areas.flatMap((a) => [
-      `### ${a.name}: ${a.level}`,
+      `### ${a.name}: ${a.level ?? LEFT_OUT}`,
       a.why,
       ...a.evidence.map(quote),
     ]),

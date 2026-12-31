@@ -44,8 +44,9 @@ export type Progress = {
     personaName: string
     date: string
     minutes: number
-    score: number
-    areas: { id: string; name: string; score: number }[]
+    // Null when too little of it could be judged.
+    score: number | null
+    areas: { id: string; name: string; score: number | null }[]
   }[]
   // The ones that keep happening first.
   weak: Topic[]

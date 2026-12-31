@@ -1,5 +1,6 @@
 import type { Pack, Stage } from '../pack/schema.ts'
 import type { Topic } from '../progress/types.ts'
+import { NOT_THEIRS } from '../report/score.ts'
 import type { Report } from '../report/types.ts'
 import { clock } from '../report/time.ts'
 import type { Target } from './types.ts'
@@ -140,7 +141,7 @@ How to tell: ${t.holding}`,
   const bugs = report.bugs.map((b) => `- ${clock(b.at)}, ${b.outcome}: ${b.what}`)
   return [
     `# The weak points\n\n${points.join('\n\n')}`,
-    `# The report\n${report.summary}\n\n${report.areas.map((a) => `- ${a.name}, ${a.level}: ${a.why}`).join('\n')}\n\nBugs:\n${bugs.join('\n') || '- none'}`,
+    `# The report\n${report.summary}\n\n${report.areas.map((a) => `- ${a.name}, ${a.level ?? NOT_THEIRS}: ${a.why}`).join('\n')}\n\nBugs:\n${bugs.join('\n') || '- none'}`,
     session,
   ].join('\n\n')
 }

@@ -11,7 +11,7 @@ type Case = NonNullable<Stage['tests']>['cases'][number]
 const LEVELS = {
   miss: { full: 0, word: 'Miss' },
   thin: { full: 0.25, word: 'Thin' },
-  solid: { full: 0.75, word: 'Solid' },
+  solid: { full: 0.5, word: 'Solid' },
   strong: { full: 1, word: 'Strong' },
 }
 const OUTCOMES: Record<Report['bugs'][number]['outcome'], { full: number; tone: Tone; word: string }> = {
@@ -25,7 +25,7 @@ const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eig
 // `children` go after the bugs.
 export function ReportView({ report, children }: { report: Report; children?: ReactNode }) {
   const { areas, stages, bugs, code = [], neverAsked, why, written } = report
-  const allWeight = areas.reduce((sum, area) => sum + area.weight, 0)
+  const allWeight = areas.reduce((sum, area) => sum + (area.level ? area.weight : 0), 0)
   // A round that is only talk has no hidden tests to say anything about.
   const tested = stages.some((stage) => stage.tests)
   return (
@@ -38,14 +38,21 @@ export function ReportView({ report, children }: { report: Report; children?: Re
           <Row
             key={area.id}
             mark={
-              <>
-                <strong>{area.score.toFixed(1)}</strong>
+              area.level === null ? (
                 <span>
-                  <Disc full={LEVELS[area.level].full} />
-                  {LEVELS[area.level].word}
+                  <NotRun />
+                  Not in the score
                 </span>
-                <span>{Math.round((100 * area.weight) / allWeight)}% of the score</span>
-              </>
+              ) : (
+                <>
+                  <strong>{area.score!.toFixed(1)}</strong>
+                  <span>
+                    <Disc full={LEVELS[area.level].full} />
+                    {LEVELS[area.level].word}
+                  </span>
+                  <span>{Math.round((100 * area.weight) / allWeight)}% of the score</span>
+                </>
+              )
             }
           >
             <h4>{area.name}</h4>

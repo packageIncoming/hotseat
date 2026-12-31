@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Models } from '../models/types.ts'
 import { unquoteStrays } from '../report/quotes.ts'
+import { NOT_THEIRS } from '../report/score.ts'
 import type { Bug, Evidence, Report } from '../report/types.ts'
 import { READER, reportPrompt } from './prompt.ts'
 import type { Pattern, Progress, SessionPatterns } from './types.ts'
@@ -77,7 +78,7 @@ export function marksIn({ areas, bugs, neverAsked, fix }: Report): Mark[] {
   const said = (id: string, text: string, bug: Bug | null, onlySlip: boolean): Mark => ({ id, text, evidence: null, bug, onlySlip })
 
   return [
-    ...areas.flatMap((a, i) => [said(`A${i + 1}`, `${a.name}, ${a.level}. ${a.why}`, null, false), ...quoted(`A${i + 1}`, a.evidence, null, false)]),
+    ...areas.flatMap((a, i) => [said(`A${i + 1}`, `${a.name}, ${a.level ?? NOT_THEIRS}. ${a.why}`, null, false), ...quoted(`A${i + 1}`, a.evidence, null, false)]),
     ...bugs.flatMap((b, i) => {
       const slip = b.outcome !== 'caught'
       return [said(`B${i + 1}`, `${b.outcome}. ${b.what}`, b, slip), ...quoted(`B${i + 1}`, b.evidence, b, slip)]

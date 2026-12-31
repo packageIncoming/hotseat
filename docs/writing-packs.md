@@ -326,8 +326,9 @@ interviewer that the candidate picks. A pack has to work with all of them.
 ## rubric.yaml
 
 Three to ten areas, usually five to seven. Each has an `id`, a `name`, a `weight`, and the four
-`levels`: `miss`, `thin`, `solid`, `strong`. Levels are worth 0, 3.3, 6.7 and 10. The score is the
-average by weight. A weight is any number above zero, and only its size next to the others matters.
+`levels`: `miss`, `thin`, `solid`, `strong`. Levels are worth 0, 2, 5 and 10, so `solid` is the middle and
+a 10 takes `strong` everywhere. The score is the average by weight. A weight is any number above zero, and
+only its size next to the others matters.
 
 Two graders reading the same transcript must pick the same level. To get there:
 

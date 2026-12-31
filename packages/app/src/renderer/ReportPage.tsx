@@ -117,10 +117,22 @@ function Top({ report, named }: { report: Report; named: boolean }) {
           {dayOf(report.date, named ? undefined : report.personaName)}. {lengthOf(report)}
         </span>
       </p>
-      <p className="report-score">
-        <b>{report.score.toFixed(1)}</b>
-        <span>out of 10</span>
-      </p>
+      {report.score === null ? (
+        <p className="lead">
+          <b>No score.</b> Less than half of it could be judged.
+        </p>
+      ) : (
+        <p className="report-score">
+          <b>{report.score.toFixed(1)}</b>
+          <span>out of 10</span>
+        </p>
+      )}
+      {!report.scale && (
+        <p className="muted">
+          This is from before December 31, 2026, when grading was less strict. The score counts the levels as it would now, so it isn't the one you
+          saw then, and a new report would probably be harder on you.
+        </p>
+      )}
       <p className="lead">{report.summary}</p>
     </div>
   )

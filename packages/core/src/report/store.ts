@@ -8,11 +8,12 @@ import { rematchMarkdown } from '../rematch/markdown.ts'
 import type { Rematch } from '../rematch/types.ts'
 import type { SessionEvent } from '../session/types.ts'
 import { reportMarkdown, transcriptMarkdown } from './markdown.ts'
-import type { Report } from './types.ts'
+import { onThisScale, worth } from './score.ts'
+import type { AreaGrade, Report } from './types.ts'
 
-// The title comes with the report. For a round of an onsite that is still going, neither title nor score
-// comes before the last round, wherever sessions are listed.
-export type SessionSummary = { id: string; packTitle: string | null; date: string; score: number | null }
+// The title comes with the report, and a report can be without a score. For a round of an onsite that is
+// still going, none of it comes before the last round, wherever sessions are listed.
+export type SessionSummary = { id: string; graded: boolean; packTitle: string | null; date: string; score: number | null }
 
 type Started = Extract<SessionEvent, { type: 'started' }>
 
@@ -92,8 +93,9 @@ export function openStore(dir: string): Store {
   }
 
   function report(id: string): Report | null {
-    return read(id, 'report.json', ({ packTitle, score, date, areas, stages, bugs, neverAsked }) =>
-      typeof packTitle === 'string' && Number.isFinite(score) && isDate(date) && [areas, stages, bugs, neverAsked].every(isList))
+    const found = read(id, 'report.json', ({ packTitle, score, date, areas, stages, bugs, neverAsked }) =>
+      typeof packTitle === 'string' && isScore(score) && isDate(date) && [areas, stages, bugs, neverAsked].every(isList) && areas.every(({ level }: AreaGrade) => worth(level) !== undefined))
+    return found && onThisScale(found)
   }
 
   function patterns(id: string): SessionPatterns | null {
@@ -178,9 +180,9 @@ export function openStore(dir: string): Store {
       .flatMap((id): SessionSummary[] => {
         // One that another program is holding must not take the list with it. Opening it says so.
         const graded = sealed.has(id) ? null : quietly(() => report(id))
-        if (graded) return [{ id, packTitle: graded.packTitle, date: graded.date, score: graded.score }]
+        if (graded) return [{ id, graded: true, packTitle: graded.packTitle, date: graded.date, score: graded.score }]
         const date = started(id)?.date ?? dateOf(id)
-        return date ? [{ id, packTitle: null, date, score: null }] : []
+        return date ? [{ id, graded: false, packTitle: null, date, score: null }] : []
       })
   }
 
@@ -198,7 +200,7 @@ export function openStore(dir: string): Store {
   }
 
   function scorecard(onsiteId: string): Scorecard | null {
-    return read(onsiteId, 'scorecard.json', ({ score, rounds, repeated }) => Number.isFinite(score) && isList(rounds) && isList(repeated))
+    return read(onsiteId, 'scorecard.json', ({ score, rounds, repeated }) => isScore(score) && isList(rounds) && isList(repeated))
   }
 
   function saveScorecard(onsiteId: string, card: Scorecard): void {
@@ -270,6 +272,7 @@ function ifStarted(line: string): Started | [] {
 }
 
 const isList = (value: unknown) => Array.isArray(value) && value.every((one) => typeof one === 'object' && one !== null)
+const isScore = (value: unknown) => value === null || Number.isFinite(value)
 const isDate = (value: unknown) => typeof value === 'string' && !Number.isNaN(Date.parse(value))
 
 function quietly<T>(work: () => T): T | null {

@@ -46,7 +46,7 @@ export function dayPrompt(rounds: (Round & { marks: Mark[] })[], missing: number
       const from = (letter: string) => marks.filter((m) => m.id.startsWith(`${round}.${letter}`)).map(line).join('\n')
       return [
         `# Round ${round}: ${report.packTitle}. Kind: ${kindName(kind)}`,
-        `${Math.round(report.minutes)} of ${minutes} minutes, ${ENDED[report.why]}. ${report.score.toFixed(1)} out of 10. ${report.summary}`,
+        `${Math.round(report.minutes)} of ${minutes} minutes, ${ENDED[report.why]}. ${report.score === null ? 'No score, because too little of it could be judged' : `${report.score.toFixed(1)} out of 10`}. ${report.summary}`,
         `## Areas\n${from('A')}`,
         `## Bugs, with what became of each\n${from('B') || 'None.'}`,
         `## Questions they never asked\n${from('N') || 'None.'}`,

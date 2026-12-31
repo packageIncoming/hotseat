@@ -9,9 +9,10 @@ const LETTER = 10.4
 // What a chart with words around it usually takes, so that an empty one is the same size.
 const EMPTY = 265
 
-// One equal slice per area, reaching out as far as its score. The outer ring is 10. Empty while the
+// One equal slice per area that has a score, reaching out as far as that. The outer ring is 10. Empty while the
 // report is still being written.
-export function ScoreChart({ areas }: { areas: Pick<AreaGrade, 'id' | 'name' | 'score'>[] }) {
+export function ScoreChart({ areas: all }: { areas: Pick<AreaGrade, 'id' | 'name' | 'score'>[] }) {
+  const areas = all.flatMap(({ id, name, score }) => (score === null ? [] : [{ id, name, score }]))
   const step = (2 * Math.PI) / areas.length
   const labels = areas.map((area, i) => placeLabel(area, (i + 0.5) * step))
   const top = Math.min(-RADIUS - 10, ...labels.map((l) => l.y)) - LINE
@@ -67,7 +68,7 @@ function slice(from: number, to: number, radius: number): string {
   return `M0 0L${x1} ${y1}A${radius} ${radius} 0 0 1 ${x2} ${y2}Z`
 }
 
-function placeLabel({ id, name, score }: Pick<AreaGrade, 'id' | 'name' | 'score'>, angle: number) {
+function placeLabel({ id, name, score }: { id: string; name: string; score: number }, angle: number) {
   const lines = wrap(name)
   const [x, y] = point(angle, RADIUS + LABEL_GAP)
   const height = (lines.length + 1) * LINE

@@ -14,16 +14,18 @@ export const projectsRubric = (depth: ProjectsRequest['depth'], withCode: boolea
   areas: [...(withCode ? [OWN_CODE] : []), ...AREAS.map((area) => ({ ...area, weight: WEIGHTS[depth][area.id] }))],
 })
 
+// Each level is one step for one topic or piece: nothing, some of it, all of it. So with only two of them
+// one judgment moves an area by one level, not two.
 const OWN_CODE: Rubric['areas'][number] = {
   id: 'own_code',
   name: 'Knowing your own code',
   weight: 4,
   levels: {
-    miss: 'No code was on the screen, or for no piece of it did they say what it does in a way that fits the lines.',
-    thin: 'Said what it does, fitting the lines, for at least one piece that was on the screen, but for fewer than half of them.',
+    miss: 'For no piece that was on the screen did they say anything about what it does that fits the lines.',
+    thin: 'Said something that fits, but got fewer than half of the pieces right. A piece is right if they said what goes in, what is done with it and what comes of it, and nothing they said about it goes against its lines, unless they put that right before anybody asked.',
     solid:
-      'Did that for at least half of the pieces that were on the screen. For another one they did not, or they never said both why a piece is done the way it is and what would break it.',
-    strong: 'Did that for every piece that was on the screen, and for at least one said both why it is done the way it is and what would break it.',
+      'Got at least half of the pieces right. Another one was not, or they never said both why a piece is done the way it is and what would break it.',
+    strong: 'Got every piece right, and for at least one said both why it is done the way it is and what would break it.',
   },
 }
 
@@ -33,11 +35,11 @@ const AREAS: (Omit<Rubric['areas'][number], 'id' | 'weight'> & { id: keyof Weigh
     id: 'explaining',
     name: 'Explaining',
     levels: {
-      miss: 'For no topic said what goes in, what happens to it and what comes out, even after being asked how it works.',
-      thin: 'Said that for at least one topic, but for fewer than half of those they reached.',
+      miss: 'For no topic said anything about how it works, even after being asked.',
+      thin: 'Said something about it, but for fewer than half of the topics they reached all three of what goes in, what happens to it and what comes out.',
       solid:
-        'Said it for at least half of the topics they reached. For another one they did not, or something they said about how a part works was left clashing with something else they said, or with how that technology works.',
-      strong: 'Said it for every topic they reached, and nothing they said about how a part works was left clashing like that.',
+        'Said all three for at least half of the topics they reached. For another one they did not, or something they said about how a part works was left clashing with something else they said, with the lines on the screen, or with how that technology works.',
+      strong: 'Said all three for every topic they reached, and nothing they said about how a part works was left clashing like that.',
     },
   },
   {
@@ -47,9 +49,9 @@ const AREAS: (Omit<Rubric['areas'][number], 'id' | 'weight'> & { id: keyof Weigh
       miss: 'Gave no reason for any choice they made, even after being asked why.',
       thin: 'Gave a reason for at least one choice, but never said what else could have been done and why it was not.',
       solid:
-        'For at least one choice, said what else could have been done and why it was not. That was in fewer than half of the topics they reached, or they never named anything that their own choice costs.',
+        'For at least one choice, said what else could have been done and why it was not. In half of the topics they reached or more that was missing, or they never named anything that their own choice costs.',
       strong:
-        'In at least half of the topics they reached, said for one choice what else could have been done and why it was not, and for at least one of those choices named something that it costs.',
+        'In more than half of the topics they reached, said for one choice what else could have been done and why it was not, and for at least one of those choices named something that it costs.',
     },
   },
   {
@@ -68,12 +70,12 @@ const AREAS: (Omit<Rubric['areas'][number], 'id' | 'weight'> & { id: keyof Weigh
     id: 'own_part',
     name: 'Your own part',
     levels: {
-      miss: 'Never named a part or a decision that was theirs, even after being asked who did what.',
-      thin: 'Named one, but in fewer than half of the topics they reached.',
+      miss: 'Never named a part or a decision that was theirs.',
+      thin: 'Named one, but only after being asked, or without being asked in fewer than half of the topics they reached.',
       solid:
-        'Named one in at least half of the topics they reached. In another it was missing, or they never said what somebody else did, what was there before them, or that they did all of it alone.',
+        'Without being asked, named one in at least half of the topics they reached. In another it was missing or came only when asked, or they never said what somebody else did, what was there before them, or that they did all of it alone.',
       strong:
-        'Named one in every topic they reached, and for at least one said what somebody else did, what was there before them, or that they did all of it alone.',
+        'Without being asked, named one in every topic they reached, and for at least one said what somebody else did, what was there before them, or that they did all of it alone.',
     },
   },
   {
@@ -92,18 +94,18 @@ const AREAS: (Omit<Rubric['areas'][number], 'id' | 'weight'> & { id: keyof Weigh
     levels: {
       miss: 'No follow-up got an answer that counts. An answer counts if it has a fact in it that answers the question and that they had not said yet. A plain "I don\'t know", or saying who does know, counts too, but only twice in the whole interview.',
       thin: 'At least one follow-up got an answer that counts, but fewer than half did.',
-      solid: 'At least half of the follow-ups got an answer that counts, but two or more did not.',
-      strong: 'Every follow-up got an answer that counts, or every one but one.',
+      solid: 'At least half of the follow-ups got an answer that counts, but two or more did not, or one did not and there were fewer than four in all.',
+      strong: 'Every follow-up got an answer that counts, or there were at least four and every one but one did.',
     },
   },
   {
     id: 'length',
     name: 'Length and order',
     levels: {
-      miss: 'No first telling lasted between half a minute and two and a half minutes.',
-      thin: 'At least one did, but fewer than half.',
-      solid: 'At least half did, but not every one, or one of them went back to add something from before that was needed to follow it.',
-      strong: 'Every one did, and none went back to add something from before that was needed to follow it.',
+      miss: 'No first telling lasted between fifteen seconds and three and a half minutes.',
+      thin: 'At least one did, but fewer than half lasted between half a minute and two and a half minutes.',
+      solid: 'At least half lasted between half a minute and two and a half minutes, but not every one, or one of them went back to add something from before that was needed to follow it.',
+      strong: 'Every one lasted between half a minute and two and a half minutes, and none went back to add something from before that was needed to follow it.',
     },
   },
 ]

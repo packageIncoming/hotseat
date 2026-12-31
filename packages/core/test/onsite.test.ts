@@ -38,9 +38,9 @@ test('no round of a day that is still going has a title or a score, wherever ses
     store.append('first', { at: 0, type: 'started', packId: 'p', packHash: '', personaId: 'direct', date })
     store.saveReport('first', report('Order book', 6, 'done'))
     store.saveOnsite(onsite(date, ['first', null]))
-    expect(store.list()).toEqual([{ id: 'first', packTitle: null, date, score: null }])
+    expect(store.list()).toEqual([{ id: 'first', graded: false, packTitle: null, date, score: null }])
     store.saveOnsite({ ...onsite(date, ['first', null]), stopped: true })
-    expect(store.list()[0]).toMatchObject({ packTitle: 'Order book', score: 6 })
+    expect(store.list()[0]).toMatchObject({ graded: true, packTitle: 'Order book', score: 2 })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

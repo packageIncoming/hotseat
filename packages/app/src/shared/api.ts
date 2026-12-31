@@ -64,9 +64,9 @@ export type PersonaDraft = Omit<Persona, 'id'>
 // `draft` has a default for whatever could not be read, and `problems` says what that was.
 export type PersonaToEdit = { draft: PersonaDraft; problems: string[] }
 
-// Without a score there is no title either. The type is null when the pack is gone. An onsite is one
-// entry for all of its rounds.
-export type PastSession = { id: string; packTitle: string | null; type: PackCard['type'] | null; date: string; score: number | null; grading: boolean; onsite?: OnsiteCard }
+// Until it is graded there is no title and no score. One that couldn't be judged has only a title. The
+// type is null when the pack is gone. An onsite is one entry for all of its rounds.
+export type PastSession = { id: string; graded: boolean; packTitle: string | null; type: PackCard['type'] | null; date: string; score: number | null; grading: boolean; onsite?: OnsiteCard }
 
 // One at a time. It goes on while the person does something else, and stays until it is dismissed.
 // `fromFiles` is one about the person's own projects, and then `request` only says what kind that makes.

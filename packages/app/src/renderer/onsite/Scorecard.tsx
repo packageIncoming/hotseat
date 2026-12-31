@@ -115,10 +115,16 @@ function Whole({ card, scorecard, open, problem, busy, onAgain }: WholeProps) {
           {dayOf(scorecard.date)}. {did} {did === 1 ? 'round' : 'rounds'}
           {left > 0 ? ` of the ${card.rounds.length} you planned.` : '.'}
         </p>
-        <p className="report-score">
-          <b>{scorecard.score.toFixed(1)}</b>
-          <span>out of 10</span>
-        </p>
+        {scorecard.score === null ? (
+          <p className="lead">
+            <b>No score.</b> Too little of any round could be judged.
+          </p>
+        ) : (
+          <p className="report-score">
+            <b>{scorecard.score.toFixed(1)}</b>
+            <span>out of 10</span>
+          </p>
+        )}
         <p className="muted">
           {rounds.length === 1
             ? `The score of the one round ${missing.length > 0 ? 'that could be graded' : 'you did'}.`
@@ -130,7 +136,7 @@ function Whole({ card, scorecard, open, problem, busy, onAgain }: WholeProps) {
         {rounds.map(({ round, sessionId, kind, minutes, packTitle, personaName, score, line }) => (
           <div key={round} className="report-row">
             <div className="report-mark">
-              <strong>{score.toFixed(1)}</strong>
+              <strong>{score === null ? 'No score' : score.toFixed(1)}</strong>
               <span>{kind}</span>
               <span>{minutes} min</span>
             </div>
@@ -225,14 +231,14 @@ export function DayPreview({ session, card, onProblem }: { session: PastSession;
   const [found, setFound] = useState<Scorecard | null>(null)
   useEffect(() => {
     // Asking for one that isn't there yet would make it.
-    if (session.score === null) return setFound(null)
+    if (!session.graded) return setFound(null)
     let over = false
     window.hotseat.onsite.scorecard(session.id).then(
       (scorecard) => over || setFound(scorecard),
       (error) => over || onProblem(messageOf(error)),
     )
     return () => void (over = true)
-  }, [session.id, session.score])
+  }, [session.id, session.graded])
   return (
     <>
       <div className="side-top">

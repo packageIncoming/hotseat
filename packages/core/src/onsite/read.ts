@@ -31,9 +31,10 @@ export async function readDay({ onsite, rounds, missing = [], models }: {
 
 // By planned minutes and not by those it lasted, or walking out of a round that goes badly would make
 // it count for less.
-function average(rounds: { score: number; minutes: number }[]): number {
-  const minutes = rounds.reduce((sum, round) => sum + round.minutes, 0)
-  return Math.round((10 * rounds.reduce((sum, round) => sum + round.score * round.minutes, 0)) / minutes) / 10
+function average(rounds: { score: number | null; minutes: number }[]): number | null {
+  const scored = rounds.filter(({ score }) => score !== null)
+  const minutes = scored.reduce((sum, round) => sum + round.minutes, 0)
+  return minutes ? Math.round((10 * scored.reduce((sum, round) => sum + round.score! * round.minutes, 0)) / minutes) / 10 : null
 }
 
 async function readTogether(onsite: Onsite, graded: GradedRound[], missing: number[], models: Models): Promise<Pick<Scorecard, 'repeated' | 'later' | 'fix'>> {

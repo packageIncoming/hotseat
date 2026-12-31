@@ -10,11 +10,12 @@ import { testedLast } from './last-tests.ts'
 import { graderSystem, sessionPrompt } from './prompt.ts'
 import { findQuote, quotablesIn, strayQuotes, unquoteStrays } from './quotes.ts'
 import { inOrder } from './record.ts'
+import { SCALE, totalScore, worth } from './score.ts'
 import type { AreaGrade, Bug, Evidence, Explained, Report } from './types.ts'
 
 const Quotes = z.array(z.object({ from: z.string(), quote: z.string() }))
 // The quotes and the reason come before the level so that the level follows from them.
-const AreaReply = z.object({ evidence: Quotes, why: z.string(), level: z.enum(LEVELS) })
+const AreaReply = z.object({ evidence: Quotes, why: z.string(), level: z.enum([...LEVELS, 'left out']) })
 const BugReply = z.object({
   what: z.string(),
   appeared: z.string(),
@@ -68,6 +69,7 @@ export async function gradeSession({ pack, personaName, events: saved, models }:
     minutes: oneDecimal((ended ?? events.at(-1))!.at / 60_000),
     why: ended?.why ?? 'lost',
     score: totalScore(judged.areas),
+    scale: SCALE,
     ...(pack.meta.assistant && { written: whoWrote(events) }),
     ...judged,
     ...(boards && { boards }),
@@ -83,13 +85,6 @@ export async function gradeSession({ pack, personaName, events: saved, models }:
 }
 
 const oneDecimal = (n: number) => Math.round(n * 10) / 10
-// Rounded here, so that the total adds up from the scores the report shows.
-const levelScore = (level: Level) => oneDecimal((LEVELS.indexOf(level) / 3) * 10)
-
-export function totalScore(areas: Pick<AreaGrade, 'level' | 'weight'>[]): number {
-  const weight = areas.reduce((sum, a) => sum + a.weight, 0)
-  return oneDecimal(areas.reduce((sum, a) => sum + levelScore(a.level) * a.weight, 0) / weight)
-}
 
 function tookPart(events: SessionEvent[]): boolean {
   return events.some(
@@ -103,11 +98,11 @@ function tookPart(events: SessionEvent[]): boolean {
 
 function nothingToJudge(pack: Pack): Judged {
   return {
-    areas: pack.rubric.areas.map((area) => areaGrade(area, 'miss', 'Nothing from you was heard or written, so there was nothing to judge.', [])),
+    areas: pack.rubric.areas.map((area) => areaGrade(area, null, 'Nothing from you was heard or written, so there was nothing to judge.', [])),
     bugs: [],
     asked: [],
     fix: 'Say something out loud from the first question on, even if you are not sure of it. If you did, the app could not hear you, so check your microphone before the next one.',
-    summary: 'The session ended before anything from you was heard or written. The score is zero because there is nothing to grade.',
+    summary: 'The session ended before anything from you was heard or written. There is no score, because there is nothing to grade.',
   }
 }
 
@@ -167,6 +162,7 @@ function check(pack: Pack, reached: Stage[], events: SessionEvent[], reply: Repl
 
   const areas = pack.rubric.areas.map((area) => {
     const { level, why, evidence: quotes } = reply.areas[area.id]!
+    if (level === 'left out') return areaGrade(area, null, prose(area.name, why), [])
     const backing = evidence(area.name, quotes)
     if (level === 'miss' || backing.length) return areaGrade(area, level, prose(area.name, why), backing)
     problems.push(`${area.name} is ${level}, but no real quote of the candidate backs it up. Only a miss may have none`)
@@ -233,8 +229,8 @@ function check(pack: Pack, reached: Stage[], events: SessionEvent[], reply: Repl
   }
 }
 
-function areaGrade({ id, name, weight }: Pack['rubric']['areas'][number], level: Level, why: string, evidence: Evidence[]): AreaGrade {
-  return { id, name, weight, level, score: levelScore(level), why, evidence }
+function areaGrade({ id, name, weight }: Pack['rubric']['areas'][number], level: Level | null, why: string, evidence: Evidence[]): AreaGrade {
+  return { id, name, weight, level, score: worth(level), why, evidence }
 }
 
 function stageResult(pack: Pack, stage: Stage, reached: Stage[], events: SessionEvent[]): Report['stages'][number] {

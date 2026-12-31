@@ -22,10 +22,10 @@ const store = async () => openStore((await readSettings()).sessionsDir)
 async function gather(): Promise<GradedSession[]> {
   const sessions = await store()
   const types = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok ? [[id, loaded.pack.meta.type] as const] : [])))
-  return sessions.list().flatMap(({ id, score }) => {
+  return sessions.list().flatMap(({ id, graded }) => {
     try {
-      // Without a score it isn't graded, or it is a round of an onsite that is still going.
-      const report = score === null ? null : sessions.report(id)
+      // Not graded can also be a round of an onsite that is still going.
+      const report = graded ? sessions.report(id) : null
       if (!report) return []
       return { id, report, type: types.get(sessions.started(id)?.packId ?? '') ?? readRecord(sessions.folder(id))?.pack.meta.type ?? null, patterns: withRematch(sessions.patterns(id), sessions.rematch(id)) }
     } catch {

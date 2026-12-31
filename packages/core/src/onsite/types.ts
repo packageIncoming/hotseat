@@ -35,8 +35,8 @@ export type Finding = {
 
 export type Scorecard = {
   date: string
-  // The average of the rounds, counted by their planned minutes.
-  score: number
+  // The average of the rounds that have one, counted by their planned minutes. Null when none does.
+  score: number | null
   rounds: {
     round: number
     sessionId: string
@@ -44,7 +44,7 @@ export type Scorecard = {
     minutes: number
     packTitle: string
     personaName: string
-    score: number
+    score: number | null
     line: string
   }[]
   // Rounds that took place and couldn't be graded, with the reason. Left out when there are none.

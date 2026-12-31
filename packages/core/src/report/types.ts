@@ -22,9 +22,11 @@ export type AreaGrade = {
   id: string
   name: string
   weight: number
-  level: Level
+  // Both null when it never came up because of the app, the network or the interviewer. `why` says what
+  // happened then, and it isn't in the report's score.
+  level: Level | null
   // Out of 10, from the level alone.
-  score: number
+  score: number | null
   why: string
   evidence: Evidence[]
 }
@@ -58,7 +60,10 @@ export type Report = {
   minutes: number
   // Lost is when the app was gone before the interview was over.
   why: 'finished' | 'time' | 'stopped' | 'lost'
-  score: number
+  // Null when less than half of it could be judged, because of the app, the network or the interviewer.
+  score: number | null
+  // See SCALE. Without it, the levels were given more easily too.
+  scale?: number
   summary: string
   areas: AreaGrade[]
   // Whose code it is, in a round with an assistant.

@@ -64,9 +64,9 @@ export function Scores({ sessions, onOpen }: { sessions: Session[]; onOpen(sessi
       {sessions.map((session, i) => {
         const fromEnd = last - i
         const newYear = yearOf(session.date) !== yearOf(sessions[i - 1]?.date ?? new Date().toISOString())
-        const score = session.score.toFixed(1)
+        const score = session.score?.toFixed(1) ?? 'No score'
         const kind = KINDS[typeOf(session)].name
-        const column = { gridColumn: i + 2, '--score': session.score } as CSSProperties
+        const column = { gridColumn: i + 2, '--score': session.score ?? 0 } as CSSProperties
         return [
           <button
             key={session.id}

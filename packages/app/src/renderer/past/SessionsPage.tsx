@@ -86,7 +86,7 @@ export function SessionsPage({ onStart, onMake, onOpened }: Props) {
                   <b className="sessions-score">{session.score === null ? '' : session.score.toFixed(1)}</b>
                   <div>
                     <h3>{session.packTitle ?? kindOf(session)}</h3>
-                    {session.score === null && <small>{session.grading ? 'Being graded' : session.onsite?.open ? whereItIs(session.onsite) : 'Not graded'}</small>}
+                    {session.score === null && <small>{session.graded ? 'No score' : session.grading ? 'Being graded' : session.onsite?.open ? whereItIs(session.onsite) : 'Not graded'}</small>}
                   </div>
                   <span>{startOf(session.date)}</span>
                 </PickRow>
@@ -101,7 +101,7 @@ export function SessionsPage({ onStart, onMake, onOpened }: Props) {
 
 function Action({ session, onRead }: { session: PastSession; onRead(): void }) {
   if (session.onsite?.open) return <Slab title="Pick it up" note="It goes on until the end of the day." onClick={onRead} />
-  if (session.score !== null) return <Slab title={session.onsite ? 'Read the scorecard' : 'Read the report'} onClick={onRead} />
+  if (session.graded) return <Slab title={session.onsite ? 'Read the scorecard' : 'Read the report'} onClick={onRead} />
   if (session.grading) return <Slab is="busy" title="Being graded" note="The report shows up here when it's done." />
   return <Slab title="Grade it" note="That takes a minute or two." onClick={onRead} />
 }
@@ -118,7 +118,7 @@ function Preview({ session, onProblem }: { session: PastSession; onProblem(probl
             {dayOf(report.date, report.personaName)}. {lengthOf(report)}
           </p>
         )}
-        {session.score === null && <p>{dayOf(session.date)}. What it was called shows in the report.</p>}
+        {!session.graded && <p>{dayOf(session.date)}. What it was called shows in the report.</p>}
         <div>
           <button className="txt" onClick={openFolder}>
             Open folder
@@ -132,18 +132,18 @@ function Preview({ session, onProblem }: { session: PastSession; onProblem(probl
   )
 }
 
-// Only ever for one with a score, since asking for any other would start grading it.
-function useGraded({ id, score }: PastSession, onProblem: (problem: string) => void) {
+// Only ever for one that is graded, since asking for any other would start grading it.
+function useGraded({ id, graded }: PastSession, onProblem: (problem: string) => void) {
   const [found, setFound] = useState<{ id: string; report: Report } | null>(null)
   useEffect(() => {
-    if (score === null) return
+    if (!graded) return
     let over = false
     window.hotseat.report(id).then(
       (report) => over || setFound({ id, report }),
       (error) => over || onProblem(messageOf(error)),
     )
     return () => void (over = true)
-  }, [id, score])
+  }, [id, graded])
   return found?.id === id ? found.report : null
 }
 

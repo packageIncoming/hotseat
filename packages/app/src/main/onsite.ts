@@ -220,12 +220,14 @@ export async function pastEntries(): Promise<PastSession[]> {
   const days = onsites.map((onsite): PastSession => {
     const card = cardOf(onsite)
     const ids = onsite.rounds.map(({ sessionId }) => sessionId)
+    const scorecard = sessions.scorecard(onsite.id)
     return {
       id: onsite.id,
+      graded: scorecard !== null,
       packTitle: null,
       type: null,
       date: onsite.date,
-      score: sessions.scorecard(onsite.id)?.score ?? null,
+      score: scorecard?.score ?? null,
       grading: reading.has(onsite.id) || (!card.open && singles.some(({ id, grading }) => grading && ids.includes(id))),
       onsite: card,
     }
