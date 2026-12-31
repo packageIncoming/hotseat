@@ -3,6 +3,7 @@ import {
   dayFrom,
   emptyPlan,
   followPlan,
+  isOpen,
   kindOf,
   kindsFrom,
   openStore,
@@ -71,6 +72,16 @@ async function lookAround(): Promise<Facts> {
       },
     ]
   })
+  // An onsite with all its rounds done is one thing, and they aren't counted a second time by themselves.
+  for (const onsite of store.onsites()) {
+    const ids = onsite.rounds.map(({ sessionId }) => sessionId)
+    const whole = !ids.includes(null)
+    if (whole || isOpen(onsite)) for (const one of sessions) if (ids.includes(one.id)) one.counts = false
+    if (!whole) continue
+    const score = store.scorecard(onsite.id)?.score ?? null
+    const at = sessions.find(({ id }) => id === ids.at(-1))?.at ?? onsite.date
+    sessions.push({ id: onsite.id, packId: '', kind: 'onsite', day: dayFrom(new Date(onsite.date)), at, score, counts: true })
+  }
   const lengths = [...packs.values()].map((meta) => ({ kind: kindOf(meta), minutes: meta.minutes }))
   return {
     today: dayFrom(new Date()),

@@ -1,0 +1,31 @@
+title: The biggest one gets slow
+target_minute: 27
+say: >-
+  It's the busiest hour. The system of your biggest company gets slow. It still says yes to everything, but every answer
+  takes nine seconds. What happens in your drawing, and what do the other companies notice?
+answers:
+  - key: how_long_slow
+    about: How long this goes on
+    answer: Say an hour.
+  - key: tell_them
+    about: Whether we can ask the company to fix it
+    answer: We can write to them, but nobody there reads it for an hour.
+  - key: at_once
+    about: How many calls at the same time a company can take
+    answer: They didn't tell us. You'd have to find out by yourself.
+check:
+  ask: With what you have now, how many calls to that company are open at the same time, and who decided that number?
+  expect: >-
+    Without a limit it would be about seven hundred calls a second for nine seconds, so more than six thousand open ones,
+    where it was about a hundred and forty before. A good answer has a limit for each company, says who sets it, and what
+    follows: with a limit of two hundred, about twenty two calls a second get through, and nearly all of that company's
+    messages wait, more than two million in an hour. That is the right outcome as long as they wait somewhere that has
+    room, and the messages of the others go past them. It is wrong if one company can use up all workers or
+    connections, or if its messages stand in front of the others in one line. Every way that keeps them apart is fine: a
+    line for each company, a limit where the workers pick, a separate group of workers for the slow ones.
+probes:
+  - If there is one line for all, ask what stands behind the messages of the biggest company.
+  - If they add workers, ask how many it would take, and what that does to the company's system.
+  - If each company has its own line, ask what two thousand lines cost and who looks into them.
+  - If messages are split over a fixed number of lines, ask which other companies share one with the biggest.
+  - If they cut the wait to one second, ask what happens to all the calls that would have worked.

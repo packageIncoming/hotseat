@@ -1,0 +1,102 @@
+areas:
+  - id: clarifying
+    name: Asking about gaps
+    weight: 2
+    levels:
+      miss: >-
+        Asked about at most one of these: how many people come at the worst moment, how many seats there are then, how
+        long someone can keep seats without paying, how old the plan of free seats may be, whether a seat may be sold
+        twice. Saying a value for one out loud as an assumption counts as asking. What the interviewer brought up first doesn't. Both hold in the levels below too.
+      thin: Asked about two of those.
+      solid: >-
+        Asked about three or more of those, but at least one of how many people come at the worst moment and how long
+        someone can keep seats was missing, or came only after the first box was drawn.
+      strong: >-
+        Asked about three or more of those, with how many people come at the worst moment and how long someone can keep
+        seats among them, both before the first box was drawn.
+  - id: numbers
+    name: Numbers
+    weight: 2
+    levels:
+      miss: Worked out no rate and no amount from the numbers they had.
+      thin: >-
+        Worked out at least one, within ten times of right, and never said what it means for the design.
+      solid: >-
+        Worked out at least one within ten times, and said what it decides. Not both how often people look at the plan
+        and how often they try to take a seat in the busy minute.
+      strong: >-
+        Worked out both how often people look at the plan and how often they try to take a seat in the busy minute, each
+        within ten times, and said for at least one of them what it decides.
+  - id: structure
+    name: A design that holds together
+    weight: 3
+    levels:
+      miss: >-
+        No arrows on the whiteboard led from the person who takes a seat to where the seats are kept. This and the levels
+        below are about the moment when the second stage was over, or the interview if it ended before.
+      thin: >-
+        They did, but one of these had no place on the whiteboard and in what they said about it: looking at the free
+        seats, keeping a seat until it is paid, paying, sending the ticket.
+      solid: >-
+        All four had a place, but they never followed one sale through all of it, or a step they told went where no arrow
+        goes.
+      strong: >-
+        All four had a place, and they followed one sale from the first look to the ticket with every step along an arrow
+        that is there.
+  - id: tradeoffs
+    name: Tradeoffs
+    weight: 2
+    levels:
+      miss: Never named another way to do something they had chosen.
+      thin: >-
+        Named another way for at least one choice, but the only reasons they gave would fit any system, such as that it
+        scales or is faster.
+      solid: >-
+        For exactly one choice, named another way and a reason that comes from this system: its numbers, its rules, or
+        what its people would notice.
+      strong: For two or more choices, named another way and such a reason.
+  - id: failure
+    name: Failure and growth
+    weight: 3
+    levels:
+      miss: >-
+        For neither the payment without an answer nor the busy minute did they say what happens to the seats and what the
+        person sees. If only one of the two was reached, only that one counts. A further question
+        is any that is neither the opening nor the closing question of the stage. Both hold in the levels below too.
+      thin: >-
+        Said it for at least one, but the way it stood at the end, a seat could be sold twice, a card charged twice,
+        somebody could pay and get neither ticket nor money, or every look and every try would still reach the place that
+        decides about seats.
+      solid: >-
+        Said it for each one that was reached, and none of those things could happen at the end. For at least one of
+        them, that was so only after the interviewer had asked a further question about it.
+      strong: >-
+        Said it for each one that was reached, so that none of those things could happen, before the interviewer asked any
+        further question about it.
+  - id: depth
+    name: Going deep
+    weight: 2
+    levels:
+      miss: >-
+        Never said what makes two people who take the same seat in the same moment end up with one owner, or what they said
+        lets both have it, such as reading that it is free and writing afterwards.
+      thin: >-
+        Named something that settles it, such as a lock, a transaction or one process, but not what the second person gets
+        back.
+      solid: >-
+        Said in which step the check and the write happen together, and what the second person gets back.
+      strong: >-
+        Said that, and also what ends the hold when the server that started it is gone, and what happens to a payment that
+        is answered after the hold has ended.
+  - id: explaining
+    name: Explaining
+    weight: 1
+    levels:
+      miss: They said for fewer than half of the boxes they drew what the box is for, or drew none.
+      thin: >-
+        They said it for at least half, but something they said went another way than the arrows on the whiteboard, and
+        they never put it right.
+      solid: >-
+        They said it for at least half but not for all, and nothing they said was left standing against the arrows.
+      strong: >-
+        They said it for every box, and nothing they said was left standing against the arrows.

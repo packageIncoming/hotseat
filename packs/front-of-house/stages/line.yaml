@@ -1,0 +1,60 @@
+title: Who gets the table
+target_minute: 13
+say: >-
+  It's the waiting list of a restaurant. Join puts a party on it, with a name and how many people
+  they are. Seat is called when a table comes free, with the number of seats it has. It takes one
+  party off the list and gives back their name. That's whoever has waited longest out of those who
+  fit. But nobody gets passed over forever. Once a party has been passed over three times, nobody
+  behind them gets a table before they do.
+answers:
+  - key: nobody_fits
+    about: What seat gives back when nobody can have the table
+    answer: An empty string, and the list stays as it was.
+  - key: passed_over
+    about: What exactly counts as being passed over
+    answer: >-
+      Somebody who joined after them got a table. If the table stays empty, nobody was passed over.
+  - key: ahead
+    about: Whether someone in front of a party that was passed over three times can still be seated
+    answer: Yes. Only the people behind them have to wait.
+  - key: big_table
+    about: Whether a small party can have a large table to themselves
+    answer: Yes. Any table with enough seats is fine.
+  - key: names
+    about: Whether two parties can have the same name
+    answer: No, every party has a name of its own.
+  - key: sizes
+    about: Whether the number of people or seats can be zero or negative
+    answer: No, both are always at least one. You don't have to check.
+  - key: how_many
+    about: How long the list gets
+    answer: A few hundred parties on a very busy night. Something simple is fast enough.
+  - key: threads
+    about: Whether calls come from several threads
+    answer: No, one call at a time.
+check:
+  ask: Walk me through what happens inside seat when the first party in line doesn't fit.
+  expect: >-
+    It has to match their code. It looks further down the list for the first party that fits. If one is
+    found, it is taken off the list and its name comes back, and every party in front of it that was
+    still waiting has now been passed over one more time. If a party that doesn't fit was already
+    passed over three times, it stops there and the table stays empty. If their code doesn't do one of
+    these, a right answer says that it doesn't.
+probes:
+  - If they took all of seat from the assistant in one change, ask what the loop does with somebody who doesn't fit.
+  - If the number of times is kept outside the entry of a party, such as in a map by name, ask what happens to it when that party gets a table.
+  - If parties get erased inside a range based for loop, ask what the loop does after the erase.
+  - If they picked a queue that only gives access to the front, ask how someone in the middle gets out.
+cases:
+  - name: first_who_fits
+    try: a party of six is first, a couple is behind them, and a table for four comes free
+  - name: third_time
+    try: a party of six is first, four couples are behind them, and four tables for four come free in a row
+  - name: their_turn
+    try: a party of four gets passed over three times, and then a table for four comes free
+  - name: nobody_waiting
+    try: a table comes free and nobody is on the list
+    needs: [nobody_fits]
+  - name: empty_table
+    try: a party of six is alone on the list, four tables for four come free, then a couple joins and one more comes free
+    needs: [passed_over]

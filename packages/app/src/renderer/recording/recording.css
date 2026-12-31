@@ -1,0 +1,48 @@
+.whole {
+  --knob: 18px;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  margin-block: 18px 14px;
+}
+
+.whole-line {
+  position: relative;
+  height: 40px;
+}
+
+.whole-line input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.whole-line input::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--border-strong);
+}
+
+.whole-line input::-webkit-slider-thumb {
+  width: var(--knob);
+  height: var(--knob);
+  margin-top: -7px;
+  border-radius: 50%;
+  background: var(--text);
+  appearance: none;
+}
+
+/* Where the middle of the knob is at that moment. */
+.whole-line i {
+  position: absolute;
+  top: 4px;
+  left: calc(var(--knob) / 2 + (100% - var(--knob)) * var(--at));
+  width: 3px;
+  height: 12px;
+  background: var(--voice);
+  translate: -50% 0;
+}

@@ -1,0 +1,38 @@
+title: Small numbers
+type: design
+difficulty: hard
+minutes: 60
+statement: spoken
+pair: false
+pace: 1.5
+key_terms:
+  - gateway
+  - risk check
+  - position
+  - fill
+  - reject
+  - cancel
+  - ring buffer
+  - shared memory
+  - kernel bypass
+  - sequence number
+  - microsecond
+  - nanosecond
+  - fsync
+  - spinlock
+  - atomic
+  - cache line
+  - percentile
+  - TCP
+  - replay
+opening: >-
+  Hello, good to meet you. We have an hour, and one system to design. Use the whiteboard as much as you like, I can see all
+  of it. I care about where the time goes in this one, so I'll ask you for numbers.
+closing: >-
+  And that's the hour. Thank you. Your report will be there in a minute.
+stages:
+  - job
+  - path
+  - together
+  - gone
+  - record

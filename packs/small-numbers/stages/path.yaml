@@ -1,0 +1,35 @@
+title: The way of one order
+target_minute: 24
+say: >-
+  Draw it. Follow one order from a program until it's on the wire, and tell me at each step how much of your time is gone. Then
+  follow the exchange's answer on its way back. For that one I don't need times.
+answers:
+  - key: language
+    about: What it's written in
+    answer: C plus plus. But take what you can argue for.
+  - key: same_process
+    about: Whether the programs may be part of the same process
+    answer: >-
+      They belong to different teams, and one of them crashes now and then. The others have to go on.
+  - key: prices
+    about: Where the last trade price comes from
+    answer: Another program on the same machine writes it to shared memory for all three thousand stocks.
+  - key: fairness
+    about: Whether one of the programs is more important than the others
+    answer: No. First come, first served is fine.
+check:
+  ask: >-
+    Two hundred orders come within the same millisecond. Where on your board do they wait, and how long does the last one wait?
+  expect: >-
+    It names the place where they line up, usually the hand-over between the programs and the one thread that sends. Then it does
+    the sum with their own time for one order. At three microseconds each, two hundred need six hundred microseconds and come
+    spread over a thousand, so nearly nobody waits. At eight microseconds each they need sixteen hundred, so the last one waits
+    about six hundred microseconds, and the ten are long gone. The line between the two is five microseconds. Only the steps that are done
+    one after another count for this. A design with steps on different cores is limited by the slowest of them.
+probes:
+  - If the programs hand over through a socket, ask what the operating system does in between, and how long that takes.
+  - If the threads sleep until there is work, ask how long it takes to wake one up.
+  - If there is a lock on the way, ask what happens when the one who holds it is taken off its core.
+  - If memory is asked for on the way, ask how long that takes the one time in a thousand when it goes badly.
+  - If each step has its own thread, ask what it costs to hand something from one core to another, and what they gain.
+  - If the answers come back through the same thread, ask who waits when an answer and an order come together.

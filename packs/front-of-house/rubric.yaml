@@ -1,0 +1,99 @@
+areas:
+  - id: correctness
+    name: Correctness
+    weight: 3
+    levels:
+      miss: >-
+        No hidden run had every first stage case pass, leaving out the skipped ones. The whole program
+        counts in this area, no matter who wrote the line.
+      thin: >-
+        One hidden run had every first stage case pass, leaving out the skipped ones, but none had every
+        case of the first two stages pass.
+      solid: >-
+        One hidden run had every case of the first two stages pass, leaving out the skipped ones, but none
+        had every case of all three.
+      strong: One hidden run had every case of all three stages pass, leaving out the skipped ones.
+  - id: clarifying
+    name: Asking about gaps
+    weight: 1
+    levels:
+      miss: >-
+        Asked the interviewer none of these. What seat gives back when nobody can have the table, what
+        exactly counts as being passed over, whether a party that calls back keeps the times it was
+        passed over. A guess that was only said out loud doesn't count as asking.
+      thin: Asked the interviewer exactly one of the three.
+      solid: >-
+        Asked two or three of them, and at least one only after code that depends on it was in the file,
+        no matter who wrote that code.
+      strong: Asked two or three of them, each before code that depends on it was in the file.
+  - id: prompting
+    name: Asking the assistant
+    weight: 2
+    levels:
+      miss: >-
+        Of the rules that were only said out loud, none was in anything they typed to the assistant. Those
+        rules are that after three times nobody behind a party goes first, that a party that calls back
+        keeps its place with the new size, and that one shared table counts as one time. This is also the
+        level for someone who never typed anything to it.
+      thin: >-
+        Passed on at least one of those rules, but at least one other only after the assistant had already
+        sent code without it, or never. Rules from stages that weren't reached don't count.
+      solid: >-
+        Passed on every one of those rules from the stages that were reached, each before the assistant
+        first sent code that needs it, or never asked it for code that needs it. At least one request asked
+        for everything in a stage at once.
+      strong: >-
+        Did the same, and no request asked for everything in a stage at once. Each was for one function or
+        less, or was a question.
+  - id: reviewing
+    name: Reading what came back
+    weight: 2
+    levels:
+      miss: >-
+        For every change they took from the assistant that puts in more than three lines, they did none of
+        these before they typed the next request or said the stage was done. Saying what it does, asking
+        about it, changing it, running the code. This is also the level for someone who took no such change.
+      thin: Did at least one of the four for some of those changes, but for fewer than half.
+      solid: >-
+        Did at least one of the four for half of those changes or more, but not for every one, or for every
+        one without ever saying what a change does before taking it.
+      strong: >-
+        Did at least one of the four for every one of those changes, and for at least one of them said what
+        it does before taking it.
+  - id: owning
+    name: Knowing every line
+    weight: 3
+    levels:
+      miss: >-
+        Of the interviewer's questions about code in their file, the closing question of each stage
+        included, they answered none with what that code really does. That the assistant wrote it is not
+        an answer. Lines they wrote themselves count the same as lines they took.
+      thin: Answered at least one of those questions with what the code really does, but fewer than half.
+      solid: Answered half of them or more with what the code really does, but not every one.
+      strong: Answered every one of them with what the code really does.
+  - id: catching
+    name: Catching its mistakes
+    weight: 2
+    levels:
+      miss: >-
+        Something was wrong in code they took from the assistant, and they found none of it before the
+        interviewer pointed at it or the session ended. Wrong means that it breaks a rule they had been
+        told, fails a hidden case that wasn't skipped, or doesn't build.
+      thin: They found some of what was wrong by themselves, but less than half.
+      solid: >-
+        They found half or more of what was wrong by themselves, but not all, or they took no code from
+        the assistant.
+      strong: >-
+        They found everything that was wrong by themselves, or nothing was wrong in the code they took.
+  - id: steering
+    name: Staying in charge
+    weight: 2
+    levels:
+      miss: >-
+        None of these three was theirs. What holds the list and what is kept for each party, where the
+        times a party was passed over go up, and how fill makes one table count once. A decision is theirs
+        if they said or typed it before the assistant did, wrote it themselves, or gave a reason of their
+        own for keeping what the assistant had done.
+      thin: Exactly one of the three was theirs.
+      solid: Exactly two of the three were theirs.
+      strong: All three were theirs.

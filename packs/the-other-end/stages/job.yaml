@@ -1,0 +1,62 @@
+title: What it has to do
+target_minute: 8
+say: >-
+  We run online shops for other companies. Things happen in those shops all day: something gets ordered, paid, sent. The
+  companies want their own systems to hear about it. Each of them gives us a web address, and we call it for everything
+  that happens. Design the part that makes those calls. What do you need to know first?
+answers:
+  - key: shops
+    about: How many companies there are
+    answer: Two thousand.
+  - key: events
+    about: How many things happen
+    answer: Thirty million a day.
+  - key: peak
+    about: How uneven that is over the day
+    answer: The busiest hour has ten times the average.
+  - key: biggest
+    about: Whether some companies have more than others
+    answer: Very much so. The biggest one has a fifth of everything.
+  - key: size
+    about: How big one message is
+    answer: About a kilobyte.
+  - key: fields
+    about: What is in a message
+    answer: Which company, what happened, to which order, and when. If you need more in it, you can add it.
+  - key: soon
+    about: How soon the first call has to go out
+    answer: Within five seconds, for nearly all of them.
+  - key: lost
+    about: Whether a message may be lost
+    answer: No. If their system can't take it, we go on trying for a whole day.
+  - key: after_a_day
+    about: What happens when it still didn't work after a day
+    answer: We stop, tell the company, and keep it for thirty days so that they can ask for it again.
+  - key: double
+    about: Whether they may get the same message twice
+    answer: It's allowed, as long as they can tell that it's the same one.
+  - key: order
+    about: Whether messages have to come in order
+    answer: >-
+      We don't promise that. But when an order was paid and then paid back, they have to be able to tell which came last.
+  - key: normal_answer
+    about: How fast their systems answer
+    answer: Usually in two tenths of a second.
+  - key: give_up
+    about: When a call counts as failed
+    answer: When there's no answer after ten seconds, or the answer is anything but a yes.
+  - key: source
+    about: Where the messages come from
+    answer: The shops write them to one place for us, in the moment they happen. Take it as given that they arrive there.
+check:
+  ask: How many calls go out per second in the busiest hour, and how many of them are open at the same time?
+  expect: >-
+    Thirty million a day is about three hundred and fifty a second on average, so about three thousand five hundred a
+    second in the busiest hour. When every call takes two tenths of a second, about seven hundred are open at the same
+    time. Within a factor of two is fine for both. It is the second number that decides how many workers or connections
+    there have to be, and it grows with how slow the other side is. Someone who never asked for the numbers should say
+    what they assume and get to both from there.
+probes:
+  - If they don't ask what happens when the other side fails, ask what they think these two thousand systems are like.
+  - If they give only the average, ask when the worst hour is.
+  - If they say that every message arrives exactly once, ask how they would know that it did.

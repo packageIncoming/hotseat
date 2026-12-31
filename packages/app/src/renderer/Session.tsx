@@ -12,10 +12,11 @@ import {
   type PointerEvent,
   type RefObject,
 } from 'react'
-import Markdown from 'react-markdown'
 import type { SessionCard } from '../shared/api.ts'
-import { createPlayer, loudness } from './audio/index.ts'
+import { AssistantPanel, useAssistant } from './assistant/index.ts'
+import { createPlayer, createRecorder, loudness } from './audio/index.ts'
 import { useTrouble } from './audio/trouble.ts'
+import { Whiteboard } from './board/index.ts'
 import { createPad, type Pad } from './editor/pad.ts'
 import { createReader, type Reader } from './editor/reader.ts'
 import {
@@ -37,9 +38,12 @@ import {
   Trouble,
   type Doing,
 } from './look/index.ts'
-import { Problems, messageOf } from './parts.tsx'
+import { Problems, TextOnly, messageOf } from './parts.tsx'
 import type { Hear } from './start/index.ts'
 import './session.css'
+
+// There is no room for the assistant next to the problem or the transcript. The same width as in assistant.css.
+const narrow = () => innerWidth <= 1180
 
 const MAC = navigator.userAgent.includes('Mac')
 
@@ -103,13 +107,14 @@ function withLine(said: State['said'], line: State['said'][number]) {
 }
 
 type Props = {
+  sessionId: string
   card: SessionCard
   listen(hear: Hear): void
   onEnded(): void
   onNeverStarted(): void
 }
 
-export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
+export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Props) {
   const [state, dispatch] = useReducer(reduce, BEFORE)
   const [failed, setFailed] = useState<string | null>(null)
   const [files, setFiles] = useState<ReturnType<Pad['view']>>({ paths: [], open: null, typing: false, canUndoTheirs: false })
@@ -127,14 +132,37 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
   const reader = useRef<Reader | null>(null)
   const [reading, setReading] = useState<{ paths: string[]; open: string | null; asked: Lines | null }>({ paths: [], open: null, asked: null })
 
+  const assistant = useAssistant(pad)
+  const [helping, setHelping] = useState(card.assistant && !(narrow() && card.statement === 'shown'))
+  function openTranscript(open: boolean) {
+    if (open && narrow()) setHelping(false)
+    setTranscript(open)
+  }
+
   const writes = card.type === 'coding' || card.type === 'repo'
-  const shown = writes && card.statement === 'shown'
+  const draws = card.type === 'design'
+  const shown = (writes || draws) && card.statement === 'shown'
   const persona = card.persona?.id ?? null
   const name = card.persona?.name ?? null
 
   useEffect(() => {
     const { session, onUpdate } = window.hotseat
-    const player = createPlayer((utteranceId) => session.played(utteranceId))
+    let recorder: ReturnType<typeof createRecorder> | null = null
+    let over = false
+    const player = createPlayer((utteranceId) => session.played(utteranceId), undefined, (samples, startsIn) => recorder?.them(samples, startsIn))
+
+    // Whatever goes wrong with it, the interview goes on without.
+    function unrecorded(error: unknown) {
+      if (recorder) void recorder.stop()
+      recorder = null
+      if (!over) dispatch({ type: 'problem', message: `The rest of this interview isn't being recorded. ${messageOf(error)}`, fatal: false })
+    }
+    async function record(startedAt: number) {
+      const { keepRecordings } = await window.hotseat.settings()
+      if (!keepRecordings || over) return
+      recorder = createRecorder(startedAt, (sound) => void window.hotseat.addToRecording(sessionId, sound).catch(unrecorded), unrecorded)
+    }
+
     if (host.current) {
       const mine = createPad(host.current, name ?? 'Your interviewer', {
         edit: session.edit,
@@ -154,6 +182,7 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
         case 'audio_end':
           return player.end(update.utteranceId)
         case 'audio_stop':
+          recorder?.cut()
           return player.stop()
         case 'typing':
           return pad.current?.type(update.typing)
@@ -164,6 +193,7 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
         case 'ended':
           return onEnded()
         case 'started':
+          record(update.startedAt).catch(unrecorded)
           pad.current?.load(update.files, update.open)
           if (update.own) {
             reader.current?.load(update.own)
@@ -176,24 +206,29 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
         case 'statement':
           // What they are being asked now matters more than what was said.
           setTranscript(false)
+          if (narrow()) setHelping(false)
           break
         case 'run_started':
           printOutput(null)
           break
       }
       dispatch(update)
+      assistant.hear(update)
     })
     listen((pcm) => {
       // Silence instead of nothing, so that the last thing they said still ends.
       const heard = muted.current ? new Uint8Array(pcm.length) : pcm
       session.hear(heard)
       meter.current?.style.setProperty('--level', loudness(heard).toFixed(2))
+      recorder?.you(heard)
     })
     session.start().catch((error) => setFailed(messageOf(error)))
 
     return () => {
+      over = true
       stop()
       listen(() => {})
+      void recorder?.stop()
       player.stop()
       pad.current?.dispose()
       pad.current = null
@@ -251,13 +286,13 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
       <LeftBar {...time} />
       <header className="session-bar">
         <div className="session-note">
-          {writes && !shown && <p className="muted">The problem is only spoken. Ask to hear it again.</p>}
+          {(writes || draws) && !shown && <p className="muted">The problem is only spoken. Ask to hear it again.</p>}
           <Troubles problem={state.problem} onDismiss={() => dispatch({ type: 'dismissed' })} />
         </div>
-        {writes || card.own ? <Across {...presence} persona={persona} onMic={switchMic} meter={meter} /> : <MicSwitch mic={presence.mic} onClick={switchMic} />}
+        {writes || draws || card.own ? <Across {...presence} persona={persona} onMic={switchMic} meter={meter} /> : <MicSwitch mic={presence.mic} onClick={switchMic} />}
         <div className="session-do">
           <Left {...time} />
-          <button className="btn" aria-pressed={transcript} onMouseDown={keepFocus} onClick={() => setTranscript(!transcript)}>
+          <button className="btn" aria-pressed={transcript} onMouseDown={keepFocus} onClick={() => openTranscript(!transcript)}>
             Transcript
           </button>
           <EndButton />
@@ -281,7 +316,7 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
         </div>
       )}
 
-      {!writes && !card.own && (
+      {!writes && !draws && !card.own && (
         <div className={transcript ? 'talk with-transcript' : 'talk'}>
           {/* The light is on whoever has the floor. */}
           <div className="talk-room">
@@ -302,8 +337,20 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
         </div>
       )}
 
-      {writes && (
+      {draws && (
         <div className={shown || transcript ? 'desk with-left' : 'desk'}>
+          {(shown || transcript) && (
+            <div className={transcript ? 'desk-left with-transcript' : 'desk-left'}>
+              {shown && <Statement parts={state.parts} />}
+              {transcript && <Transcript {...lines} onBack={shown ? () => setTranscript(false) : undefined} />}
+            </div>
+          )}
+          {state.startedAt !== null && <Whiteboard onDraw={window.hotseat.session.draw} />}
+        </div>
+      )}
+
+      {writes && (
+        <div className={`desk ${shown || transcript ? 'with-left' : ''} ${helping ? 'with-assistant' : ''}`}>
           {(shown || transcript) && (
             <div className={transcript ? 'desk-left with-transcript' : 'desk-left'}>
               {shown && <Statement parts={state.parts} />}
@@ -324,6 +371,11 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
                     Undo what {name ?? 'they'} typed <kbd>{MAC ? 'Option+Z' : 'Alt+Z'}</kbd>
                   </button>
                 )}
+                {card.assistant && (
+                  <button className="btn" aria-pressed={helping} onClick={() => setHelping(!helping)}>
+                    Assistant
+                  </button>
+                )}
                 <button className="btn main" disabled={!canRun} onClick={run}>
                   {state.running ? 'Stop' : 'Run'} <kbd>{MAC ? 'Cmd+Enter' : 'Ctrl+Enter'}</kbd>
                 </button>
@@ -335,6 +387,7 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
             </div>
             <Output text={output} running={state.running} result={state.result} />
           </div>
+          {card.assistant && <AssistantPanel assistant={assistant} ready={state.startedAt !== null} hidden={!helping} />}
         </div>
       )}
     </div>
@@ -481,8 +534,7 @@ function Statement({ parts }: { parts: string[] }) {
       {parts.map((markdown, index) => (
         <section key={index} ref={index === parts.length - 1 ? newest : undefined}>
           <h2>{index === 0 ? 'The problem' : `Part ${index + 1}`}</h2>
-          {/* Nothing in the window navigates or loads from the web, so links are shown as plain text. */}
-          <Markdown components={{ a: ({ children }) => <>{children}</>, img: () => null }}>{markdown}</Markdown>
+          <TextOnly>{markdown}</TextOnly>
         </section>
       ))}
     </div>

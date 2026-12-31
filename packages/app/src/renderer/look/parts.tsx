@@ -103,15 +103,31 @@ type QuoteProps = {
   // Left out for what you said or wrote yourself. Null is a surprise.
   persona?: string | null
   code?: boolean
+  // Typed to the assistant, or code of its that you took.
+  assistant?: 'asked' | 'taken'
+  // For words that can be heard.
+  play?: { on: boolean; onClick(): void }
   children: string
 }
 
-export function Quote({ at, persona, code = false, children }: QuoteProps) {
+export function Quote({ at, persona, code = false, assistant, play, children }: QuoteProps) {
   return (
     <figure className="quote">
       {persona === undefined ? <MyChair /> : <Chair persona={persona} is="live" />}
       <figcaption>{clock(at / 1000)}</figcaption>
-      {code ? <pre>{children}</pre> : <blockquote>“{children}”</blockquote>}
+      {code ? (
+        <pre>{children}</pre>
+      ) : (
+        <blockquote>
+          “{children}”
+          {play && (
+            <button className="txt" aria-label={`${play.on ? 'Stop' : 'Play'} what was said at ${clock(at / 1000)}`} onClick={play.onClick}>
+              {play.on ? 'Stop' : 'Play'}
+            </button>
+          )}
+        </blockquote>
+      )}
+      {assistant && <small className="muted">{{ asked: 'Typed to the assistant', taken: "The assistant's code, which you took" }[assistant]}</small>}
     </figure>
   )
 }

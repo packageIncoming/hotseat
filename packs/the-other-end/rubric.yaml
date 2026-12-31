@@ -1,0 +1,98 @@
+areas:
+  - id: clarifying
+    name: Asking about gaps
+    weight: 2
+    levels:
+      miss: >-
+        Asked about at most one of these: how many messages there are, how uneven they are over the day or between the
+        companies, whether one may be lost, whether one may come twice, what counts as a failed call, how long to go on
+        trying. Saying a value for one out loud as an assumption counts as asking. What the interviewer brought up first doesn't. Both hold in the levels below too.
+      thin: Asked about two of those.
+      solid: >-
+        Asked about three or more of those, but at least one of how many messages there are and whether one may be lost was
+        missing, or came only after the first box was drawn.
+      strong: >-
+        Asked about three or more of those, with how many messages there are and whether one may be lost among them, both
+        before the first box was drawn.
+  - id: numbers
+    name: Numbers
+    weight: 2
+    levels:
+      miss: Worked out no rate and no amount from the numbers they had, or only ones that were more than ten times off.
+      thin: >-
+        Worked out how many calls go out per second, on average or at the worst time, within ten times. Never how many calls
+        are open at the same time or how much waits for the biggest company.
+      solid: >-
+        Worked out one of these within ten times: how many calls are open at the same time, normally or when the biggest
+        company is slow, or how many messages wait for it after six hours.
+      strong: >-
+        Worked out both of those within ten times, and said for at least one what it decides, such as a limit or a pace.
+  - id: structure
+    name: A design that holds together
+    weight: 3
+    levels:
+      miss: >-
+        No arrows on the whiteboard led from where the messages come in to the company's system. This and the levels below are
+        about the moment when the second stage was over, or the interview if it ended before.
+      thin: >-
+        They did, but one of these had no place on the whiteboard and in what they said about it: where a message waits
+        until it has been delivered, what happens to a call that failed, where it is written down that one is done.
+      solid: >-
+        All three had a place, but as they told it, a message could still be lost, or they never followed one from the shop
+        to the company.
+      strong: >-
+        All three had a place, they followed one message from the shop to the company along arrows that are there, and as
+        they told it none could be lost.
+  - id: tradeoffs
+    name: Tradeoffs
+    weight: 2
+    levels:
+      miss: Never named another way to do something they had chosen.
+      thin: >-
+        Named another way for at least one choice, but the only reasons they gave would fit any system, such as that it
+        scales or is standard.
+      solid: >-
+        For exactly one choice, named another way and a reason that comes from this system: its numbers, its rules, or what
+        the companies would notice.
+      strong: For two or more choices, named another way and such a reason.
+  - id: failure
+    name: Failure and growth
+    weight: 3
+    levels:
+      miss: >-
+        For none of these that were reached did they say what happens to the messages in their own design: the biggest company is slow, a machine stops, the biggest company comes back.
+        In the levels below, a further question is any that is neither the opening nor the closing question of the stage.
+      thin: >-
+        Said it for at least one of them. For every one of them, though, as it stood at the end, the other companies would
+        wait, a message could be lost, or the company would be flooded.
+      solid: >-
+        For at least one that was reached, none of those things would happen at the end. But not for every one, or for every
+        one only after the interviewer had asked a further question about it.
+      strong: >-
+        For every one that was reached, none of those things would happen at the end, and for at least one that was so before
+        the interviewer asked a further question about it.
+  - id: depth
+    name: Going deep
+    weight: 2
+    levels:
+      miss: >-
+        Never said that a message can arrive twice, or said that it can't.
+      thin: >-
+        Said that it can arrive twice, but not how that comes about or not what the company can do about it.
+      solid: >-
+        Said how it comes about, a stop between the call and the note of it, and that a number which stays the same on every
+        try lets the company find doubles.
+      strong: >-
+        Said that, and also why it can't be ruled out from our side alone, or how a message that was handed to a machine comes
+        back when that machine is gone or only slow.
+  - id: explaining
+    name: Explaining
+    weight: 1
+    levels:
+      miss: They said for fewer than half of the boxes they drew what the box is for, or drew none.
+      thin: >-
+        They said it for at least half, but something they said went another way than the arrows on the whiteboard, and they
+        never put it right.
+      solid: >-
+        They said it for at least half but not for all, and nothing they said was left standing against the arrows.
+      strong: They said it for every box, and nothing they said was left standing against the arrows.

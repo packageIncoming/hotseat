@@ -28,9 +28,9 @@ Two chairs facing each other. The h is yours. Theirs depends on who you picked. 
 | Forms | `<form className="form">`, and `side-by-side` for two short ones |
 | Buttons | `className="btn"`. `btn main` only where there is no slab. `txt` for something small or somewhere to go. `buttons` around several |
 | How it went | `<Disc full tone>`. 1 good: held, passed, caught it. 0.5 warn: was told. 0 bad: slipped, failed, never knew. No tone for a level: 0, 0.25, 0.75, 1. `<NotRun />` for a test that never ran |
-| What a round is | `<Plan type statement pair>`, 60 by 40. The name of a problem or scenario never shows before its first report, so a list says what kind of round it is and shows this. `list-head` splits a list into new and done |
+| What a round is | `<Plan type statement pair assistant>`, 60 by 40. The name of a problem or scenario never shows before its first report, so a list says what kind of round it is and shows this. `list-head` splits a list into new and done |
 | Length | `<Length minutes>` |
-| A quote | `<Quote at>` for you, with `persona` for them, `code` for code. `at` is in milliseconds |
+| A quote | `<Quote at>` for you, with `assistant` for what was typed to it or taken from it, `persona` for them, `code` for code. `at` is in milliseconds. `play` adds a button for words that were recorded |
 | Wrong | `Problems` in `../parts.tsx`, or `problem` on a Field |
 | Empty | `<Nothing title>` with a sentence and a button |
 | Text | `muted` for quieter, `lead` for an opening line, `unseen` for screen readers only |

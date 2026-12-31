@@ -71,7 +71,7 @@ export async function readPatterns({ report, known, models, signal }: {
   return { patterns: [...patterns.values()] }
 }
 
-function marksIn({ areas, bugs, neverAsked, fix }: Report): Mark[] {
+export function marksIn({ areas, bugs, neverAsked, fix }: Report): Mark[] {
   const quoted = (id: string, evidence: Evidence[], bug: Bug | null, onlySlip: boolean): Mark[] =>
     evidence.map((e, i) => ({ id: `${id}.${i + 1}`, text: e.quote, evidence: e, bug, onlySlip }))
   const said = (id: string, text: string, bug: Bug | null, onlySlip: boolean): Mark => ({ id, text, evidence: null, bug, onlySlip })

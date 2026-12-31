@@ -11,7 +11,7 @@ A desktop app that runs mock interviews out loud. The interviewer hears you, rea
 
 ## What an interview is like
 
-- You talk, and the interviewer talks back. The only thing you type is code.
+- You talk, and the interviewer talks back. You type nothing but code, except in interviews with [an AI assistant](#with-an-ai-assistant).
 - Think out loud as much as you like. It listens, and it answers when you ask it something.
 - You can build and run your code at any time. Output, compile errors and crashes show under the editor.
 - When you say you're done with a part, hidden tests run and the interviewer asks a question about your code. Then the next part starts.
@@ -63,7 +63,8 @@ The list shows each interview's type, language, length and difficulty, and nothi
 | --- | --- |
 | Coding | You write code for a problem that grows as you go. The problem is on screen, or you only hear it. |
 | In a repo | You land in code you have never seen and have to fix or add something. |
-| Technical, no code | Questions and answers only, such as C++ or system design. |
+| Technical, no code | Questions and answers only, such as C++. |
+| System design | You draw a system on a whiteboard and talk it through. |
 | Behavioral | Questions about things you have done, with follow-ups. |
 
 Any interviewer works with any interview.
@@ -80,6 +81,27 @@ Any interviewer works with any interview.
 
 Press **Make your own**, pick the kind, length and difficulty, and say what you want to get poked at. A model writes the whole interview, with solutions and hidden tests, and the app runs them until everything passes. That takes roughly 15 to 30 minutes and $2 to $5 on your Anthropic key, and you can close the page while it works. You aren't told what is in it.
 
+## System design on a whiteboard
+
+![A system design interview: boxes and arrows on the whiteboard, and at the top who is talking and the time left](docs/images/board.png)
+
+You draw while you talk: clients, services, stores and queues, arrows between them, text, and a pen for the rest. Pull an arrow out of the edge of a box, and it stays attached when you move things. The digits 1 to 8 pick a tool, and you can place, name, connect, move and delete from the keyboard too.
+
+The interviewer sees what is on the whiteboard and asks about it by name: that queue, what happens when it's full? It gets the names and arrows as text. When you draw something by hand, a picture of the whiteboard goes to Anthropic too. The report shows the whiteboard the way you left it, and the way it was at each thing it quotes.
+
+Three come with Hotseat, and **Make your own** can make more.
+
+## With an AI assistant
+
+Some companies let you use an AI assistant in the interview and watch how you use it. In interviews marked **AI assistant**, there is one next to your code. You type to it, and it answers and offers changes. You accept, edit or reject each one.
+
+- It sees the files in the editor and what your last run printed. It doesn't see the problem, the hidden tests or the interviewer's notes, and it can't hear anything. So tell it what it needs to know.
+- The interviewer sees what you type to it and what you take, and asks about it. Using it is never held against you.
+- Its lines are marked in the editor. They don't count as your code, but you have to be able to explain them.
+- The report says how you asked, whether you read what came back, whether you caught its mistakes, and who decided how things are built.
+
+The assistant uses your Anthropic key, like everything else here that thinks. Pick its model in Settings, under **Models**. One interview with an assistant comes with Hotseat, and **Make your own** can make more.
+
 ## Your own projects
 
 Press **Your own projects** to be asked about what you've built: why you did it that way, what broke, and what the numbers mean. Add your resume as a PDF, `.docx`, markdown or text file. If you want, also add a README or notes, and paste the posting of a job. Then pick your whole resume or one project, the length, and how technical it gets. It takes a few minutes, and by the prices on December 30, 2026 it should cost less than $1.
@@ -93,6 +115,12 @@ You can also add your code, as an `https` link to a repo or as a folder, and be 
 ## LeetCode problems
 
 Press **LeetCode problem** to be interviewed on one, either one you look up or one drawn for you by topic, difficulty, acceptance rate, rating and whether you've solved it. You connect it with the session from your own browser, and the app shows you where to find it. LeetCode runs and judges the code from your account. It has no official way for other apps to do this, and its terms may not allow it, so that's your call.
+
+## Full onsite
+
+Press **Full onsite** for two to five interviews back to back, each with a different interviewer. Pick a ready-made day, like coding, technical and behavioral, or put one together from any interviews in your list. LeetCode problems can't be a round. You see how long the day takes before it starts, and you choose the breaks: none, 5 or 10 minutes. The next round starts by itself when the break is over, and you can start sooner or take longer.
+
+You hear nothing about how it goes until the end. Then there is one scorecard: the score of each round with its report, what kept coming up, how the later rounds went next to the earlier ones, and one thing to fix. If you stop or the app closes, you can go on with the next round until the end of the day.
 
 ## Plan for an interview
 
@@ -121,7 +149,7 @@ Current prices: [Anthropic](https://platform.claude.com/docs/en/about-claude/pri
 
 | What | Where |
 | --- | --- |
-| Interviews you took: transcript, code, report | `Hotseat/sessions` in your home folder |
+| Interviews you took: transcript, code, report, recording | `Hotseat/sessions` in your home folder |
 | Interviews you added | `Hotseat/packs` in your home folder |
 | Your resume, if you keep it | `Hotseat/resume` in your home folder |
 | Interviewers you added | `Hotseat/personas` in your home folder |
@@ -185,6 +213,8 @@ A description changes how the interviewer talks, and the app's own rules come fi
 ![A report: the score, the areas as a chart, quotes with their times, and the one thing to fix](docs/images/report.png)
 
 You get a score out of 10. Each area has a level, with the words or code behind it. The report also has the hidden test results, the bugs and whether you caught them, what you should have asked, and one thing to fix next time.
+
+Both voices are recorded, so you can play any quote or the whole interview. The recording is `recording.ogg` in the session's folder, up to 20 MB for an hour, and it is never sent anywhere. Delete it from the report, or turn recording off in Settings.
 
 ## Progress
 

@@ -1,0 +1,28 @@
+title: The first drawing
+target_minute: 18
+say: >-
+  Then draw it. Take one message from the moment it happens in a shop until the company has it, and show me where it is
+  kept on the way.
+answers:
+  - key: existing
+    about: Whether they can use a ready-made queue or database
+    answer: Yes. Say what you need from it.
+  - key: settings
+    about: How the companies set their address
+    answer: On a page of ours. You don't have to draw that.
+  - key: proof
+    about: Whether the companies have to know that the call is really from us
+    answer: Yes. We sign every call with a secret that the company also has.
+check:
+  ask: Point at the place where the system decides that a message is finished. What has to be true before that?
+  expect: >-
+    One place, where a message or its delivery is marked as done, or taken out of the queue. Before that, the company's
+    system has answered with a yes, or a day has gone by and the message was put aside for the company. It is wrong to mark
+    it when it is taken out, when the call is sent, or when any answer comes back at all, because then a message can be
+    lost. It is also right to say that between their yes and our mark there is a gap in which we can stop.
+probes:
+  - If the calls are made right where the messages come in, ask what the shops notice of a bad day at one company.
+  - If a queue is on the board, ask what is taken out of it when, and what happens to one that didn't work.
+  - If the retries go back into the same line, ask who has to wait behind them.
+  - If nothing on the board remembers how often a message was tried, ask how it knows that a day is over.
+  - If the workers ask a database for work, ask how two of them don't take the same message.

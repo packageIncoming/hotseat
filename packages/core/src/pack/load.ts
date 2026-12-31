@@ -5,7 +5,7 @@ import { parseDocument } from 'yaml'
 import type { z } from 'zod'
 import { languagesOf } from '../make/languages.ts'
 import { isThere } from '../repo/lines.ts'
-import { CodeFile, PackFile, RubricFile, StageFile } from './schema.ts'
+import { ASSISTANT_AREAS, CodeFile, PackFile, RubricFile, StageFile } from './schema.ts'
 import type { Pack, PackCard } from './schema.ts'
 import { readTree } from './tree.ts'
 
@@ -23,8 +23,8 @@ export async function loadPack(dir: string): Promise<LoadedPack> {
 }
 
 export function cardOf(pack: Pack): PackCard {
-  const { type, projects = false, statement, pair, difficulty, minutes } = pack.meta
-  return { id: pack.id, type, projects, own: Boolean(pack.own), language: languagesOf(pack.meta)[0] ?? null, statement, pair, difficulty, minutes }
+  const { type, projects = false, statement, pair, assistant = false, difficulty, minutes } = pack.meta
+  return { id: pack.id, type, projects, own: Boolean(pack.own), language: languagesOf(pack.meta)[0] ?? null, statement, pair, assistant, difficulty, minutes }
 }
 
 async function load(dir: string): Promise<LoadedPack> {
@@ -54,6 +54,11 @@ async function load(dir: string): Promise<LoadedPack> {
   else if (!interviewer) problems.push('interviewer.md is empty.')
   for (const id of repeated(list(get(rubric.raw, 'areas')).map((area) => get(area, 'id')))) {
     problems.push(`rubric.yaml: the area id "${id}" is used more than once.`)
+  }
+  if (get(meta.raw, 'assistant') === true && rubric.raw) {
+    const areas = texts(list(get(rubric.raw, 'areas')).map((area) => get(area, 'id')))
+    const without = ASSISTANT_AREAS.filter((id) => !areas.includes(id))
+    if (without.length > 0) problems.push(`rubric.yaml: a pack with assistant: true also needs the areas ${without.join(', ')}.`)
   }
 
   // The checks below read what was written, not what passed the schema, so that one bad field
@@ -172,7 +177,7 @@ function checkCode(
   const cases = stages.flatMap((stage, at) => casesOf(stage).map((one) => ({ ...one, at })))
 
   if (get(meta, 'projects') === true && type !== 'behavioral') problems.push('pack.yaml: projects can only be true in a behavioral pack.')
-  if (type === 'technical' || type === 'behavioral') {
+  if (type === 'technical' || type === 'behavioral' || type === 'design') {
     for (const field of ['code', 'tests']) {
       if (get(meta, field) !== undefined) problems.push(`pack.yaml: a ${type} pack has no ${field}. Remove it.`)
     }
@@ -181,6 +186,7 @@ function checkCode(
     }
     if (cases.length > 0) problems.push(`A ${type} pack has no test cases. Remove cases from its stages.`)
     if (get(meta, 'pair') === true) problems.push(`pack.yaml: pair must be false in a ${type} pack, since there is no code.`)
+    if (get(meta, 'assistant') === true) problems.push(`pack.yaml: assistant can't be true in a ${type} pack, since there is no code.`)
     if (type === 'behavioral' && get(meta, 'statement') === 'shown') {
       problems.push('pack.yaml: statement must be spoken in a behavioral pack. Its questions are only ever asked out loud.')
     }

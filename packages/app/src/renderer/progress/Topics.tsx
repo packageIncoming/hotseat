@@ -111,8 +111,8 @@ export function Moments({ topic, onOpen, children }: { topic: Topic; onOpen(sess
             <p>{what}</p>
             {evidence
               .toSorted((a, b) => a.at - b.at)
-              .map(({ at, kind, quote }, i) => (
-                <Quote key={i} at={at} code={kind === 'code'}>
+              .map(({ at, kind, quote, assistant }, i) => (
+                <Quote key={i} at={at} code={kind !== 'words'} assistant={assistant}>
                   {quote}
                 </Quote>
               ))}

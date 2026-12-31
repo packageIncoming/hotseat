@@ -2,7 +2,7 @@ import type { SoundDevice } from '../../shared/api.ts'
 import { findDevice, listDevices, oneAtATime } from './devices.ts'
 import { setTrouble } from './trouble.ts'
 
-const VOICE_RATE = 24000
+export const VOICE_RATE = 24000
 
 // A little slack before the first piece, so the second one has time to arrive.
 const HEAD_START_S = 0.05
@@ -51,8 +51,13 @@ const tune = oneAtATime(async (): Promise<string | null> => {
 })
 
 // `onPlayed` is called when an utterance has been heard to its end. One cut off by `stop` never is.
-// Uses the speaker saved in Settings unless given another one.
-export function createPlayer(onPlayed: (utteranceId: string) => void, choice?: SoundDevice | null) {
+// Uses the speaker saved in Settings unless given another one. `onSound` gets everything that is
+// played, and in how many seconds it starts.
+export function createPlayer(
+  onPlayed: (utteranceId: string) => void,
+  choice?: SoundDevice | null,
+  onSound?: (samples: Int16Array, startsIn: number) => void,
+) {
   const speakers = output()
   const utterances = new Map<string, Utterance>()
   const sources = new Set<AudioBufferSourceNode>()
@@ -89,6 +94,7 @@ export function createPlayer(onPlayed: (utteranceId: string) => void, choice?: S
       source.connect(speakers.destination)
       if (nextStart < speakers.currentTime) nextStart = speakers.currentTime + HEAD_START_S
       source.start(nextStart)
+      onSound?.(samples, nextStart - speakers.currentTime)
       nextStart += buffer.duration
 
       const owner = utterance(utteranceId)

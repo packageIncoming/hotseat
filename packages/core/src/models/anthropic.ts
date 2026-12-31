@@ -13,12 +13,14 @@ const CACHE = { type: 'ephemeral', ttl: '1h' } as const
 
 // Thinking counts toward these limits, so they leave room for more than the reply.
 const STREAM_TOKENS = 8_000
+const ASSISTANT_TOKENS = 32_000
 const JSON_LIMITS = {
   speaker: { effort: 'low', tokens: 64_000 },
   background: { effort: 'medium', tokens: 64_000 },
   grader: { effort: 'high', tokens: 64_000 },
   // Whole folders of files, so all that the API allows in one reply.
   writer: { effort: 'high', tokens: 128_000 },
+  assistant: { effort: 'medium', tokens: ASSISTANT_TOKENS },
 } as const
 
 // Without an address, the SDK takes one from ANTHROPIC_BASE_URL and sends the key there. People set
@@ -46,12 +48,13 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
   async function* stream(role: Role, prompt: Prompt, signal: AbortSignal): AsyncIterable<string> {
     const model = choice[role]
     try {
-      const { thinking, effort } = quickest(await lookUp(model))
+      const info = await lookUp(model)
+      const { thinking, effort } = role === 'assistant' ? thorough(info, 'medium') : quickest(info)
       if (signal.aborted) return
       const events = await client.messages.create(
         {
           model,
-          max_tokens: STREAM_TOKENS,
+          max_tokens: role === 'assistant' ? Math.min(ASSISTANT_TOKENS, info.max_tokens ?? ASSISTANT_TOKENS) : STREAM_TOKENS,
           stream: true,
           system: [{ type: 'text', text: prompt.system, cache_control: CACHE }],
           messages: cached(prompt.messages),
@@ -150,11 +153,17 @@ export async function tryAnthropicKey(apiKey: string): Promise<void> {
 
 // The last message differs on every call, so the part worth caching ends one message earlier.
 function cached(messages: Prompt['messages']): Message[] {
-  return messages.map((message, i) =>
-    i === messages.length - 2
-      ? { role: message.role, content: [{ type: 'text', text: message.content, cache_control: CACHE }] }
-      : message,
-  )
+  return messages.map(({ role, content, picture }, i) => {
+    if (i === messages.length - 2) return { role, content: [{ type: 'text', text: content, cache_control: CACHE }] }
+    if (!picture) return { role, content }
+    return {
+      role,
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } },
+        { type: 'text', text: content },
+      ],
+    }
+  })
 }
 
 function withDocuments(messages: Message[], documents: Prompt['documents'] = []): Message[] {

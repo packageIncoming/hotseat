@@ -1,0 +1,40 @@
+title: Front of house
+type: coding
+difficulty: medium
+minutes: 35
+statement: spoken
+pair: false
+assistant: true
+key_terms:
+  - WaitingList
+  - waiting list
+  - join
+  - seat
+  - leave
+  - fill
+  - passed over
+  - party of six
+  - std::vector
+  - std::deque
+  - std::list
+  - iterator
+  - assistant
+opening: >-
+  Hi, thanks for coming in. We've got thirty five minutes and one problem that grows as we go.
+  There's a small header open in front of you, and an AI assistant next to it. Use it as much as
+  you like. It sees your code, but it can't hear us. And I'll ask you about what ends up in the
+  file, no matter who wrote it.
+closing: >-
+  That's our time. Thanks, I liked seeing how you work. Your report is ready in a minute.
+stages:
+  - line
+  - callback
+  - sharing
+code:
+  open: waiting_list.hpp
+  build: g++ $CXXFLAGS main.cpp -o main
+  run: ./main
+tests:
+  build: g++ $CXXFLAGS tests/cases.cpp -o cases
+  run: ./cases {case}
+  timeout_seconds: 3

@@ -2,7 +2,7 @@ import type { Language, PackRequest } from '@hotseat/core'
 import { useEffect, useRef, useState } from 'react'
 import { Chair, Choices as Choice, Disc, Field, Floor, MyChair, Nav, Slab, Split, Title } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
-import { FORMATS, HINTS, LANGUAGES, LENGTHS, LEVELS, KINDS, PAIRING, TAKES, hasCode, lastChoices, levelOf, rememberChoices, type Choices } from './choices.ts'
+import { ASSISTANT, FORMATS, HINTS, LANGUAGES, LENGTHS, LEVELS, KINDS, PAIRING, TAKES, hasCode, lastChoices, levelOf, rememberChoices, type Choices } from './choices.ts'
 import { Picture } from './Picture.tsx'
 
 function useForm(startText: string) {
@@ -34,7 +34,7 @@ function useForm(startText: string) {
     setProblem(null)
     const request: PackRequest = code
       ? { ...choices, language, about: about.trim() }
-      : { ...choices, statement: 'spoken', pair: false, language: null, about: about.trim() }
+      : { ...choices, statement: 'spoken', pair: false, assistant: false, language: null, about: about.trim() }
     await window.hotseat.make(request).catch((error) => setProblem(messageOf(error)))
   }
 
@@ -123,6 +123,7 @@ export function MakeForm({ text, failure, textFirst, onProjects }: Props) {
               <Choice label="How you get the problem" options={FORMATS} value={choices.statement} onChange={(statement) => choose({ statement })} />
               <Choice label="Pairing: who types in your file" options={PAIRING} value={choices.pair} onChange={(pair) => choose({ pair })} />
             </div>
+            <Choice label="An AI assistant is allowed" options={ASSISTANT} value={choices.assistant ?? false} onChange={(assistant) => choose({ assistant })} />
             <div ref={languages} className="make-language">
               {installed && installed.length > 0 ? (
                 <>
@@ -150,13 +151,14 @@ export function MakeForm({ text, failure, textFirst, onProjects }: Props) {
   )
 }
 
-function whatYouGet({ type, statement, pair }: Choices) {
+function whatYouGet({ type, statement, pair, assistant }: Choices) {
+  if (type === 'design') return 'You draw on a whiteboard and talk, and they see what is on it. There is no editor.'
   if (!hasCode(type)) return 'Just the two of you talking. There is no editor.'
   const problem =
     statement === 'shown'
       ? 'The problem is written down, and new parts of it show up as you finish the old ones.'
       : "The problem is never written down, so ask again if you lose it."
-  return `${problem}${pair ? ' They may type in your file, and you get no credit for their lines.' : ''}`
+  return `${problem}${pair ? ' They may type in your file, and you get no credit for their lines.' : ''}${assistant ? ' You can type to an AI assistant that sees your code but not the problem, and the interviewer asks about what you take from it.' : ''}`
 }
 
 function noteFor(missing: { language: boolean; about: boolean }, code: boolean, looking: boolean) {

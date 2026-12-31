@@ -11,6 +11,7 @@ const KINDS: Record<Type, { name: string; shape: ReactNode }> = {
   repo: { name: 'In a repo', shape: <rect x="2" y="2" width="10" height="10" /> },
   technical: { name: 'Technical', shape: <path className="hollow" d="M7 1.5L12.5 7L7 12.5L1.5 7Z" /> },
   behavioral: { name: 'Behavioral', shape: <path className="hollow" d="M7 2L12.5 12H1.5Z" /> },
+  design: { name: 'System design', shape: <rect className="hollow" x="2" y="2" width="10" height="10" /> },
   unknown: { name: 'Type not known', shape: <rect x="1.5" y="5.5" width="11" height="3" /> },
 }
 const typeOf = ({ type }: Session): Type => type ?? 'unknown'

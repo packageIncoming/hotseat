@@ -1,0 +1,39 @@
+title: The payment doesn't answer
+target_minute: 28
+say: >-
+  Someone has held two seats for nine minutes. They press pay, and the payment company doesn't answer. Not a yes and
+  not a no. What does your system do with the seats, and what does this person see?
+answers:
+  - key: how_long
+    about: How long the payment company can stay silent
+    answer: Usually it's a few seconds. On a bad day it can be an hour.
+  - key: longer
+    about: Whether seats may be kept longer than ten minutes while a payment is open
+    answer: Yes, if you think that's right. Tell me for how long.
+  - key: ask_again
+    about: Whether the payment company can be asked what became of a payment
+    answer: >-
+      Yes. You can send your own number along with a payment, and later ask what became of that number.
+  - key: same_number
+    about: What happens when the same payment is sent twice
+    answer: With the same number, they charge the card once. With two numbers, they charge it twice.
+  - key: give_back
+    about: Whether money can be given back
+    answer: Yes, but people hate waiting for it, so we don't want to do that often.
+check:
+  ask: >-
+    An hour later the payment company says that the card was charged after all. What happens then?
+  expect: >-
+    It depends on what they did with the seats. If the seats were kept while the payment was unknown, they are now sold,
+    and the ticket goes out. If they were given back, either they are still free and get taken again, or they are gone
+    and the person gets the money back and is told. What is needed for either is that the payment was written down before
+    it was sent, with a number of its own, so that the late answer can be matched to the seats. Asking again under the
+    same number is right. Sending a new payment is wrong, because it can charge twice. Somebody who has paid and hears
+    nothing is wrong too.
+probes:
+  - If they send the payment again, ask how the payment company knows that it's the same one.
+  - >-
+    If the seats go back after ten minutes no matter what, ask what this person has when the answer comes in the
+    eleventh minute.
+  - If the person's browser waits for the answer, ask what happens when they close it.
+  - If the payment is only written down after the answer, ask what is known about it when that server stops in between.

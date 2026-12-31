@@ -1,0 +1,38 @@
+title: Under the limit alone, over it together
+target_minute: 36
+say: >-
+  Now the limit. In one stock the firm may have a hundred thousand shares at the most. We hold sixty thousand. Two of the programs
+  each want to buy thirty thousand more, in the same microsecond. Each one alone would be fine. What happens in your design?
+answers:
+  - key: which_wins
+    about: Which of the two should win
+    answer: >-
+      Doesn't matter. An order may also be refused now and then that would just have fit. Going over the limit must never happen.
+  - key: both_ways
+    about: Whether selling orders count against it too
+    answer: >-
+      Count the worst case. If every open buy order traded and no sell order did, we still have to be under the limit. The same
+      the other way round.
+  - key: part
+    about: Whether an order can be made smaller to fit
+    answer: No. It goes out as it is, or it's refused.
+  - key: who_changes
+    about: Who sets the limit
+    answer: A person, a few times a day. It has to apply within a second.
+check:
+  ask: One of those orders went out. When exactly may somebody else use the room that it took?
+  expect: >-
+    The room is taken before the order is sent, not when it trades. It becomes free when the exchange has said that the order is
+    rejected, or that it is canceled, and then only for the part that didn't trade. What traded stays counted, now as a position.
+    Asking for a cancel doesn't free anything, because the order can still trade until the exchange has confirmed it. Neither does
+    a missing answer. Freeing it after some time without an answer is wrong.
+probes:
+  - Whatever they built, ask at which moment the total goes up for an order.
+  - >-
+    Whatever they built, go through one order with them. Thirty thousand go out, ten thousand of them trade, then the program asks to cancel.
+    Ask what the total says after each step.
+  - If they read the total, compare and then add, ask what the other program reads in between.
+  - If one thread does all the checks, ask how it learns what the exchange has said, when another thread reads that.
+  - If they use an atomic counter, ask what they do when the sum turns out too big, and what a third program sees in that moment.
+  - If each program gets its own share of the limit, ask what happens when one needs more and another needs nothing.
+  - If they only count what has traded, ask how many orders can be out there before the first of them trades.

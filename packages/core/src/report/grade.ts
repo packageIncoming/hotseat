@@ -2,11 +2,13 @@ import { z } from 'zod'
 import type { Models, Prompt } from '../models/types.ts'
 import { hasCode, LEVELS } from '../pack/schema.ts'
 import type { Level, Pack, Stage } from '../pack/schema.ts'
+import { boardsIn } from '../session/board.ts'
 import type { SessionEvent } from '../session/types.ts'
+import { boardsToShow, boardWhen } from './design.ts'
+import { whoWrote } from './assistant.ts'
 import { testedLast } from './last-tests.ts'
 import { graderSystem, sessionPrompt } from './prompt.ts'
-import { findQuote, strayQuotes, unquoteStrays } from './quotes.ts'
-import type { Quotable } from './quotes.ts'
+import { findQuote, quotablesIn, strayQuotes, unquoteStrays } from './quotes.ts'
 import { inOrder } from './record.ts'
 import type { AreaGrade, Bug, Evidence, Explained, Report } from './types.ts'
 
@@ -54,6 +56,7 @@ export async function gradeSession({ pack, personaName, events: saved, models }:
     .flatMap((e) => pack.stages.filter((s) => s.id === e.stageId))
   const judged = tookPart(events) ? await judge(pack, reached, events, models) : nothingToJudge(pack)
 
+  const boards = boardsToShow(events, judged.areas.flatMap((area) => area.evidence))
   const ended = events.findLast((e) => e.type === 'ended')
   const told = new Set(events.filter((e) => e.type === 'told').map((e) => e.key))
   return {
@@ -63,7 +66,9 @@ export async function gradeSession({ pack, personaName, events: saved, models }:
     minutes: oneDecimal((ended ?? events.at(-1))!.at / 60_000),
     why: ended?.why ?? 'stopped',
     score: totalScore(judged.areas),
+    ...(pack.meta.assistant && { written: whoWrote(events) }),
     ...judged,
+    ...(boards && { boards }),
     stages: reached.map((stage) => stageResult(pack, stage, reached, events)),
     // Asking back is allowed in a behavioral round, but nobody has to.
     neverAsked:
@@ -88,6 +93,8 @@ function tookPart(events: SessionEvent[]): boolean {
   return events.some(
     (e) =>
       (e.type === 'said' && e.who === 'you') ||
+      e.type === 'asked' ||
+      (e.type === 'board' && e.set.length > 0) ||
       (e.type === 'code' && e.text.split('\n').some((line, i) => line.trim() && e.authors[i] === 'you')),
   )
 }
@@ -138,14 +145,14 @@ async function judge(pack: Pack, reached: Stage[], events: SessionEvent[], model
 // Keeps what the session backs up and lists what it doesn't.
 function check(pack: Pack, reached: Stage[], events: SessionEvent[], reply: Reply): { judged: Judged; problems: string[] } {
   const problems: string[] = []
-  const quotable = new Map<string, Quotable>()
-  for (const e of events) if (e.type === 'said' || e.type === 'code') quotable.set(e.id, e)
+  const quotable = quotablesIn(events)
+  const boards = boardsIn(events)
   const session = [...[...quotable.values()].map((e) => e.text), ...reached.flatMap((s) => [s.say, s.statement ?? '', s.check.ask])]
 
   const evidence = (where: string, quotes: z.infer<typeof Quotes>): Evidence[] =>
     quotes.flatMap(({ from, quote }) => {
       const found = findQuote(quotable, from, quote)
-      if ('evidence' in found) return [found.evidence]
+      if ('evidence' in found) return [{ ...found.evidence, ...(boards.length && { board: boardWhen(boards, events, from)?.id }) }]
       problems.push(`${where}, quote from ${from}: ${found.problem}. The quote was: ${quote}`)
       return []
     })

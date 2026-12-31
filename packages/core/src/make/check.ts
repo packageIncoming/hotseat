@@ -19,9 +19,9 @@ export async function check(draft: Draft, dir: string, request: PackRequest, she
 }
 
 function asAsked({ meta, files }: Pack, request: PackRequest): string[] {
-  const problems = (['type', 'statement', 'pair', 'minutes', 'difficulty'] as const)
-    .filter((field) => meta[field] !== request[field])
-    .map((field) => `pack.yaml: ${field} is ${meta[field]}, but ${request[field]} was asked for.`)
+  const problems = (['type', 'statement', 'pair', 'assistant', 'minutes', 'difficulty'] as const)
+    .filter((field) => (meta[field] ?? false) !== (request[field] ?? false))
+    .map((field) => `pack.yaml: ${field} is ${meta[field] ?? false}, but ${request[field] ?? false} was asked for.`)
   const language = request.language && LANGUAGES[request.language]
   if (language && !Object.keys(files).some((path) => language.files.test(path))) {
     problems.push(`files/ has nothing written in ${language.name}, which is what was asked for.`)
@@ -65,6 +65,8 @@ async function checkCode(draft: Draft, pack: Pack, shell: Shell): Promise<string
       problems.push('The starter files already pass every case of the first stage, so there is nothing to do in it.')
     }
 
+    const unasked = new Set(pack.stages.flatMap((stage) => stage.cases.filter((one) => one.needs.length === 0).map((one) => one.name)))
+    let failsUnasked = false
     for (const [folder, files] of wrong) {
       const stage = folder.split('/')[1]!
       if (!pack.stages.some(({ id }) => id === stage)) {
@@ -72,12 +74,16 @@ async function checkCode(draft: Draft, pack: Pack, shell: Shell): Promise<string
         continue
       }
       const { built, buildOutput, cases } = await runner.test({ ...under(draft, `reference/${stage}`), ...files }, stage, told)
+      failsUnasked ||= built && cases.some((one) => one.status === 'fail' && unasked.has(one.name))
       // With a broken reference or test this would only say the same thing again.
       if (!built) {
         if (solved) problems.push(`${folder}/ does not build with the tests:\n${buildOutput}`)
       } else if (cases.every((one) => one.status === 'pass')) {
         problems.push(`${folder}/ passes every case at the stage "${stage}". Either no case checks what it gets wrong, or it isn't wrong.`)
       }
+    }
+    if (pack.meta.assistant && !failsUnasked) {
+      problems.push('With an assistant, one of the wrong solutions has to be what it writes without the rules that are only said out loud, and that has to fail a case with no needs. None of them fails one.')
     }
   } finally {
     await runner.dispose()

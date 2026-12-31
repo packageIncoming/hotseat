@@ -20,6 +20,7 @@ export async function readSettings(): Promise<Settings> {
     personasDir: saved.personasDir ?? join(home, 'personas'),
     sessionsDir: saved.sessionsDir ?? join(home, 'sessions'),
     theme: saved.theme ?? DEFAULT_THEME,
+    keepRecordings: saved.keepRecordings ?? true,
   }
 }
 

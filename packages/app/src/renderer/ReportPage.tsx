@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ProblemLine } from './leetcode/index.ts'
 import { Chair, clock, Nav, Slab, Split, Title } from './look/index.ts'
 import { Problems, messageOf } from './parts.tsx'
+import { useRecording, WholeRecording } from './recording/index.ts'
 import { RematchPart } from './rematch/index.ts'
-import { ReportView, ScoreChart } from './report/index.ts'
+import { Heard, ReportView, ScoreChart } from './report/index.ts'
 import { dayOf, lengthOf } from './report/when.ts'
 
 type Props = {
@@ -20,6 +21,7 @@ const SOON_MS = 400
 
 export function ReportPage({ sessionId, onBack, onMake }: Props) {
   const { report, waited, startedAt, problem, load } = useReport(sessionId)
+  const recording = useRecording(sessionId, report !== null)
   const [failure, setFailure] = useState<string | null>(null)
   const tools = (
     <div className="buttons report-tools">
@@ -65,9 +67,12 @@ export function ReportPage({ sessionId, onBack, onMake }: Props) {
         {failed}
         <Top report={report} named={waited} />
         <ProblemLine sessionId={sessionId} />
-        <ReportView report={report}>
-          <RematchPart sessionId={sessionId} />
-        </ReportView>
+        <Heard value={recording}>
+          <ReportView report={report}>
+            <RematchPart sessionId={sessionId} />
+          </ReportView>
+        </Heard>
+        {recording && <WholeRecording recording={recording} report={report} />}
       </Split>
     )
   }

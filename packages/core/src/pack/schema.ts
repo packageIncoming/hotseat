@@ -6,7 +6,7 @@ const text = z.string().trim().min(1)
 
 export const PackFile = z.strictObject({
   title: text,
-  type: z.enum(['coding', 'technical', 'repo', 'behavioral']),
+  type: z.enum(['coding', 'technical', 'repo', 'behavioral', 'design']),
   // Behavioral only. It is about what the person built, from their own resume and files.
   projects: z.boolean().optional(),
   // Only with code.json. Each stage is one piece of their code, on the screen from its start.
@@ -15,6 +15,8 @@ export const PackFile = z.strictObject({
   minutes: z.number().int().min(5).max(180),
   statement: z.enum(['shown', 'spoken']),
   pair: z.boolean(),
+  // With code only. They may type to an AI assistant that sees their files and last run, and nothing else.
+  assistant: z.boolean().optional(),
   // Multiplies every pause and gap of the interviewer. 2 means twice as patient.
   pace: z.number().min(0.25).max(5).default(1),
   key_terms: z.array(text).max(100),
@@ -92,6 +94,9 @@ export const CodeFile = z.strictObject({
   files: z.record(z.string(), z.string()),
 })
 
+// What an interview with an assistant is graded on, next to the areas of its own.
+export const ASSISTANT_AREAS = ['prompting', 'reviewing', 'owning', 'catching', 'steering'] as const
+
 export const LEVELS = ['miss', 'thin', 'solid', 'strong'] as const
 
 export const RubricFile = z.strictObject({
@@ -145,6 +150,7 @@ export type PackCard = {
   language: Language | null
   statement: PackMeta['statement']
   pair: boolean
+  assistant: boolean
   difficulty: PackMeta['difficulty']
   minutes: number
 }

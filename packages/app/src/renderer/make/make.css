@@ -222,4 +222,15 @@ textarea.make-words {
   .make-size {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* Six next to each other don't fit. */
+  .form .set-strip:has(> :nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .form .set-strip:has(> :nth-child(6)) .set-one {
+    margin: -1.5px 0 0 -1.5px;
+    border-radius: 0;
+  }
 }

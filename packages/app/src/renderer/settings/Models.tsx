@@ -7,6 +7,7 @@ const ROLES: { role: Role; label: string; does: string }[] = [
   { role: 'speaker', label: 'Speaker', does: 'Talks with you. A faster model answers sooner.' },
   { role: 'grader', label: 'Grader', does: 'Writes the report when the interview is over.' },
   { role: 'writer', label: 'Writer', does: 'Makes new interviews. A stronger model makes fewer mistakes and costs more.' },
+  { role: 'assistant', label: 'Assistant', does: 'Helps you with the code, in interviews that allow one. A faster model answers sooner.' },
 ]
 
 export const ModelsNow = ({ settings }: SectionProps) => [...new Set(Object.values(settings.models))].join(', ')

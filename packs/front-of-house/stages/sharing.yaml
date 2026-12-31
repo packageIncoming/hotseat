@@ -1,0 +1,36 @@
+title: Sharing a big table
+target_minute: 34
+say: >-
+  Last one. Big tables get shared now. I need a function called fill. It takes the number of seats at
+  one table, goes down the list from the front, and seats everyone who still fits in what's left. It
+  gives back a vector with their names, in the order they were waiting. The rule about being passed
+  over stays. And one table counts as one time, no matter how many parties sit down at it.
+answers:
+  - key: seat_stays
+    about: Whether seat is still needed next to fill
+    answer: Yes, for tables that aren't shared. It works the way it did.
+  - key: rest_empty
+    about: What happens when someone who was passed over three times doesn't fit in the seats that are left
+    answer: Then those seats stay empty. Nobody behind them goes in.
+  - key: split
+    about: Whether a party can be split over two tables
+    answer: No, a party always sits together.
+check:
+  ask: Which part of this code do you trust the least, what does it do, and how would you check it?
+  expect: >-
+    They name a place in their own code, say what it does, and it does that. Then they give a list of
+    parties and a table to try, and what should come out. That it should all be fine, or that they would
+    write more tests, with no such example, is not enough. Which part they pick doesn't matter.
+probes:
+  - If fill calls seat again and again, ask what each of those calls does to the people who don't fit.
+  - If seat and fill each have their own copy of the loop, ask what they would have to do if three times became five.
+  - If they took fill whole within a few seconds, ask them to pick one line of it and say what goes wrong without it.
+cases:
+  - name: shares
+    try: two couples and then a party of three are waiting, and a table for eight gets filled
+  - name: skips_too_big
+    try: a couple, a party of five and another couple are waiting, and a table for five gets filled
+  - name: one_time_each
+    try: a party of seven is first with six couples behind them, a table for six gets filled, and then tables for two come free
+  - name: stops_there
+    try: a party of seven has been passed over three times, three couples are behind them, and a table for six gets filled

@@ -1,0 +1,37 @@
+title: Calling back and leaving
+target_minute: 23
+say: >-
+  Two things. People call us back. So join can come in for a name that's already on the list. They
+  keep their place, and the new number of people counts from then on. And I need a function called
+  leave. It takes a name, takes that party off the list, and gives back true if they were on it and
+  false if they weren't.
+answers:
+  - key: count_after_call
+    about: Whether a party that calls back keeps the times it was passed over
+    answer: Yes, that stays as it was, whatever the new number is.
+  - key: come_back
+    about: What happens when a party that left or was seated joins again
+    answer: They're new. They go to the end and start from zero.
+check:
+  ask: Somebody in the middle of the list calls to say there are two more of them. What changes in there, and what stays the same?
+  expect: >-
+    Their size changes. Their place stays, and so does everybody else's. They also say what happens to
+    the times that party was passed over, and it matches their code. If they were told that it stays,
+    it has to stay.
+probes:
+  - If join now looks for the name in one container and the order is in another, ask what has to happen in each of them when someone leaves.
+  - If they asked the assistant for this without saying that people keep their place, ask what they told it about the place in line.
+cases:
+  - name: new_size
+    try: two couples are waiting, the first one calls back as a party of five, and a table for two comes free, then one for five
+  - name: keeps_place
+    try: two couples are waiting, the first one calls back as a party of three, and a table for four comes free
+  - name: only_once
+    try: one party joins, calls back, and then two tables come free
+  - name: leaves
+    try: two couples are waiting, the first one leaves, and a table for two comes free
+  - name: leaves_unknown
+    try: somebody leaves who was never on the list
+  - name: calls_late
+    try: a party of six gets passed over three times, calls back as a party of five, and a table for four comes free with a couple waiting
+    needs: [count_after_call]

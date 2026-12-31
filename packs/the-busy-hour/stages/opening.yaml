@@ -1,0 +1,38 @@
+title: Ten in the morning
+target_minute: 38
+say: >-
+  Now it's ten in the morning, and that famous show opens. Two hundred thousand people press the button in the same
+  minute, for twenty thousand seats. Take me through your drawing. What breaks first, and what do you do about it?
+answers:
+  - key: known_before
+    about: Whether they know in advance when that happens
+    answer: Yes, weeks before.
+  - key: line
+    about: Whether people may be made to wait in line
+    answer: Yes. They'd rather wait in line than get an error, as long as they can see that it moves.
+  - key: fair
+    about: Whether the first to come has to be the first served
+    answer: Roughly. Nobody checks it to the second.
+  - key: other_shows
+    about: What happens to the other theaters in that minute
+    answer: They should go on selling as if nothing happened.
+  - key: budget
+    about: What it may cost
+    answer: It happens about ten times a year. We don't want to pay for that size every day.
+check:
+  ask: How many of those two hundred thousand does the place that decides about seats ever hear from?
+  expect: >-
+    Far fewer than all of them, with a number and with what holds the rest back. The looks go to a copy that is a few
+    seconds old, so they never reach it. The tries are let through at a pace that it can take, for example a few hundred
+    to a few thousand a second, by a line in front of it. Once the seats are gone, nobody else has to be let through.
+    There are only about eight thousand orders to make, and one ordinary database can do that within a minute or two.
+    Adding servers in front of it doesn't help by itself, because they all go to the same seats. It is also good to
+    split by show or by evening, so that this show can't slow down the others.
+probes:
+  - If they add more servers, ask what all of those servers talk to.
+  - If they copy the store, ask which copy decides about a seat.
+  - If they put a line in front, ask what someone at place one hundred thousand sees, and when they learn that it's over.
+  - If they put the tries in a queue, ask how the person hears within a second whether they have the seat.
+  - >-
+    If the plan of the hall comes from a copy, ask how many people click on a seat that is already gone, and what that
+    does to the store.

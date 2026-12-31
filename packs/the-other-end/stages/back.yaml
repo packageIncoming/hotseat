@@ -1,0 +1,31 @@
+title: Back after six hours
+target_minute: 44
+say: >-
+  Last one. The biggest company was gone completely for six hours, on an average day. Now its system answers again. What
+  does the first minute look like, and when are you caught up?
+answers:
+  - key: can_take
+    about: How much the company can take
+    answer: It took seven hundred a second on busy days, but it has only just been started again.
+  - key: which_first
+    about: Whether new messages are more important to them than old ones
+    answer: They'd like the new ones quickly, but they want all of them in the end.
+  - key: keep
+    about: Whether there is room to keep that much
+    answer: Yes. Work out how much it is.
+check:
+  ask: How long does it take until they have everything, and what did you have to assume for that?
+  expect: >-
+    A fifth of three hundred and fifty a second is seventy a second. Six hours of that are about one and a half million
+    messages, or one and a half gigabytes, which is no problem to keep. How long it takes depends on the pace, and new ones
+    keep coming: at five hundred a second, four hundred and thirty of them catch up, and that takes about an hour. At seven
+    hundred it is about forty minutes. Any pace is fine if they say why. The first minute has to start slowly and go up
+    while the answers stay good, because everything at once would knock the company over again. A good answer also says how
+    it was found out that the company is back, without trying one and a half million messages over and over in those six
+    hours.
+probes:
+  - If all waiting messages are tried again by the clock, ask what those tries do during the six hours.
+  - If they send everything at once, ask what a system that was just started does with that.
+  - If the oldest go first, ask how old the news is that the company gets about an order from this minute.
+  - If the newest go first, ask what the company does with "sent" when it hasn't heard of the order yet.
+  - If they stop calling after some failures, ask who finds out that it works again, and how.

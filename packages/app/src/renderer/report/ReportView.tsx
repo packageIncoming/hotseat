@@ -1,6 +1,8 @@
 import type { Evidence, Report } from '@hotseat/core'
-import type { CSSProperties, ReactNode } from 'react'
+import { createContext, Fragment, useContext, type CSSProperties, type ReactNode } from 'react'
+import { BoardQuote, Boards, BoardThen, LastBoard } from '../board/index.ts'
 import { clock, Disc, NotRun, Quote, type Tone } from '../look/index.ts'
+import type { Recording } from '../recording/index.ts'
 import './report.css'
 
 type Stage = Report['stages'][number]
@@ -22,14 +24,16 @@ const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eig
 // Everything under the score. The chart and the one thing to fix are next to it, in the page.
 // `children` go after the bugs.
 export function ReportView({ report, children }: { report: Report; children?: ReactNode }) {
-  const { areas, stages, bugs, code = [], neverAsked, why } = report
+  const { areas, stages, bugs, code = [], neverAsked, why, written } = report
   const allWeight = areas.reduce((sum, area) => sum + area.weight, 0)
   // A round that is only talk has no hidden tests to say anything about.
   const tested = stages.some((stage) => stage.tests)
   return (
-    <>
+    <Boards value={report.boards ?? []}>
+      <LastBoard />
       <section className="report-part">
         <h2>Area by area</h2>
+        {written && <p>{written}</p>}
         {areas.map((area) => (
           <Row
             key={area.id}
@@ -147,7 +151,7 @@ export function ReportView({ report, children }: { report: Report; children?: Re
           ))}
         </section>
       )}
-    </>
+    </Boards>
   )
 }
 
@@ -248,13 +252,34 @@ const Cases = ({ list }: { list: Case[] }) => (
   </ul>
 )
 
-export const Quotes = ({ list }: { list: Evidence[] }) =>
-  list
+// Null where there is nothing to hear.
+export const Heard = createContext<Recording | null>(null)
+
+const RUN_UP_S = 1.5
+const AFTER_S = 0.5
+
+export function Quotes({ list }: { list: Evidence[] }) {
+  const recording = useContext(Heard)
+  function playOf({ at, until, quote }: Evidence) {
+    if (!recording || recording.broken || until === undefined) return undefined
+    const name = `${at} ${quote}`
+    const on = recording.playing === name
+    return { on, onClick: () => (on ? recording.stop() : recording.play(name, at / 1000 - RUN_UP_S, until / 1000 + AFTER_S)) }
+  }
+  return list
     .toSorted((a, b) => a.at - b.at)
-    .map((one, i) => (
-      <Quote key={i} at={one.at} code={one.kind === 'code'}>
-        {one.quote}
-      </Quote>
-    ))
+    .map((one, i) =>
+      one.kind === 'board' ? (
+        <BoardQuote key={i} evidence={one} />
+      ) : (
+        <Fragment key={i}>
+          <Quote at={one.at} code={one.kind === 'code'} assistant={one.assistant} play={playOf(one)}>
+            {one.quote}
+          </Quote>
+          <BoardThen evidence={one} />
+        </Fragment>
+      ),
+    )
+}
 
 const at = (ms: number) => clock(ms / 1000)

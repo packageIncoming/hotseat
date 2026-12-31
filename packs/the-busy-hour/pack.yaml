@@ -1,0 +1,30 @@
+title: The busy hour
+type: design
+difficulty: easy
+minutes: 40
+statement: spoken
+pair: false
+pace: 1.5
+key_terms:
+  - seat map
+  - load balancer
+  - Postgres
+  - Redis
+  - CDN
+  - cache
+  - queue
+  - transaction
+  - idempotency key
+  - waiting room
+  - websocket
+opening: >-
+  Hi, good to meet you. We have forty minutes, and I'd like us to design something together. There's a
+  whiteboard in front of you that we can both see. Draw on it whenever you like, and talk me through what
+  you're thinking.
+closing: >-
+  That's our time. Thanks for walking me through it. You'll have your report in a minute.
+stages:
+  - job
+  - drawing
+  - silence
+  - opening

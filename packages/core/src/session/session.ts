@@ -1,4 +1,4 @@
-import type { ZodType } from 'zod'
+import { z, type ZodType } from 'zod'
 import type { Models, Prompt } from '../models/types.ts'
 import { hasCode, type Pack, type Stage } from '../pack/schema.ts'
 import type { Persona } from '../persona/persona.ts'
@@ -6,7 +6,11 @@ import type { Target } from '../rematch/types.ts'
 import { activeCases } from '../run/runner.ts'
 import type { Files, Runner, RunResult, TestResult } from '../run/types.ts'
 import type { Ears, Mouth } from '../speech/types.ts'
+import { Assistant } from './assistant.ts'
+import { usablePath } from './changes.ts'
+import { type Board, changeOf, changesIn, describeBoard, type Drawing, strokesOf } from './board.ts'
 import { applyEdit, type CodeFile, textOf, toFile } from './code.ts'
+import type { SeenBoard } from './design.ts'
 import { type Kind, readReply } from './directive.ts'
 import { mayInterject, mayType, TYPING_MS } from './gate.ts'
 import { codeAt, isThere, lookUp } from '../repo/lines.ts'
@@ -14,8 +18,9 @@ import type { Lines } from '../repo/types.ts'
 import { backedByCode, type Found, mergeNotes, NoteList, NoteListOnCode, NoteListWithLater } from './notes.ts'
 import { LineEdit, placeEdit } from './placing.ts'
 import * as prompts from './prompts.ts'
+import { hearMore, type Spoken } from './spoken.ts'
 import { steady, within } from './stream.ts'
-import type { Clock, Edit, Note, SessionControls, SessionEvent, SessionUpdate, Typing } from './types.ts'
+import type { Clock, Decision, Edit, Note, SessionControls, SessionEvent, SessionUpdate, Typing } from './types.ts'
 import { messageOf, type Outcome, Utterance } from './utterance.ts'
 
 const TICK_MS = 250
@@ -30,8 +35,8 @@ const STALE_QUESTION_MS = 90_000
 // In a behavioral round. A story should be over by then, and someone who cuts in doesn't wait for it.
 const LONG_STORY_MS = 240_000
 const LONG_FOR_IMPATIENT_MS = 90_000
-// How often a story that is still being told is gone over, so that there is something to ask when it ends.
-const STORY_LOOK_MS = 45_000
+// How often someone who goes on talking is gone over, so that there is something to ask when they stop.
+const LONG_TALK_LOOK_MS: Partial<Record<Pack['meta']['type'], number>> = { behavioral: 45_000, design: 90_000 }
 const MODEL_STALL_MS = 10_000
 const LOOK_LIMIT_MS = 120_000
 const LOOK_RETRY_MS = 15_000
@@ -110,12 +115,13 @@ class Session implements SessionControls {
   #startedAt = 0
   #ended = false
   #stopTick = () => {}
-  #ids = { said: 0, code: 0, note: 0, typing: 0, shown: 0 }
+  #ids = { said: 0, code: 0, board: 0, note: 0, typing: 0, shown: 0 }
   #state: 'listening' | 'thinking' | 'speaking' = 'listening'
   #problems = new Map<string, number>()
 
   // The conversation
   #partial = ''
+  #spoken: Spoken = []
   #lastHeardAt = 0
   // When their newest word came in, which is well before speech recognition calls it finished.
   #lastWordAt = 0
@@ -159,6 +165,16 @@ class Session implements SessionControls {
   #lastRun: RunResult | null = null
   #lastTests: TestResult | null = null
   #writing: Writing | null = null
+  #assistant: Assistant | null = null
+
+  // The whiteboard
+  #board: Board = []
+  #savedBoard: Board = []
+  // As it was when the interviewer last said something.
+  #spokenBoard: Board = []
+  #picture: string | null = null
+  // What the drawing by hand shows, and the strokes that this was said about.
+  #sketch = { text: '', of: '[]' }
 
   // The half that reads and thinks
   #readerSystem: string
@@ -197,6 +213,21 @@ class Session implements SessionControls {
       this.#given.set(path, textOf(file))
       this.#saved.set(path, textOf(file))
     }
+    if (parts.pack.meta.assistant)
+      this.#assistant = new Assistant({
+        models: this.#models,
+        clock: this.#clock,
+        files: this.#files,
+        lastRun: () => this.#lastRun,
+        onUpdate: (update) => this.#update(update),
+        onEvent: (event) => this.#event(event),
+        onSeen: (short, full) => {
+          this.#tellSpeaker(short)
+          this.#readerBacklog.push(full)
+          this.#news++
+        },
+        onTaken: () => this.#look(),
+      })
   }
 
   // ---- Controls
@@ -225,11 +256,16 @@ class Session implements SessionControls {
     if (this.#ended) return
     let file = this.#files.get(edit.path)
     if (!file) this.#files.set(edit.path, (file = toFile('', edit.who)))
+    file.offered = this.#assistant?.offered
     applyEdit(file, edit)
     this.#version++
     this.#news++
-    if (edit.who === 'interviewer') return
+    if (edit.who !== 'interviewer') this.drafting()
+  }
 
+  // Typing, in the code or to the assistant.
+  drafting(): void {
+    if (this.#ended) return
     const now = this.#clock.now()
     const question = this.#question
     if (question) {
@@ -247,11 +283,22 @@ class Session implements SessionControls {
 
   addFile(path: string): void {
     if (this.#ended || this.#files.has(path)) return
-    if (/[\\:]/.test(path) || path.split('/').some((part) => ['', '.', '..'].includes(part.trim()))) {
+    if (!usablePath(path)) {
       this.#problem(`"${path}" can't be used as a file name. Use a plain name like book.hpp or src/book.hpp.`)
       return
     }
     this.#files.set(path, toFile('', 'you'))
+  }
+
+  draw({ board, picture }: Drawing): void {
+    if (this.#ended) return
+    this.#picture = picture
+    this.#lastTypedAt = this.#clock.now()
+    const changed = changesIn(this.#board, board).length > 0
+    this.#board = board
+    if (!changed) return
+    this.#version++
+    this.#news++
   }
 
   run(): void {
@@ -292,6 +339,24 @@ class Session implements SessionControls {
     if (typing?.id !== typingId) return
     this.#writing = null
     this.#tellBoth(`(You typed this into ${typing.path}, or as much of it as you got to:\n${typing.text.trim()})`)
+  }
+
+  ask(text: string): void {
+    if (this.#ended || !this.#assistant) return
+    // The code as it was when they asked.
+    this.#snapshot()
+    this.#background(() => this.#assistant!.ask(text))
+  }
+
+  stopAssistant(): void {
+    this.#assistant?.stop()
+  }
+
+  decide({ id, how, text }: { id: string; how: Decision; text: string }): void {
+    if (this.#ended || !this.#assistant) return
+    this.drafting()
+    this.#assistant.decide(id, how, text)
+    this.#snapshot()
   }
 
   end(): void {
@@ -510,6 +575,7 @@ class Session implements SessionControls {
     this.#stopWriting()
     this.#looking?.abort()
     this.#running?.abort()
+    this.#assistant?.stop()
     this.#snapshot()
     this.#event({ type: 'ended', why })
     this.#update({ type: 'ended', why })
@@ -548,6 +614,7 @@ class Session implements SessionControls {
     if (words) this.#lastHeardAt = this.#clock.now()
     if (words && words !== this.#partial) this.#lastWordAt = this.#lastHeardAt
     this.#partial = words
+    if (words) this.#spoken = hearMore(this.#spoken, this.#lastHeardAt - this.#startedAt, words)
     this.#update({ type: 'hearing', text })
     this.#makeRoom(this.#partial, false)
   }
@@ -567,7 +634,7 @@ class Session implements SessionControls {
       this.#recordCandidate(words, false)
       this.#waiting.push(words)
       const unread = this.#clock.now() - this.#lastLookAt
-      if (this.#pack.meta.type === 'behavioral' && !this.#looking && unread >= STORY_LOOK_MS) this.#look()
+      if (!this.#looking && unread >= (LONG_TALK_LOOK_MS[this.#pack.meta.type] ?? Infinity)) this.#look()
     }
     this.#pump()
   }
@@ -613,6 +680,8 @@ class Session implements SessionControls {
     utterance.recorded = true
     const { id, at, audioAt, options, askedAt, wordedAt, voicedAt } = utterance
     if (outcome.heard) {
+      this.#snapshotBoard()
+      this.#spokenBoard = this.#board
       this.#event({
         at,
         type: 'said',
@@ -857,7 +926,7 @@ class Session implements SessionControls {
     this.#background(async () => {
       try {
         for (let round = 0, more = true; more; round++) {
-          const found = await this.#read<Found>(this.#lookPrompt(), this.#noteList, LOOK_LIMIT_MS, quit)
+          const found = await this.#readWork(quit)
           quit.signal.throwIfAborted()
           const notes = mergeNotes(this.#notes, backedByCode(found.notes, this.#readLines), () => `n${++this.#ids.note}`)
           if (JSON.stringify(notes) !== JSON.stringify(this.#notes)) this.#event({ type: 'notes', notes })
@@ -916,11 +985,26 @@ class Session implements SessionControls {
     return true
   }
 
-  #lookPrompt(): string {
+  // The picture only goes along when something was drawn by hand that wasn't in the last one.
+  async #readWork(quit: AbortController): Promise<Found> {
+    const strokes = JSON.stringify(strokesOf(this.#board))
+    const picture = strokes === this.#sketch.of ? null : this.#picture
+    if (!picture) return this.#read<Found>(this.#lookPrompt(false), this.#noteList, LOOK_LIMIT_MS, quit)
+    const withSketch = z.object({ ...this.#noteList.shape, sketch: z.string() })
+    const { sketch, ...found } = await this.#read<Found & { sketch: string }>(this.#lookPrompt(true), withSketch, LOOK_LIMIT_MS, quit, picture)
+    quit.signal.throwIfAborted()
+    this.#sketch = { text: sketch.trim(), of: strokes }
+    this.#event({ type: 'sketch', text: this.#sketch.text })
+    return found
+  }
+
+  #lookPrompt(pictured: boolean): string {
     return prompts.lookTurn({
       minute: this.#minute(),
       stage: this.#stage().title,
       code: this.#changedCode(),
+      board: this.#seenBoard(),
+      pictured,
       lastRun: this.#lastRun,
       tests: this.#lastTests,
       letGo: this.#letGo,
@@ -928,9 +1012,9 @@ class Session implements SessionControls {
     })
   }
 
-  async #read<T>(ask: string, schema: ZodType<T>, limitMs: number, quit: AbortController): Promise<T> {
+  async #read<T>(ask: string, schema: ZodType<T>, limitMs: number, quit: AbortController, picture?: string): Promise<T> {
     if (this.#readerBacklog.length) this.#readerHistory.push({ role: 'user', content: this.#readerBacklog.splice(0).join('\n') })
-    const prompt: Prompt = { system: this.#readerSystem, messages: [...this.#readerHistory, { role: 'user', content: ask }] }
+    const prompt: Prompt = { system: this.#readerSystem, messages: [...this.#readerHistory, { role: 'user', content: ask, picture }] }
     const late = new AbortController()
     try {
       const signal = AbortSignal.any([quit.signal, late.signal])
@@ -1023,6 +1107,8 @@ class Session implements SessionControls {
       stillToSay: next?.kind === 'line' ? next.text : null,
       letGo: this.#letGo.map(({ stage }) => stage),
       code: changed.size ? prompts.describeFiles(changed) : null,
+      board: this.#seenBoard(),
+      boardChanges: changesIn(this.#spokenBoard, this.#board),
       onScreen: this.#onScreen && codeAt(this.#pack.own!.files, this.#onScreen),
       untouched: [...this.#files.keys()].filter((path) => !changed.has(path)),
       lastRun: this.#lastRun,
@@ -1039,6 +1125,13 @@ class Session implements SessionControls {
     const changed = this.#changedFiles()
     if (changed.size) return `${prompts.describeFiles(changed)}\n\nAll other files are as they were given.`
     return this.#files.size ? 'Nothing has changed in the files they were given.' : null
+  }
+
+  // Null in a round without a whiteboard.
+  #seenBoard(): SeenBoard | null {
+    if (this.#pack.meta.type !== 'design') return null
+    const strokes = JSON.stringify(strokesOf(this.#board))
+    return { lines: describeBoard(this.#board), sketch: strokes === '[]' ? '' : this.#sketch.text, sketchIsOld: strokes !== '[]' && strokes !== this.#sketch.of }
   }
 
   #tellSpeaker(text: string): void {
@@ -1069,7 +1162,7 @@ class Session implements SessionControls {
   #talking = () => this.#partial !== '' && this.#clock.now() - this.#lastHeardAt < LOST_WORDS_MS
   #texts = (): Files => Object.fromEntries([...this.#files].map(([path, file]) => [path, textOf(file)]))
   #idleMs = () =>
-    this.#clock.now() - Math.max(this.#lastTypedAt, this.#lastHeardAt, this.#lastSpokeAt, this.#runEndedAt)
+    this.#clock.now() - Math.max(this.#lastTypedAt, this.#lastHeardAt, this.#lastSpokeAt, this.#runEndedAt, this.#assistant?.answeredAt ?? 0)
 
   #goesOn(): boolean {
     if (this.#pack.meta.type !== 'behavioral' || !this.#question) return false
@@ -1097,11 +1190,24 @@ class Session implements SessionControls {
       this.#saved.set(path, text)
       this.#event({ type: 'code', id: `c${++this.#ids.code}`, path, text, authors: [...file.authors] })
     }
+    this.#snapshotBoard()
+  }
+
+  // Also right before anything that is said, since what they mean is what was on it then.
+  #snapshotBoard(): void {
+    const change = changeOf(this.#savedBoard, this.#board)
+    if (!change.set.length && !change.gone.length) return
+    this.#event({ type: 'board', id: `b${++this.#ids.board}`, ...change })
+    const changes = changesIn(this.#savedBoard, this.#board)
+    if (changes.length) this.#readerBacklog.push(`On the whiteboard:\n${changes.join('\n')}`)
+    this.#savedBoard = this.#board
   }
 
   #recordCandidate(text: string, cutShort: boolean): void {
+    this.#snapshotBoard()
     const id = `s${++this.#ids.said}`
-    this.#event({ type: 'said', id, who: 'you', text, unprompted: false, cutShort })
+    this.#event({ type: 'said', id, who: 'you', text, unprompted: false, cutShort, spoken: this.#spoken })
+    this.#spoken = []
     this.#update({ type: 'said', id, who: 'you', text, at: this.#clock.now() - this.#startedAt })
     this.#readerBacklog.push(`Candidate: "${text}"`)
   }

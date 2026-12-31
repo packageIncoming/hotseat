@@ -50,8 +50,9 @@ export function reportPrompt(report: Report, marks: Mark[], known: Known[]): str
   ].join('\n\n')
 }
 
-function line({ id, text, evidence }: Mark): string {
+export function line({ id, text, evidence }: Mark): string {
   if (!evidence) return `${id} ${text}`
-  const quote = evidence.kind === 'words' ? `they said: ${text}` : `their code: ${text}`
+  const from = evidence.assistant && { asked: 'they typed to an AI assistant', taken: 'code of an AI assistant that they took' }[evidence.assistant]
+  const quote = `${from ?? { words: 'they said', code: 'their code', board: 'on their whiteboard' }[evidence.kind]}: ${text}`
   return `  ${id} at ${clock(evidence.at)}, ${quote.replaceAll('\n', '\n    ')}`
 }

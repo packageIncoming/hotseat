@@ -17,9 +17,11 @@ import { lookForKeyring, readKey, saveKey } from './keys.ts'
 import { leetcodeCalls, preparedProblem } from './leetcode.ts'
 import * as making from './making.ts'
 import { isOurs, lockNavigation, PAGE, registerScheme, servePage } from './page.ts'
+import { onsiteCalls, pastEntries } from './onsite.ts'
 import { packEntries } from './packs.ts'
 import * as personas from './personas.ts'
 import { practise, progress, progressSoFar } from './progress.ts'
+import * as recordings from './recordings.ts'
 import { scheduleCalls } from './schedule.ts'
 import * as repos from './repos.ts'
 import * as resume from './resume.ts'
@@ -71,7 +73,7 @@ const tellMaking = (now: Making | null) => {
   if (window && !window.isDestroyed()) window.webContents.send('making', now)
 }
 
-type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode' | 'schedule'> & { 'session.start': SessionControls['start'] }
+type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode' | 'schedule' | 'onsite'> & { 'session.start': SessionControls['start'] }
 
 const calls: Calls = {
   packs: packEntries,
@@ -116,9 +118,14 @@ const calls: Calls = {
     }),
   cancelOpening: interview.cancelOpening,
   'session.start': interview.startInterview,
+  addToRecording: recordings.addTo,
+  recording: recordings.read,
+  deleteRecording: recordings.remove,
+  recordingsSize: recordings.size,
+  deleteRecordings: recordings.removeAll,
   report: interview.reportFor,
   rematch: interview.rematchOf,
-  pastSessions: interview.pastSessions,
+  pastSessions: pastEntries,
   async showFolder(sessionId) {
     const problem = await shell.openPath(await interview.sessionFolder(sessionId))
     if (problem) throw new Error(`The folder could not be opened. ${problem}`)
@@ -153,10 +160,16 @@ const schedule = scheduleCalls({
       if (window && !window.isDestroyed()) window.webContents.send('update', update)
     }),
 })
+const onsite = onsiteCalls({
+  onUpdate(update) {
+    if (window && !window.isDestroyed()) window.webContents.send('update', update)
+  },
+})
 const itsCalls = Object.entries(leetcode).map(([name, call]) => [`leetcode.${name}`, call] as const)
 const planCalls = Object.entries(schedule).map(([name, call]) => [`schedule.${name}`, call] as const)
+const dayCalls = Object.entries(onsite).map(([name, call]) => [`onsite.${name}`, call] as const)
 
-for (const [name, call] of [...Object.entries(calls), ...itsCalls, ...planCalls]) {
+for (const [name, call] of [...Object.entries(calls), ...itsCalls, ...planCalls, ...dayCalls]) {
   ipcMain.handle(name, async (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<Reply> => {
     try {
       if (!isOurs(event.senderFrame?.url ?? '')) throw new Error('Not allowed.')
@@ -167,7 +180,7 @@ for (const [name, call] of [...Object.entries(calls), ...itsCalls, ...planCalls]
   })
 }
 
-const LIVE = ['hear', 'edit', 'addFile', 'run', 'stopRun', 'played', 'typed', 'end'] as const
+const LIVE = ['hear', 'edit', 'addFile', 'draw', 'run', 'stopRun', 'played', 'typed', 'ask', 'stopAssistant', 'drafting', 'decide', 'end'] as const
 
 ipcMain.on('session', (event, name: (typeof LIVE)[number], value: any) => {
   if (!isOurs(event.senderFrame?.url ?? '') || !LIVE.includes(name)) return

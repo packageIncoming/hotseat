@@ -3,6 +3,7 @@ import { Slab } from '../look/index.ts'
 import { Problems } from '../parts.tsx'
 
 type Props = {
+  title?: string
   // What still has to be picked, as in "an interview". Empty when it can start.
   missing: string[]
   // One plain sentence or two on what this will be like.
@@ -17,7 +18,7 @@ type Props = {
 }
 
 // It has the focus when it is pressed, and what takes its place gets it, so it is never lost.
-export function StartSlab({ missing, expect, onStart, opening, doing, onCancel, problems }: Props) {
+export function StartSlab({ title = 'Start interview', missing, expect, onStart, opening, doing, onCancel, problems }: Props) {
   return (
     <>
       {problems.length > 0 && !opening && (
@@ -34,7 +35,7 @@ export function StartSlab({ missing, expect, onStart, opening, doing, onCancel, 
       ) : missing.length > 0 ? (
         <Slab title={`Pick ${missing.join(' and ')}`} note={expect} is="wait" />
       ) : (
-        <Slab title="Start interview" note={expect} onClick={onStart} />
+        <Slab title={title} note={expect} onClick={onStart} />
       )}
     </>
   )

@@ -58,6 +58,8 @@ Every hidden case follows from words the candidate was given. For each one, name
 
 A technical round has no tests to lean on. There, \`expect\`, \`interviewer.md\` and the rubric have to name the facts themselves, and every fact has to be true. If you aren't certain of one, ask about something else.
 
+A design round has no single right answer, and still has facts: what the system has to do, how much of it there is, and how machines, networks and stores behave. Settle the first two in \`answers\`, with every number, and check that they fit each other: how many times how often times how big has to give the total that you use later. \`expect\` and the rubric say what a good answer deals with and never which product or which box it has to have.
+
 A behavioral round asks about things they have really done, so there are no rules, cases or right answers to settle. What has to be exact is what each question is after, what counts as having answered it, and which follow-up goes with which gap. If they tell you about themselves, such as a resume, a project or the job they want, ask about that by name. Don't add anything to it, and don't assume how it went.`
 
 // Three replies in place of one, so that the code is written to a finished plan and the tests to
@@ -70,7 +72,7 @@ type: ${request.type}
 difficulty: ${request.difficulty}
 minutes: ${request.minutes}
 statement: ${request.statement}
-pair: ${request.pair}${request.language ? `\nlanguage: ${LANGUAGES[request.language].name}${toolchain ? `, and what is installed is ${toolchain}` : ''}` : ''}
+pair: ${request.pair}${request.assistant ? '\nassistant: true' : ''}${request.language ? `\nlanguage: ${LANGUAGES[request.language].name}${toolchain ? `, and what is installed is ${toolchain}` : ''}` : ''}
 
 What they want to be asked about, in their words:
 
@@ -87,6 +89,7 @@ Start with the plan, and send only \`interviewer.md\`. Everything else gets writ
         coding: '',
         repo: '',
         technical: ' Write out the full right answer to every question and every follow-up you intend to ask.',
+        design: ' Work out every number, and write down what a good answer to each question deals with, the usual weak spots in what people draw, and the question that puts them in the situation where it shows.',
         behavioral: ' For every question write out what it is after, the ways people leave it half answered, and the follow-up for each of those.',
       }[request.type]
     }`,
@@ -95,7 +98,11 @@ Start with the plan, and send only \`interviewer.md\`. Everything else gets writ
     step: 'solving' as const,
     ask: `Now the code. Send everything in \`files/\`, your solution for each stage in \`reference/\`, and two to four wrong solutions in \`wrong/\`.
 
-A wrong solution is one a decent candidate would hand in believing it was right. It has one of the mistakes from your plan and nothing else wrong with it, and it builds. Between them they cover more than one stage if there is more than one.
+A wrong solution is one a decent candidate would hand in believing it was right. It has one of the mistakes from your plan and nothing else wrong with it, and it builds. Between them they cover more than one stage if there is more than one.${
+      request.assistant
+        ? ' At least one is what a good assistant hands over when it only has the starter files and what is on the screen. The rule it is missing was said out loud, so it fails a case that has no `needs`.'
+        : ''
+    }
 
 If writing the code shows that the plan is wrong somewhere, send \`interviewer.md\` again too.`,
   }

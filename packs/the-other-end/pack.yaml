@@ -1,0 +1,32 @@
+title: The other end
+type: design
+difficulty: medium
+minutes: 45
+statement: spoken
+pair: false
+pace: 1.5
+key_terms:
+  - webhook
+  - HTTP
+  - queue
+  - Kafka
+  - RabbitMQ
+  - Postgres
+  - idempotency
+  - at least once
+  - exactly once
+  - exponential backoff
+  - dead letter queue
+  - partition
+  - worker
+opening: >-
+  Hi, nice to meet you. We have forty five minutes for one design. The whiteboard in front of you is yours, and I can
+  see everything on it. Think out loud, ask me anything you need, and I'll push on it as we go.
+closing: >-
+  That's all I have. Thank you for your time. Your report comes in a minute.
+stages:
+  - job
+  - drawing
+  - slow
+  - twice
+  - back

@@ -53,6 +53,7 @@ const KIND = {
   technical: 'A technical conversation, with no code.',
   repo: 'They work in code that is already there.',
   behavioral: 'Questions about things they have really done. No code, and no right answer.',
+  design: 'They design a system out loud and draw it on a whiteboard. No code, and no single right design.',
 }
 
 function stageText({ title, target_minute, say, statement, answers, check, probes, cases }: Stage, index: number, shown: boolean): string {
@@ -101,7 +102,7 @@ export const LEAVE_IT_TO_THEM =
 
 export const JUDGE = `A mock interview is over and has been graded. The interviewer was also after a few weak points that this person has shown in earlier interviews, and never said so. For each one, find out from the record whether it came up, and whether they held up or slipped. The grader didn't know about any of this. You decide nothing about the score.
 
-You get the plan from before the interview, what happened last time, the report, and the interview with a timed record of it: what was said, the code as it changed, runs, and hidden test results. In code, lines marked C are the candidate's and lines marked N are not.
+You get the plan from before the interview, what happened last time, the report, and the interview with a timed record of it: what was said, the code as it changed, runs, and hidden test results. In code, lines marked C are the candidate's and lines marked N are not. Lines marked A came from an AI assistant that they were allowed to use, so those aren't theirs either.
 
 Outcome
 - handled: the moment came, it could have gone wrong, and they got it right by themselves.

@@ -5,6 +5,8 @@ import { Home, type Picked } from './Home.tsx'
 import { LeetcodePage } from './leetcode/index.ts'
 import { Navigation, type Place } from './look/index.ts'
 import { MakePage } from './make/index.ts'
+import { lastChoices, rememberChoices, TYPES as MADE } from './make/choices.ts'
+import { DayPage, PlanPage } from './onsite/index.ts'
 import { PersonasPage } from './personas/PersonasPage.tsx'
 import { ProgressPage } from './progress/ProgressPage.tsx'
 import { ReportPage } from './ReportPage.tsx'
@@ -26,6 +28,8 @@ type Screen =
   | { at: 'progress' }
   | { at: 'sessions' }
   | { at: 'sound' }
+  | { at: 'onsite' }
+  | { at: 'day'; id: string }
   | ({ at: 'session' } & Opened)
   | { at: 'report'; sessionId: string }
 
@@ -55,6 +59,12 @@ export function App() {
   function pick(next: Picked) {
     setPicked(next)
     localStorage.setItem('interviewer', JSON.stringify(next.personaId))
+  }
+  // The form comes with that kind picked.
+  function makeOne(kind: string) {
+    const type = MADE.find(({ value }) => value === kind)?.value
+    if (type) rememberChoices({ ...lastChoices(), type })
+    setScreen({ at: 'make', projects: kind === 'projects' })
   }
   function go(place: Place) {
     const leave = () => {
@@ -90,6 +100,8 @@ export function App() {
             onPersonas={() => setScreen({ at: 'personas' })}
             onSessions={() => setScreen({ at: 'sessions' })}
             onReport={(sessionId) => setScreen({ at: 'report', sessionId })}
+            onOnsite={() => setScreen({ at: 'onsite' })}
+            onDay={(id) => setScreen({ at: 'day', id })}
             onOpened={(opened) => setScreen({ at: 'session', ...opened })}
           />
         )
@@ -125,17 +137,30 @@ export function App() {
       case 'progress':
         return <ProgressPage onHome={home} onSessions={() => setScreen({ at: 'sessions' })} onMake={(about) => setScreen({ at: 'make', about })} />
       case 'sessions':
-        return <SessionsPage onStart={home} onMake={(about) => setScreen({ at: 'make', about })} />
+        return <SessionsPage onStart={home} onMake={(about) => setScreen({ at: 'make', about })} onOpened={(opened) => setScreen({ at: 'session', ...opened })} />
       case 'sound':
         return <FirstSoundCheck onDone={home} />
+      case 'onsite':
+        return <PlanPage onMake={makeOne} onOpened={(opened) => setScreen({ at: 'session', ...opened })} />
+      case 'day':
+        return (
+          <DayPage
+            id={screen.id}
+            onBack={home}
+            onMake={(about) => setScreen({ at: 'make', about })}
+            onOpened={(opened) => setScreen({ at: 'session', ...opened })}
+          />
+        )
       case 'session':
         return (
           <Session
+            sessionId={screen.sessionId}
             card={screen.card}
             listen={screen.listen}
             onEnded={() => {
               screen.stopMic()
-              setScreen({ at: 'report', sessionId: screen.sessionId })
+              const { onsiteId } = screen.card
+              setScreen(onsiteId ? { at: 'day', id: onsiteId } : { at: 'report', sessionId: screen.sessionId })
             }}
             onNeverStarted={() => {
               screen.stopMic()

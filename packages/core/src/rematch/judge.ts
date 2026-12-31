@@ -2,8 +2,7 @@ import { z } from 'zod'
 import type { Models, Prompt } from '../models/types.ts'
 import type { Pack } from '../pack/schema.ts'
 import { sessionPrompt } from '../report/prompt.ts'
-import { findQuote, unquoteStrays } from '../report/quotes.ts'
-import type { Quotable } from '../report/quotes.ts'
+import { findQuote, quotablesIn, unquoteStrays } from '../report/quotes.ts'
 import { inOrder } from '../report/record.ts'
 import type { Report } from '../report/types.ts'
 import type { SessionEvent } from '../session/types.ts'
@@ -28,9 +27,8 @@ export async function judgeTargets({ targets, pack, report, events: saved, model
 }): Promise<Found[]> {
   if (!targets.length) return []
   const events = inOrder(saved)
-  const quotable = new Map<string, Quotable>()
-  for (const e of events) if (e.type === 'said' || e.type === 'code') quotable.set(e.id, e)
-  const theirs = [...quotable.values()].some((e) => (e.type === 'said' ? e.who === 'you' : e.authors.includes('you')))
+  const quotable = quotablesIn(events)
+  const theirs = [...quotable.values()].some((e) => (e.type === 'said' ? e.who === 'you' : e.type !== 'code' || e.authors.includes('you')))
   if (!theirs) return targets.map((target) => never(target, 'You said nothing and wrote nothing.'))
 
   const reached = events.flatMap((e) => (e.type === 'stage_started' ? pack.stages.filter((s) => s.id === e.stageId) : []))

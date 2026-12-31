@@ -4,6 +4,7 @@ import type { ListedPack, PackEntry, PastSession } from '../shared/api.ts'
 import { Choices, Length, Nav, Nothing, PickRow, Plan, Split, Title } from './look/index.ts'
 import { LANGUAGES, stepsFor } from './make/choices.ts'
 import { useElapsed, useMaking } from './make/useMaking.ts'
+import { whereItIs } from './onsite/index.ts'
 import { Problems, messageOf } from './parts.tsx'
 import { dayOf } from './report/when.ts'
 import { RematchSwitch } from './rematch/index.ts'
@@ -16,6 +17,7 @@ export const TYPES: Record<PackCard['type'], string> = {
   technical: 'Technical, no code',
   repo: 'In a repo',
   behavioral: 'Behavioral',
+  design: 'System design',
 }
 const LEVELS: Record<PackCard['difficulty'], string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 
@@ -36,10 +38,13 @@ type Props = {
   onPersonas(): void
   onSessions(): void
   onReport(sessionId: string): void
+  onOnsite(): void
+  // One that has begun.
+  onDay(onsiteId: string): void
   onOpened(opened: Opened): void
 }
 
-export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersonas, onSessions, onReport, onOpened }: Props) {
+export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersonas, onSessions, onReport, onOnsite, onDay, onOpened }: Props) {
   const { packs, packsDir, past, problems, reload } = useLists()
   const { opening, problems: notStarted, start, cancel } = useStart(onOpened)
 
@@ -51,6 +56,7 @@ export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersona
   const card = cards.find(({ id }) => id === picked.packId) ?? (cards.length === 1 || (first && picked.packId !== null) ? easiest(cards) : undefined)
   const surprise = !card && past !== null && cards.length > 1
   const { personaId } = picked
+  const going = past?.find(({ onsite }) => onsite?.open)
   const missing = [!card && !surprise && 'an interview', personaId === undefined && 'an interviewer'].filter((one) => one !== false)
 
   return (
@@ -81,6 +87,9 @@ export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersona
       <Title
         right={
           <div className="buttons home-ways">
+            <button className="btn" disabled={opening} onClick={going ? () => onDay(going.id) : onOnsite}>
+              Full onsite
+            </button>
             <button className="btn" disabled={opening} onClick={onLeetcode}>
               LeetCode problem
             </button>
@@ -101,10 +110,21 @@ export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersona
             <Problems list={problems} />
           </div>
         )}
+        {going?.onsite && (
+          <div className="home-making">
+            <div>
+              <h3>Your onsite isn't over</h3>
+              <small>{whereItIs(going.onsite)}</small>
+            </div>
+            <button className="btn main" disabled={opening} onClick={() => onDay(going.id)}>
+              Pick it up
+            </button>
+          </div>
+        )}
         <DueToday
           disabled={opening || personaId === undefined}
           onStart={(open) => void start(() => open(personaId!, picked.rematch ?? false))}
-          onGet={(kind) => (kind === 'leetcode' ? onLeetcode() : kind === 'projects' ? onProjects() : onMake())}
+          onGet={(kind) => (kind === 'leetcode' ? onLeetcode() : kind === 'onsite' ? onOnsite() : kind === 'projects' ? onProjects() : onMake())}
         />
         <MakingRow disabled={opening} onOpen={onMake} onPick={(packId) => onPick({ ...picked, packId })} onAdded={reload} />
         <Interviews
@@ -135,7 +155,7 @@ export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersona
           </p>
         )}
       </div>
-      {past && past.length > 0 && <Past sessions={past} onOpen={onReport} onAll={onSessions} />}
+      {past && past.length > 0 && <Past sessions={past} onOpen={({ id, onsite }) => (onsite ? onDay(id) : onReport(id))} onAll={onSessions} />}
     </Split>
   )
 }
@@ -255,33 +275,35 @@ function Interviews({ cards, picked, onPick, disabled }: InterviewsProps) {
   )
 }
 
-const SHORT: Record<PackCard['type'], string> = { coding: 'Coding', technical: 'Technical', repo: 'In a repo', behavioral: 'Behavioral' }
+const SHORT: Record<PackCard['type'], string> = { coding: 'Coding', technical: 'Technical', repo: 'In a repo', behavioral: 'Behavioral', design: 'System design' }
 
 function kindOf({ type, projects, language }: PackCard) {
   if (projects) return 'Your projects'
-  if (type === 'technical' || type === 'behavioral') return TYPES[type]
+  if (type === 'technical' || type === 'behavioral' || type === 'design') return TYPES[type]
   const name = language ? LANGUAGES[language] : null
   if (type === 'repo') return name ? `In a ${name} repo` : 'In a repo'
   return name ? `Coding in ${name}` : 'Coding'
 }
 
-function howOf({ type, statement, pair }: PackCard) {
+function howOf({ type, statement, pair, assistant }: PackCard) {
   if (type === 'technical') return 'Questions and answers, out loud'
   if (type === 'behavioral') return "Things you've done, out loud"
-  return `${statement === 'shown' ? 'Problem on screen' : 'Spoken only'}${pair ? ', pairing' : ''}`
+  if (type === 'design') return 'On a whiteboard, out loud'
+  return `${statement === 'shown' ? 'Problem on screen' : 'Spoken only'}${pair ? ', pairing' : ''}${assistant ? ', AI assistant' : ''}`
 }
 
 const lower = (text: string) => text[0]!.toLowerCase() + text.slice(1)
 
-function whatToExpect({ type, projects, statement, pair }: PackCard) {
+function whatToExpect({ type, projects, statement, pair, assistant }: PackCard) {
   const shown = statement === 'shown'
   const work = {
     coding: shown ? 'The problem is on screen and you write the code.' : 'The problem is only spoken, never shown, and you write the code.',
     repo: shown ? 'You work in a small codebase, with the task on screen.' : 'You work in a small codebase, and the task is only spoken.',
     technical: "It's all questions and answers, with no code to write.",
     behavioral: `It's all questions about ${projects ? "what you've built" : "things you've done"}, with no code to write.`,
+    design: 'You design a system out loud and draw it on a whiteboard that they can see. There is no code to write.',
   }[type]
-  return `${work} The interviewer starts talking right away${pair ? ' and may type in your file too' : ''}. You answer out loud.`
+  return `${work} The interviewer starts talking right away${pair ? ' and may type in your file too' : ''}. You answer out loud.${assistant ? " There's an AI assistant that you type to, and how you use it counts." : ''}`
 }
 
 type MakingRowProps = { disabled: boolean; onOpen(): void; onPick(packId: string): void; onAdded(): void }
@@ -349,7 +371,7 @@ const HowItGoes = () => (
   </section>
 )
 
-function Past({ sessions, onOpen, onAll }: { sessions: PastSession[]; onOpen(sessionId: string): void; onAll(): void }) {
+function Past({ sessions, onOpen, onAll }: { sessions: PastSession[]; onOpen(session: Pick<PastSession, 'id' | 'onsite'>): void; onAll(): void }) {
   return (
     <section className="home-past">
       <header>
@@ -359,15 +381,15 @@ function Past({ sessions, onOpen, onAll }: { sessions: PastSession[]; onOpen(ses
         </button>
       </header>
       <ul>
-        {sessions.slice(0, 3).map(({ id, packTitle, type, date, score, grading }) => (
+        {sessions.slice(0, 3).map(({ id, packTitle, type, date, score, grading, onsite }) => (
           <li key={id}>
-            <button onClick={() => onOpen(id)}>
+            <button onClick={() => onOpen({ id, onsite })}>
               {score !== null && <b>{score.toFixed(1)}</b>}
               <span>
-                <span className="home-past-title">{packTitle ?? (type ? TYPES[type] : 'Interview')}</span>
+                <span className="home-past-title">{packTitle ?? (onsite ? 'Full onsite' : type ? TYPES[type] : 'Interview')}</span>
                 <small>
                   {dayOf(date)}
-                  {score === null && (grading ? ', being graded' : ', not graded')}
+                  {score === null && (grading ? ', being graded' : onsite?.open ? ', not over' : ', not graded')}
                 </small>
               </span>
             </button>

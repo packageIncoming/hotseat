@@ -106,27 +106,27 @@
   font-size: 20px;
 }
 
-.statement :is(h1, h3, h4) {
+:is(.statement, .answer) :is(h1, h3, h4) {
   margin: 20px 0 6px;
   font-size: 16px;
   font-weight: 650;
   line-height: 1.4;
 }
 
-.statement :is(p, ul, ol, pre, table) + :is(p, ul, ol, pre, table) {
+:is(.statement, .answer) :is(p, ul, ol, pre, table) + :is(p, ul, ol, pre, table) {
   margin-top: 13px;
 }
 
-.statement li {
+:is(.statement, .answer) li {
   position: relative;
   padding-left: 18px;
 }
 
-.statement li + li {
+:is(.statement, .answer) li + li {
   margin-top: 7px;
 }
 
-.statement ul > li::before {
+:is(.statement, .answer) ul > li::before {
   content: '';
   position: absolute;
   left: 0;
@@ -136,35 +136,35 @@
   background: var(--text-muted);
 }
 
-.statement ol {
+:is(.statement, .answer) ol {
   padding-left: 22px;
   list-style: decimal;
 }
 
-.statement ol > li {
+:is(.statement, .answer) ol > li {
   padding-left: 4px;
 }
 
-.statement code {
+:is(.statement, .answer) code {
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--surface-3);
   overflow-wrap: anywhere;
 }
 
-.statement pre {
+:is(.statement, .answer) pre {
   padding: 10px 12px;
   background: var(--surface-2);
   overflow: auto;
 }
 
-.statement pre code {
+:is(.statement, .answer) pre code {
   padding: 0;
   background: none;
   overflow-wrap: normal;
 }
 
-.statement :is(td, th) {
+:is(.statement, .answer) :is(td, th) {
   padding: 4px 14px 4px 0;
   border-bottom: 1px solid var(--border);
   text-align: left;
@@ -222,11 +222,11 @@
 }
 
 @media (min-width: 1700px) {
-  .desk.with-left:has(.with-transcript .statement) {
+  .desk.with-left:not(.with-assistant):has(.with-transcript .statement) {
     grid-template-columns: 820px minmax(0, 1fr);
   }
 
-  .desk-left.with-transcript .statement {
+  .desk:not(.with-assistant) .desk-left.with-transcript .statement {
     display: block;
     border-right: 1px solid var(--border-strong);
   }

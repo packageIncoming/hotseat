@@ -181,6 +181,10 @@ function FirstCheck({ choice, onChange, problem, onDone }: FirstProps) {
           </li>
         </ul>
         <p className="lead">Wear headphones if you can. They keep the interviewer from hearing itself.</p>
+        <p className="lead">
+          Interviews are recorded so you can hear yourself back in the report. Recordings stay on this computer and are never sent
+          anywhere. You can turn them off in Settings, under Recordings.
+        </p>
         {problem && <p className="wrong">That choice wasn't saved. {problem}</p>}
       </div>
     </Split>

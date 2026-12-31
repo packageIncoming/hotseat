@@ -1,15 +1,17 @@
-import type { Authors, Edit, Who } from './types.ts'
+import type { Author, Authors, Edit } from './types.ts'
 
 export type CodeFile = {
   lines: string[]
   authors: Authors
-  // Lines of the interviewer's that the candidate changed or removed, in case one comes back.
-  taken?: Map<string, Who>
+  // Lines of somebody else's that the candidate changed or removed, in case one comes back.
+  taken?: Map<string, Author>
+  // Lines the assistant showed them, in case one is pasted in.
+  offered?: ReadonlySet<string>
 }
 
 const solid = (text: string) => /\S/.test(text)
 
-export const toFile = (text: string, who: Who): CodeFile => {
+export const toFile = (text: string, who: Author): CodeFile => {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   return { lines, authors: lines.map(() => who) }
 }
@@ -32,18 +34,23 @@ export function applyEdit(file: CodeFile, edit: Edit): void {
   const added = edit.text.replace(/\r\n?/g, '\n').split('\n')
 
   // Copying a line someone else wrote, moving it, or changing it and back doesn't make it yours.
-  const theirs = (index: number): Who | undefined => {
+  const theirs = (index: number): Author | undefined => {
     const line = `${index === 0 ? head : ''}${added[index]}${index === added.length - 1 ? tail : ''}`.trim()
-    if (edit.who !== 'you' || !/\w.*\w/.test(line)) return
+    if (!/\w.*\w/.test(line)) return
+    // The other way around, a change that leaves a line in place or only moves it doesn't take it from them.
+    if (edit.who !== 'you') return authors[lines.findIndex((other, i) => i >= first && i <= last && other.trim() === line)]
     const pasted = added[index]!.trim() === line
     const at = pasted ? lines.findIndex((other, i) => authors[i] !== 'you' && other.trim() === line) : -1
-    return at < 0 ? file.taken?.get(line) : authors[at]
+    if (at >= 0) return authors[at]
+    return file.taken?.get(line) ?? (pasted && file.offered?.has(line) ? 'assistant' : undefined)
   }
 
-  const owner = (index: number): Who => {
+  const owner = (index: number): Author => {
     if (solid(added[index]!)) return edit.who
     const before = index === 0 && solid(head) ? head : ''
     const after = index === added.length - 1 && solid(tail) ? tail : ''
+    // An empty line that lines were put in front of.
+    if (!added[index] && index === added.length - 1 && index > 0 && tail === lines[last]) return authors[last]!
     if (!before && !after) return edit.who
     if ((before && headLost) || (after && tailLost)) return edit.who
     return before.trim().length >= after.trim().length ? authors[first]! : authors[last]!
@@ -61,7 +68,9 @@ export function applyEdit(file: CodeFile, edit: Edit): void {
 
 const clamp = (n: number, low: number, high: number) => Math.min(Math.max(n, low), high)
 
-// The interviewer's lines, and the lines the pack came with, carry a star.
+const MARKS: Record<Author, string> = { you: ' ', interviewer: '*', assistant: 'a' }
+
+// The interviewer's lines, and the lines the pack came with, carry a star. The assistant's carry an a.
 export function numbered(file: CodeFile): string {
-  return file.lines.map((line, i) => `${i + 1}${file.authors[i] === 'interviewer' ? '*' : ' '}| ${line}`).join('\n')
+  return file.lines.map((line, i) => `${i + 1}${MARKS[file.authors[i]!]}| ${line}`).join('\n')
 }

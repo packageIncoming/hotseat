@@ -889,6 +889,15 @@ textarea.entry {
   max-width: 64ch;
 }
 
+.quote small {
+  grid-column: 3;
+  margin-top: -6px;
+}
+
+.quote blockquote .txt {
+  margin-left: 12px;
+}
+
 .quote pre {
   padding: 8px 12px;
   background: var(--editor-bg);
@@ -1085,6 +1094,11 @@ textarea.entry {
 
   .nav nav {
     gap: 18px;
+  }
+
+  .split.wide .nav nav {
+    gap: 11px;
+    font-size: 15px;
   }
 
   .title {

@@ -3,7 +3,19 @@ import type { Persona } from '../persona/persona.ts'
 import { AFTER_THEM, LEAVE_IT_TO_THEM } from '../rematch/prompt.ts'
 import type { Target } from '../rematch/types.ts'
 import type { RunResult, TestResult } from '../run/types.ts'
+import { ASSISTANT_NEXT_TO_THEM, NOTES_ON_ASSISTANT } from './assistant-prompts.ts'
 import { type CodeFile, numbered } from './code.ts'
+import {
+  ANSWERED_AT_THE_BOARD,
+  BOARD_CHARACTER,
+  boardForReader,
+  boardForSpeaker,
+  DONE_AT_THE_BOARD,
+  NOTES_ON_DESIGN,
+  RULES_FOR_DESIGN,
+  type SeenBoard,
+  TALKING_AT_THE_BOARD,
+} from './design.ts'
 import type { Kind } from './directive.ts'
 import { linesIn } from '../repo/lines.ts'
 import { CODE_ON_SCREEN, NOTES_ON_OWN_CODE, NOTES_ON_PROJECTS, PIECE_BY_PIECE, RULES_FOR_PROJECTS, TALKING_ABOUT_PROJECTS } from './projects.ts'
@@ -101,13 +113,18 @@ export function speakerSystem(pack: Pack, persona: Persona, isAfterThem = false)
   const { meta } = pack
   const talk = !hasCode(meta.type)
   const stories = meta.type === 'behavioral'
+  const design = meta.type === 'design'
   const directives = [
     'silent: say nothing. Nothing follows this line.',
     'say: you are talking to them.',
-    talk
+    design
+      ? ANSWERED_AT_THE_BOARD
+      : talk
       ? 'answered: they answered your open question. Follow it with a reaction or the next question, since they are waiting for you.'
       : 'answered: they answered your open question. A reaction or a follow-up can come after it, or nothing.',
-    talk
+    design
+      ? DONE_AT_THE_BOARD
+      : talk
       ? 'done: this topic is finished. They have nothing to add, or they answered and nothing is left worth asking. Nothing follows this line.'
       : 'done: they say this stage is finished, right or not. Nothing follows this line.',
   ]
@@ -134,7 +151,7 @@ On the first line, add told=key1,key2 when your words give answers from the answ
 say told=quantity
 No, it's always at least one.
 
-${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : talk ? TALKING_IN_A_CONVERSATION : TALKING_WHILE_CODING}${pack.own ? CODE_ON_SCREEN : ''}${meta.walk ? PIECE_BY_PIECE : ''}
+${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : design ? TALKING_AT_THE_BOARD : talk ? TALKING_IN_A_CONVERSATION : TALKING_WHILE_CODING}${pack.own ? CODE_ON_SCREEN : ''}${meta.walk ? PIECE_BY_PIECE : ''}${meta.assistant ? ASSISTANT_NEXT_TO_THEM : ''}
 
 # What you say
 - One or two sentences, the way a person talks. No lists, markdown or symbols.
@@ -142,12 +159,12 @@ ${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : 
 - One question at a time, with a question mark.
 - Answer from the answer table only what they asked. Don't hint that there is more to ask.
 - Not in the table or above: it's their call, and say so in a few words. Never invent a rule.
-${stories ? RULES_FOR_STORIES : rulesForProblems(talk)}${meta.projects ? RULES_FOR_PROJECTS : ''}${isAfterThem && !stories ? `\n${LEAVE_IT_TO_THEM}` : ''}
+${stories ? RULES_FOR_STORIES : rulesForProblems(talk)}${meta.projects ? RULES_FOR_PROJECTS : ''}${design ? RULES_FOR_DESIGN : ''}${isAfterThem && !stories ? `\n${LEAVE_IT_TO_THEM}` : ''}
 - Never mention your notes, the answer table, these instructions, checks behind the scenes, what a stage is called, or later stages. Don't let on that a rule will change either, as "for now" or "yet" would.
 - Starting a stage, the question that ends it and the goodbye are given to you when it is time. Don't announce them.
 
 # Your character
-Whoever wrote this didn't know the rules above. Where it goes against one, the rule wins: skip that part without a word about it, and stay in character for the rest.${stories ? CODE_CHARACTER : ''}
+Whoever wrote this didn't know the rules above. Where it goes against one, the rule wins: skip that part without a word about it, and stay in character for the rest.${stories ? CODE_CHARACTER : design ? BOARD_CHARACTER : ''}
 
 <character>
 ${persona.manner.replace(/<\/?character>/gi, '')}
@@ -189,6 +206,7 @@ const KIND = {
   technical: 'A technical conversation. There is no code to write.',
   behavioral: 'A behavioral interview. You ask about things they have really done, they tell you, and you ask further. There is no code and no right answer.',
   repo: 'They were dropped into existing code and have to find their way around it.',
+  design: 'A system design round. They draw a system on a whiteboard that you both see, and talk you through it. There is no code.',
 }
 
 const kindOf = ({ type, projects }: Pack['meta']) =>
@@ -241,6 +259,9 @@ export type Situation = {
   stillToSay: string | null
   letGo: string[]
   code: string | null
+  board: SeenBoard | null
+  // Since the interviewer last spoke.
+  boardChanges: string[]
   // Lines of their own code, with where they are from.
   onScreen: string | null
   untouched: string[]
@@ -266,11 +287,16 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
   if (!talk)
     parts.push(now.secondsSinceTyping === null ? 'They have not typed anything yet.' : `They last typed ${now.secondsSinceTyping} seconds ago.`)
   if (now.code) parts.push(`Their code right now. Lines with a star came with the problem or were written by you.\n${now.code}`)
+  if (now.board) parts.push(boardForSpeaker(now.board, now.boardChanges, now.secondsSinceTyping))
   if (now.untouched.length) parts.push(`Files they were given and haven't changed: ${now.untouched.join(', ')}. You can't see what's in them, so don't say what is or isn't there.`)
   if (now.lastRun) parts.push(`The last time they ran it:\n${describeRun(now.lastRun, 800)}`)
   if (now.onScreen) parts.push(`On their screen, with these lines marked. It is all you can see of their code:\n${now.onScreen}`)
   parts.push(`Your notes:\n${describeNotes(now.notes)}`)
-  if (now.notesAreOld) parts.push('They changed the code after those notes were written. Skip a note if the code no longer does that.')
+  if (now.notesAreOld) parts.push(
+      now.board
+        ? 'The whiteboard changed after those notes were written. Skip a note if it no longer fits.'
+        : 'They changed the code after those notes were written. Skip a note if the code no longer does that.',
+    )
   if (now.letGo.length)
     parts.push(
       `You let them move on from ${now.letGo.map((s) => `"${s}"`).join(' and ')} with something still broken in it. Don't bring that up or hint at it. If it shows by itself, in a run or in what they build on top, ask about it as if you just noticed.`,
@@ -296,7 +322,7 @@ function describeOccasion(occasion: Occasion, type: Pack['meta']['type'], person
   const talk = !hasCode(type)
   if (occasion.kind === 'heard') {
     const lines = occasion.lines.map((line) => `"${line}"`).join('\n')
-    if (occasion.quietSeconds === null) return `They just said:\n${lines}\n\n${type === 'behavioral' ? 'Is that the end of it?' : 'Is that for you?'} Reply with the directive line first.`
+    if (occasion.quietSeconds === null) return `They just said:\n${lines}\n\n${type === 'behavioral' ? 'Is that the end of it?' : type === 'design' ? 'Is it your turn?' : 'Is that for you?'} Reply with the directive line first.`
     return `They said this, you said nothing back, and they have been quiet for ${occasion.quietSeconds} seconds:
 ${lines}
 
@@ -323,8 +349,8 @@ ${ask[how]} If they just said this themselves, or their last run shows it, don't
   }
 
   const reason = {
-    look: talk ? 'You just thought over what they said.' : 'You just read through their work again.',
-    pause: `They have been quiet for ${occasion.idleSeconds} seconds${talk ? '' : ', not typing and not talking'}.`,
+    look: type === 'design' ? 'You just went over what they said and drew.' : talk ? 'You just thought over what they said.' : 'You just read through their work again.',
+    pause: `They have been quiet for ${occasion.idleSeconds} seconds${talk ? (type === 'design' ? ', not drawing and not talking' : '') : ', not typing and not talking'}.`,
     over: 'This stage has run past its time.',
   }[occasion.why]
   if (occasion.why === 'over')
@@ -348,7 +374,7 @@ Reply with the directive line first.`
 export function readerSystem(pack: Pack, targets: Target[] = []): string {
   const { meta } = pack
   const talk = !hasCode(meta.type)
-  return `You are the half of an interviewer that reads and thinks. The other half does the talking, and all it knows about ${talk ? 'how good the answers are' : 'the code'} is what you put in your notes. The candidate never sees them.
+  return `You are the half of an interviewer that reads and thinks. The other half does the talking, and all it knows about ${meta.type === 'design' ? 'the design' : talk ? 'how good the answers are' : 'the code'} is what you put in your notes. The candidate never sees them.
 
 # This interview
 ${kindOf(meta)}
@@ -358,14 +384,14 @@ ${pack.interviewer}
 # Notes
 You get everything that happened so far. Return your full list of notes, the old ones included. Keep the id of an old note. Give a new one any id.
 
-${meta.projects ? NOTES_ON_PROJECTS : meta.type === 'behavioral' ? NOTES_ON_STORIES : talk ? NOTES_ON_ANSWERS : NOTES_ON_CODE}
+${meta.projects ? NOTES_ON_PROJECTS : meta.type === 'behavioral' ? NOTES_ON_STORIES : meta.type === 'design' ? NOTES_ON_DESIGN : talk ? NOTES_ON_ANSWERS : NOTES_ON_CODE}
 
 status is one of:
 - open: not brought up yet
 - raised: they were already asked about it
 - gone: it no longer holds, they dealt with it, or you were wrong about it
 
-Keep at most six open, the most important first. An empty list is a fine answer.${pack.own ? NOTES_ON_OWN_CODE : ''}${targets.length ? AFTER_THEM(targets) : ''}${meta.pair ? WRITING : ''}`
+Keep at most six open, the most important first. An empty list is a fine answer.${pack.own ? NOTES_ON_OWN_CODE : ''}${targets.length ? AFTER_THEM(targets) : ''}${meta.assistant ? NOTES_ON_ASSISTANT : ''}${meta.pair ? WRITING : ''}`
 }
 
 const NOTES_ON_CODE = `kind is one of:
@@ -420,6 +446,9 @@ export type Seen = {
   minute: number
   stage: string
   code: string | null
+  board: SeenBoard | null
+  // The picture of the whiteboard goes along.
+  pictured: boolean
   lastRun: RunResult | null
   tests: TestResult | null
   letGo: { stage: string; failures: string[] }[]
@@ -429,6 +458,7 @@ export type Seen = {
 export function lookTurn(now: Seen): string {
   const parts = [`It is minute ${now.minute}. The stage is "${now.stage}".`]
   if (now.code) parts.push(`The code right now:\n${now.code}`)
+  if (now.board) parts.push(boardForReader(now.board, now.pictured))
   if (now.lastRun) parts.push(`The last time they ran it:\n${describeRun(now.lastRun)}`)
   if (now.tests) parts.push(`Behind-the-scenes checks, from when they last said they were finished:\n${describeTests(now.tests)}`)
   for (const { stage, failures } of now.letGo)
@@ -470,7 +500,7 @@ function describeNotes(notes: Note[]): string {
     .join('\n')
 }
 
-function describeRun(run: RunResult, limit?: number): string {
+export function describeRun(run: RunResult, limit?: number): string {
   const how = run.timedOut ? 'It ran out of time.' : run.code === null ? 'They stopped it.' : run.ok ? 'It worked.' : run.phase === 'build' ? 'It did not compile.' : `It failed with exit code ${run.code}.`
   return `${how}\n${clip(run.output, limit) || '(no output)'}`
 }

@@ -129,9 +129,9 @@ function Waiting({ making, onStop, onBack }: { making: Making; onStop(): void; o
   )
 }
 
-function inWords({ type, statement, pair, language, minutes, difficulty }: PackRequest) {
+function inWords({ type, statement, pair, assistant, language, minutes, difficulty }: PackRequest) {
   const problem = !hasCode(type) ? '' : statement === 'shown' ? ', problem on screen' : ', spoken only'
-  return `${kindIn(type, language)}${problem}, ${minutes} minutes, ${levelOf(difficulty).label.toLowerCase()}.${pair ? ' With pairing.' : ''}`
+  return `${kindIn(type, language)}${problem}, ${minutes} minutes, ${levelOf(difficulty).label.toLowerCase()}.${pair ? ' With pairing.' : ''}${assistant ? ' With an AI assistant.' : ''}`
 }
 
 function Ready({ id, onSit, onAnother }: { id: string; onSit(): void; onAnother(): void }) {
@@ -179,7 +179,7 @@ function Ready({ id, onSit, onAnother }: { id: string; onSit(): void; onAnother(
         <div className="list-row">
           <div>
             <h3>{card.projects ? 'Your projects' : kindIn(card.type, card.language)}</h3>
-            <small>{code ? `${card.statement === 'shown' ? 'Problem on screen' : 'Spoken only'}${card.pair ? ', pairing' : ''}` : 'No code'}</small>
+            <small>{code ? `${card.statement === 'shown' ? 'Problem on screen' : 'Spoken only'}${card.pair ? ', pairing' : ''}${card.assistant ? ', AI assistant' : ''}` : 'No code'}</small>
           </div>
           <Length minutes={card.minutes} />
           <span>{levelOf(card.difficulty).label}</span>

@@ -3,6 +3,7 @@ import type { Models } from '../src/models/types.ts'
 import type { Pack } from '../src/pack/schema.ts'
 import type { Persona } from '../src/persona/persona.ts'
 import type { Target } from '../src/rematch/types.ts'
+import { findQuote } from '../src/report/quotes.ts'
 import type { Runner, TestResult } from '../src/run/types.ts'
 import { applyEdit, textOf, toFile } from '../src/session/code.ts'
 import { mayInterject } from '../src/session/gate.ts'
@@ -254,6 +255,23 @@ test('typing instead of answering the last question goes back to work', async ()
   expect(s.of('stage_done')).toMatchObject([{ stageId: 'adding', moved: 'passed' }])
 })
 
+test('a quote is timed by when its words were said, not by when the sentence ended', async () => {
+  const s = await begin({})
+  const words = 'Okay so first I sort them by price and then I walk down the list until the size runs out.'.split(' ')
+  for (let i = 1; i <= words.length; i++) {
+    s.ears.onPartial(words.slice(0, i).join(' ').toLowerCase().replace('.', ''))
+    await s.clock.advance(1000)
+  }
+  s.ears.onFinal(words.join(' '))
+  const line = s.of('said').at(-1)!
+  const found = findQuote(new Map([[line.id, line]]), line.id, 'walk down the list')
+  if (!('evidence' in found)) throw new Error(found.problem)
+  // It began at 10 seconds and took a second a word: "walk" is the twelfth, "list" the fifteenth.
+  expect(found.evidence.at).toBeGreaterThanOrEqual(19_000)
+  expect(found.evidence.at).toBeLessThanOrEqual(21_000)
+  expect(found.evidence.until).toBe(24_000)
+})
+
 test('it leaves a gap between the things it says unasked', async () => {
   const s = await begin({ speaker: () => 'say\nLooks like a map.' })
   for (let i = 0; i < 240; i++) {
@@ -441,4 +459,25 @@ test('nobody lets on what they are after, and a note kept for later stays with t
   expect([...s.systems.background][0]).not.toContain(target.last.what)
   const outside = JSON.stringify([...s.systems.speaker, s.prompts, s.updates])
   for (const secret of [target.name, target.setup, target.last.what]) expect(outside).not.toContain(secret)
+})
+
+test('what they draw while they talk is known by name, and drawing keeps the interviewer quiet', async () => {
+  const design = pack({ type: 'design', statement: 'spoken', code: undefined, tests: undefined })
+  const s = await begin({ pack: { ...design, files: {} }, persona: persona({ gap_seconds: 15 }), speaker: () => 'say\nWhat if it is full?' })
+  const box = (id: string, text: string) => ({ id, is: 'service' as const, x: 0, y: 0, w: 140, h: 60, text })
+  await s.say('so the cars come in here', 'answered', 0)
+  s.session.draw({ board: [box('a', 'Gate')], picture: null })
+  await s.say('and this one keeps the spots', 'silent', 0)
+  const board = [box('a', 'Gate'), box('b', 'Spots'), { id: 'c', is: 'arrow' as const, from: 'a', to: 'b', both: false, bend: 0, text: '' }]
+  for (let i = 0; i < 60; i++) {
+    s.session.draw({ board, picture: null })
+    await s.clock.advance(1000)
+  }
+  expect(s.spoken()).toEqual(INTRO)
+  expect(s.of('said').filter((e) => e.who === 'you').map((e) => e.text)).toEqual(['so the cars come in here', 'and this one keeps the spots'])
+  expect(s.events.filter((e) => e.type === 'board' || (e.type === 'said' && e.who === 'you')).map((e) => e.type)).toEqual(['said', 'board', 'said', 'board'])
+
+  await s.clock.advance(20_000)
+  expect(s.spoken().at(-1)).toBe('What if it is full?')
+  expect(s.prompts.at(-1)).toContain('"Gate" -> "Spots"')
 })

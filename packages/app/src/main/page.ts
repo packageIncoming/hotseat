@@ -14,6 +14,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self' data:",
+  // Recordings, which the page gets as bytes.
+  'media-src blob:',
   `connect-src 'self'${DEV_URL ? ` ws://${new URL(DEV_URL).host}` : ''}`,
   "base-uri 'none'",
   "form-action 'none'",

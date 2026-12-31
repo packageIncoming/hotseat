@@ -1,5 +1,7 @@
 import type { Pack, Stage } from '../pack/schema.ts'
 import type { Authors, SessionEvent } from '../session/types.ts'
+import { boardEntries, DESIGN, finalBoard } from './design.ts'
+import { assistantEntry, WITH_ASSISTANT } from './assistant.ts'
 import { OWN_CODE, PROJECTS } from './projects.ts'
 import { clock } from './time.ts'
 
@@ -53,7 +55,7 @@ This was a behavioral round
 - What they said about health, family, religion or anything else private stays out of the report, quotes included, unless the story makes no sense without it.
 - The list of bugs is empty.`
 
-export const graderSystem = ({ meta, own }: Pack) => GRADER + (meta.type === 'behavioral' ? STORIES : '') + (meta.projects ? PROJECTS : '') + (own ? OWN_CODE : '')
+export const graderSystem = ({ meta, own }: Pack) => GRADER + (meta.type === 'behavioral' ? STORIES : '') + (meta.type === 'design' ? DESIGN : '') + (meta.projects ? PROJECTS : '') + (own ? OWN_CODE : '') + (meta.assistant ? WITH_ASSISTANT : '')
 
 export function sessionPrompt(pack: Pack, reached: Stage[], events: SessionEvent[]): string {
   return [
@@ -62,6 +64,7 @@ export function sessionPrompt(pack: Pack, reached: Stage[], events: SessionEvent
     `# Rubric\n\n${pack.rubric.areas.map(areaText).join('\n\n')}`,
     `# The session\nEach entry starts with its time. Entries you can quote have an id in brackets.\n\n${timeline(events).join('\n')}`,
     finalCode(events),
+    finalBoard(events),
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -72,6 +75,7 @@ const KINDS = {
   technical: 'A spoken technical round with no code.',
   repo: 'A round in an existing codebase, with little explained up front.',
   behavioral: 'A spoken behavioral round, about things they have done. No code.',
+  design: 'A system design round, spoken and on a whiteboard. No code.',
 }
 
 function stageText(stage: Stage): string {
@@ -96,8 +100,10 @@ type Code = Extract<SessionEvent, { type: 'code' }>
 
 function timeline(events: SessionEvent[]): string[] {
   const latest = new Map<string, Code>()
+  const drawn = boardEntries(events)
   return events.flatMap((event) => {
-    const text = entry(event, latest)
+    const changes = event.type === 'board' ? drawn.get(event.id)! : []
+    const text = changes.length > 0 ? `[${(event as { id: string }).id}] On the whiteboard\n${changes.join('\n')}` : entry(event, latest)
     return text ? [`${clock(event.at)} ${text}`] : []
   })
 }
@@ -116,6 +122,10 @@ function entry(event: SessionEvent, latest: Map<string, Code>): string | null {
     }
     case 'shown':
       return `[${event.id}] On their screen from here, with these lines marked: ${event.text}`
+    case 'asked':
+    case 'assistant':
+    case 'decided':
+      return assistantEntry(event)
     case 'stage_started':
       return `Stage started: ${event.stageId}`
     case 'stage_done':
@@ -138,6 +148,10 @@ function entry(event: SessionEvent, latest: Map<string, Code>): string | null {
       return `The app had a problem: ${event.message}`
     case 'ended':
       return `The session ended: ${ENDED[event.why]}`
+    case 'sketch':
+      return event.text ? `A model that saw their drawing by hand says it shows this: ${event.text}` : null
+    // Goes in above, where it is known what was on it before.
+    case 'board':
     // The interviewer's notes are its own guesses. The grader has to judge from the record.
     case 'notes':
     case 'started':
@@ -153,10 +167,12 @@ const MOVED = {
 
 const ENDED = { finished: 'every stage was done', time: 'time ran out', stopped: 'the candidate stopped it' }
 
+const MARKS = { you: 'C', interviewer: 'N', assistant: 'A' }
+
 function listing(text: string, authors: Authors, first = 0): string {
   return text
     .split('\n')
-    .map((line, i) => `${authors[first + i] === 'you' ? 'C' : 'N'} ${first + i + 1}| ${line}`)
+    .map((line, i) => `${MARKS[authors[first + i] ?? 'interviewer']} ${first + i + 1}| ${line}`)
     .join('\n')
 }
 

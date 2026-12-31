@@ -1,11 +1,12 @@
-import type { Authors, Edit, Typing, Who } from '@hotseat/core'
+import type { Author, Authors, Change, Edit, Typing } from '@hotseat/core'
+import { differences, placeFor } from '@hotseat/core/changes'
 import { applyEdit, toFile, type CodeFile } from '@hotseat/core/code'
 import { editor, Range, Uri } from 'monaco-editor/editor'
 import { createEditor } from './monaco.ts'
 
 // Lines that came with the pack. Core counts them as the interviewer's, but here they aren't
 // highlighted, since nobody typed them.
-const GIVEN = 'given' as string as Who
+const GIVEN = 'given' as string as Author
 
 const QUIET_MS = 2000
 // How long the name flag stays up after the last character.
@@ -38,6 +39,9 @@ type Job = {
   ending: string
 }
 
+// A change of the assistant's that they haven't decided on. The spot moves along with the text around it.
+type Offer = { change: Change; spot: string | null; was: string; text: string; shift: number }
+
 type Hooks = {
   edit(edit: Edit): void
   addFile(path: string): void
@@ -56,16 +60,18 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   let job: Job | null = null
   const waiting: Typing[] = []
   let last: { file: File; spot: string; replaced: string; written: string } | null = null
-  let interviewerWriting = false
+  let hands: Author = 'you'
+  const offers = new Map<string, Offer>()
+  const offered = new Set<string>()
   let touchedAt = 0
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  function create(path: string, text: string, by: Who) {
+  function create(path: string, text: string, by: Author) {
     const language = path.endsWith('.h') ? 'cpp' : undefined
     const model = editor.createModel(text, language, Uri.from({ scheme: 'pad', path: `/${path}` }))
     model.setEOL(editor.EndOfLineSequence.LF)
     model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } })
-    const file: File = { path, model, code: toFile(text, by), authorsAt: new Map(), latest: [], marks: [], view: null }
+    const file: File = { path, model, code: { ...toFile(text, by), offered }, authorsAt: new Map(), latest: [], marks: [], view: null }
     remember(file)
     model.onDidChangeContent((event) => changed(file, event))
     files.set(path, file)
@@ -85,8 +91,8 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   }
 
   function changed(file: File, event: editor.IModelContentChangedEvent) {
-    const who = interviewerWriting ? 'interviewer' : 'you'
-    if (who === 'you') touchedAt = Date.now()
+    const who = hands
+    if (who !== 'interviewer') touchedAt = Date.now()
     const authors = event.isUndoing || event.isRedoing ? file.authorsAt.get(file.model.getAlternativeVersionId()) : undefined
     if (authors) restore(file, event.changes, authors)
     else for (const { range, text } of event.changes) report(file, { who, ...pick(range), text })
@@ -125,15 +131,16 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   function mark(file: File) {
     file.marks = file.model.deltaDecorations(
       file.marks,
-      theirBlocks(file.code.authors).flatMap(({ from, to }) => {
-        const lines = { range: new Range(from, 1, to, 1), options: { isWholeLine: true, className: 'theirs', linesDecorationsClassName: 'theirs-edge' } }
+      theirBlocks(file.code.authors).flatMap(({ from, to, who }) => {
+        const edge = who === 'assistant' ? 'theirs-edge assistants-edge' : 'theirs-edge'
+        const lines = { range: new Range(from, 1, to, 1), options: { isWholeLine: true, className: 'theirs', linesDecorationsClassName: edge } }
         const end = file.model.getLineMaxColumn(from)
         const name = {
           range: new Range(from, end, from, end),
           options: {
             showIfCollapsed: true,
             // Spaces and not a margin, which their cursor would stand after.
-            after: { content: `\u00a0\u00a0\u00a0${interviewer}`, inlineClassName: 'theirs-name', cursorStops: editor.InjectedTextCursorStops.None },
+            after: { content: `\u00a0\u00a0\u00a0${who === 'assistant' ? 'Assistant' : interviewer}`, inlineClassName: 'theirs-name', cursorStops: editor.InjectedTextCursorStops.None },
           },
         }
         return [lines, name]
@@ -235,6 +242,12 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     timer = setTimeout(step, pause(next))
   }
 
+  function putIn(who: Author, { model }: File, range: Range, text: string) {
+    hands = who
+    model.pushEditOperations(null, [{ range, text }], () => null)
+    hands = 'you'
+  }
+
   function write(job: Job, range: Range, text: string) {
     const { model } = job.file
     const { startLineNumber: line, startColumn: column } = spotOf(job)
@@ -243,9 +256,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     // A cursor sitting exactly here stays before the new text instead of being carried along.
     const cursor = open === job.file ? code.getSelection() : null
 
-    interviewerWriting = true
-    model.pushEditOperations(null, [{ range, text }], () => null)
-    interviewerWriting = false
+    putIn('interviewer', job.file, range, text)
 
     if (cursor?.isEmpty() && cursor.getPosition().equals(at)) code.setPosition(at)
     const end = model.getPositionAt(model.getOffsetAt(at) + text.length + after)
@@ -291,6 +302,72 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     }
     placeFlag()
     hooks.changed()
+  }
+
+  // What the assistant offers.
+
+  const rangeOf = (at: ReturnType<typeof placeFor>) => new Range(at.startLine, at.startColumn, at.endLine, at.endColumn)
+
+  // False when the lines it would replace have changed on the way here.
+  function offer(change: Change) {
+    const file = files.get(change.path)
+    const lines = file?.model.getLinesContent() ?? ['']
+    if (!change.was.every((line, i) => line === lines[change.line - 1 + i]) || change.line > lines.length + 1) return false
+    const at = placeFor(change, lines)
+    const range = rangeOf(at)
+    const spot = file ? track(file, range) : null
+    offers.set(change.id, { change, spot, was: file?.model.getValueInRange(range) ?? '', text: at.text, shift: change.line - at.startLine })
+    return true
+  }
+
+  function placeOf({ change, spot, was }: Offer) {
+    const file = files.get(change.path)
+    // A file that wasn't there yet, or one that they made themselves since and left empty.
+    if (!spot) return !file || !file.model.getValue() ? { file, range: new Range(1, 1, 1, 1) } : null
+    const range = file?.model.getDecorationRange(spot)
+    return file && range && file.model.getValueInRange(range) === was ? { file, range } : null
+  }
+
+  // Puts a change in, with what they made of it. False when the lines it replaces are no longer the same.
+  function take(id: string, now: string[]) {
+    const offer = offers.get(id)
+    const place = offer && placeOf(offer)
+    if (!offer || !place) return false
+    const { change, text, shift } = offer
+    let { file } = place
+    if (!file) {
+      file = create(change.path, '', 'you')
+      hooks.addFile(change.path)
+    }
+    show(change.path)
+    file.model.pushStackElement()
+    putIn('assistant', file, place.range, text)
+    // Only what they changed about it is theirs.
+    const first = place.range.startLineNumber + shift
+    for (const { at, was, now: theirs } of differences(change.now, now).reverse()) {
+      const spot = placeFor({ line: first + at, was, now: theirs }, file.model.getLinesContent())
+      putIn('you', file, rangeOf(spot), spot.text)
+    }
+    file.model.pushStackElement()
+    drop(id)
+    code.revealLineInCenterIfOutsideViewport(Math.min(first, file.model.getLineCount()))
+    hooks.changed()
+    return true
+  }
+
+  function drop(id: string) {
+    const offer = offers.get(id)
+    if (offer?.spot) files.get(offer.change.path)?.model.deltaDecorations([offer.spot], [])
+    offers.delete(id)
+  }
+
+  function showOffer(id: string) {
+    const offer = offers.get(id)
+    const place = offer && placeOf(offer)
+    if (!place?.file) return
+    show(place.file.path)
+    code.setSelection(place.range)
+    code.revealRangeInCenterIfOutsideViewport(place.range)
   }
 
   const flag = document.createElement('div')
@@ -340,6 +417,12 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     type,
     stopTyping,
     undoTheirs,
+    offer,
+    take,
+    drop,
+    showOffer,
+    // Lines of code from its answer. Pasted in, they are still the assistant's.
+    wasShown: (lines: string[]) => lines.forEach((line) => offered.add(line)),
     dispose() {
       window.removeEventListener('keydown', touched, true)
       clearTimeout(timer)
@@ -353,12 +436,12 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
 const newlines = (text: string) => text.split('\n').length - 1
 
 function theirBlocks(authors: Authors) {
-  const blocks: { from: number; to: number }[] = []
+  const blocks: { from: number; to: number; who: Author }[] = []
   authors.forEach((who, index) => {
-    if (who !== 'interviewer') return
+    if (who !== 'interviewer' && who !== 'assistant') return
     const block = blocks.at(-1)
-    if (block?.to === index) block.to++
-    else blocks.push({ from: index + 1, to: index + 1 })
+    if (block?.to === index && block.who === who) block.to++
+    else blocks.push({ from: index + 1, to: index + 1, who })
   })
   return blocks
 }

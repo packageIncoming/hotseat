@@ -1,0 +1,27 @@
+title: Somebody stops in the middle
+target_minute: 35
+say: >-
+  Different day. One of the machines that make the calls stops, just like that. It had about a hundred calls open. Some of
+  those companies had already said yes. What becomes of these hundred messages?
+answers:
+  - key: when_noticed
+    about: How fast it is noticed that the machine is gone
+    answer: That's up to you. What would you like it to be?
+  - key: companies_check
+    about: Whether the companies look for doubles
+    answer: The good ones do, if we give them something to look for.
+check:
+  ask: Could you build it so that no company ever gets a message twice and none is lost?
+  expect: >-
+    No, not from our side alone. Between their yes and our note of it there is always a moment in which either side can
+    stop, and then we either call again and it may be the second time, or we don't and it may be lost. Since losing isn't
+    allowed, we call again. What makes it harmless is a number on every message that stays the same on every try, so that
+    the company can throw away the second one. Saying that a certain queue delivers exactly once doesn't settle it, since
+    that ends where the call to another company begins.
+probes:
+  - If they write the note before the call, ask what is lost when the machine stops after the note.
+  - >-
+    If another machine takes the messages over after some time, ask what happens when the first one was only slow and is
+    still working on them.
+  - If each try gets a new number, ask what the company can do with it.
+  - If they rely on the time of the message to find doubles, ask what happens with two messages in the same moment.

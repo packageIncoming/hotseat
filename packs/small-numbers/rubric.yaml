@@ -1,0 +1,114 @@
+areas:
+  - id: clarifying
+    name: Asking about gaps
+    weight: 2
+    levels:
+      miss: >-
+        Asked about at most one of these: how fast it has to be, in what bursts the orders come, what has to be checked, how the exchange is
+        connected and what it sends back, which programs send orders and on what machine. Saying a value for one out loud as an assumption counts
+        as asking. What the interviewer brought up first doesn't. Both hold in the levels below too.
+      thin: Asked about two of those.
+      solid: >-
+        Asked about three or more of those, but at least one of how fast it has to be and in what bursts the orders come was missing, or came
+        only after the first box was drawn.
+      strong: >-
+        Asked about three or more of those, with how fast it has to be and in what bursts the orders come among them, both before the first box
+        was drawn.
+  - id: numbers
+    name: Numbers
+    weight: 3
+    levels:
+      miss: >-
+        Gave no time for any step on the way of an order that is within ten times of real. Real, here and in the levels below, is about a tenth of
+        a microsecond to read main memory or to hand something to another core, one to three to send without the operating system, five to twenty
+        to send through it, several to wake up a thread, ten to sixty until something is safe on a server disk and a millisecond or more on others,
+        three to ten to a machine next door and back without the operating system.
+      thin: >-
+        Gave such a time for at least one step, but never added up the way of one order against the ten microseconds, or did with a time in it that is
+        more than ten times off.
+      solid: >-
+        Added up the way of one order against the ten microseconds, with every time that was in it within ten times of real, but didn't work out
+        with a time of their own what happens to two hundred orders in a millisecond.
+      strong: >-
+        Did that, and also worked out with a time of their own for one order whether a line builds up when two hundred come in a millisecond.
+  - id: structure
+    name: A design that holds together
+    weight: 3
+    levels:
+      miss: >-
+        No arrows on the whiteboard led from the programs to the exchange. This and the levels below are about the moment when the second stage was
+        over, or the interview if it ended before.
+      thin: >-
+        They did, but one of these had no place on the whiteboard and in what they said about it: the checks before an order leaves, the way of
+        the exchange's answers back to the program, where the open orders and positions are kept.
+      solid: >-
+        All three had a place, but on the way of an order there was something that can't stay inside ten microseconds as they told it, such as a wait for a
+        disk, a trip through the operating system to another machine and back, or a thread that has to be woken up.
+      strong: >-
+        All three had a place, and nothing of that kind was on the way of an order.
+  - id: tradeoffs
+    name: Tradeoffs
+    weight: 2
+    levels:
+      miss: Never named another way to do something they had chosen.
+      thin: >-
+        Named another way for at least one choice, but the only reasons they gave would fit any system, such as that it is faster or simpler.
+      solid: >-
+        For exactly one choice, named another way and a reason that comes from this system, with what it costs in time, in what can be lost, or in
+        room under the limit.
+      strong: For two or more choices, named another way and such a reason.
+  - id: failure
+    name: Failure and growth
+    weight: 3
+    levels:
+      miss: >-
+        Never said what happens to an order that was handed over right before the crash. Or the crash was never reached. In the levels below, a
+        further question is any that is neither the opening nor the closing question of that stage.
+      thin: >-
+        Said something about it, but at the end an order could be sent twice, an order that is open at the exchange would not count against the limit,
+        or nothing outside the crashed process knew what had been handed over.
+      solid: >-
+        None of those was the case at the end, but it took a further question from the interviewer to get there, or they never said how what the exchange
+        sends after connecting again is matched to our own orders.
+      strong: >-
+        None of those was the case, they said how what the exchange sends after connecting again is matched to our own orders, and they got there before any
+        further question about it.
+  - id: depth
+    name: Going deep
+    weight: 3
+    levels:
+      miss: >-
+        Never said what keeps two orders in the same microsecond from passing the limit together, or what they said lets both pass, such as reading the
+        total and adding to it afterwards. Or this was never reached.
+      thin: >-
+        Said what keeps them from it, but never that the room is taken before the order is sent, or counted an order only once it trades, or gave its room
+        back when a cancel is asked for or when no answer comes.
+      solid: >-
+        Said what keeps them from it, that the room is taken before the order is sent, and that it comes back when the exchange confirms a reject or a
+        cancel. Not what happens to it when only a part has traded, or not what their way costs.
+      strong: >-
+        Said all of that, what happens to the room when only a part has traded, and what their way of keeping the two apart costs in time or in room.
+  - id: record
+    name: Keeping the record
+    weight: 1
+    levels:
+      miss: >-
+        Never said how orders are kept so that they survive the machine, or only on a disk of that machine. Or this was never reached.
+      thin: >-
+        Said how they get to another place, but the order waits for a disk on its way, or nothing waits and they never said that something can be lost, or said
+        that nothing can.
+      solid: >-
+        Said how they get to another place without a wait for a disk, and that something can be lost in between, but not how much. Or chose to wait for a
+        second machine, and didn't say what that wait costs.
+      strong: >-
+        Said that, and how much can be lost, as a time or as a number of messages, or chose to wait for a second machine and said what that wait costs.
+  - id: explaining
+    name: Explaining
+    weight: 1
+    levels:
+      miss: They said for fewer than half of the boxes they drew what the box is for, or drew none.
+      thin: >-
+        They said it for at least half, but something they said went another way than the arrows on the whiteboard, and they never put it right.
+      solid: >-
+        They said it for at least half but not for all, and nothing they said was left standing against the arrows.
+      strong: They said it for every box, and nothing they said was left standing against the arrows.

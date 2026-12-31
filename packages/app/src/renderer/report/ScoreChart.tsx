@@ -60,6 +60,8 @@ export function ScoreChart({ areas }: { areas: Pick<AreaGrade, 'id' | 'name' | '
 const point = (angle: number, radius: number) => [Math.sin(angle) * radius, -Math.cos(angle) * radius] as const
 
 function slice(from: number, to: number, radius: number): string {
+  // An arc that ends where it began isn't drawn at all, so the only slice there is takes two.
+  if (to - from > 6) return `M0 ${-radius}A${radius} ${radius} 0 0 1 0 ${radius}A${radius} ${radius} 0 0 1 0 ${-radius}Z`
   const [x1, y1] = point(from, radius)
   const [x2, y2] = point(to, radius)
   return `M0 0L${x1} ${y1}A${radius} ${radius} 0 0 1 ${x2} ${y2}Z`

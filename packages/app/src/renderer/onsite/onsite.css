@@ -1,0 +1,121 @@
+.onsite-rounds {
+  display: grid;
+  gap: 10px;
+}
+
+.onsite-rounds li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 0.7fr) minmax(0, 1.1fr) minmax(0, 1.1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.onsite-rounds .entry {
+  text-overflow: ellipsis;
+}
+
+.onsite-short {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  font-weight: 550;
+}
+
+.onsite-short .btn {
+  flex: none;
+}
+
+.onsite-add {
+  margin-top: 14px;
+}
+
+/* Everyone they meet that day, next to each other on the other side. */
+.floor > .onsite-chairs {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 58%;
+  height: 100%;
+  max-height: 460px;
+}
+
+.onsite-chairs .chair {
+  flex: 0 1 50%;
+  min-width: 0;
+  height: 100%;
+}
+
+.floor:has(> .onsite-chairs) > .my-chair {
+  width: 34%;
+}
+
+/* ---- The break */
+
+.onsite-break {
+  display: grid;
+  gap: 18px;
+  padding: 0 var(--gutter) 32px;
+}
+
+.onsite-break p {
+  max-width: 62ch;
+}
+
+.onsite-left b {
+  font-size: 116px;
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.onsite-day .list-row {
+  --columns: 17px minmax(0, 1fr) 118px 52px;
+}
+
+.onsite-day .list-row:has(.btn) {
+  --columns: 17px minmax(0, 1fr) auto;
+}
+
+/* ---- The scorecard */
+
+.onsite-card[hidden] {
+  display: none;
+}
+
+.onsite-round .btn {
+  margin-top: 12px;
+}
+
+.onsite-what {
+  font-weight: 550;
+}
+
+.onsite-quotes {
+  margin-top: 16px;
+}
+
+.onsite-quotes .quote {
+  margin-top: 8px;
+}
+
+@media (max-width: 1180px) {
+  .onsite-rounds li {
+    grid-template-columns: 16px minmax(0, 0.8fr) minmax(0, 1fr) auto;
+  }
+
+  .onsite-rounds li > :nth-child(4) {
+    grid-area: 2 / 3;
+  }
+
+  .onsite-rounds li > :nth-child(5) {
+    grid-area: 1 / 4;
+  }
+
+  .onsite-left b {
+    font-size: 88px;
+  }
+}

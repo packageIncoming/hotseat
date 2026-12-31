@@ -25,7 +25,7 @@ import {
 import type { Api, PastSession } from '../shared/api.ts'
 import { readKey } from './keys.ts'
 import { judgeFor } from './leetcode.ts'
-import { allPacks, checkOnce, findPack } from './packs.ts'
+import { allPacks, checkOnce, failedBefore, findPack } from './packs.ts'
 import { allPersonas, findPersona } from './personas.ts'
 import { readNew } from './progress.ts'
 import { goOver, pickFor } from './rematch.ts'
@@ -73,13 +73,17 @@ export async function openInterview(
 export type Room = { pack: Pack; runner: Runner | null; keep?(folder: string): void }
 export type Problems = string[]
 
-async function setUp(pack: Pack): Promise<Room | Problems> {
-  if (!pack.meta.code) return { pack, runner: null }
+export async function whatsWrong(pack: Pack): Promise<Problems> {
+  if (!pack.meta.code) return []
   const shell = createShell()
   const missing = await checkShell(shell, pack.meta)
-  if (missing.length > 0) return missing
-  const problems = await checkOnce(pack, shell)
-  return problems.length > 0 ? problems : { pack, runner: await createRunner(pack, shell) }
+  return missing.length > 0 ? missing : checkOnce(pack, shell)
+}
+
+export async function setUp(pack: Pack): Promise<Room | Problems> {
+  const problems = await whatsWrong(pack)
+  if (problems.length > 0) return problems
+  return { pack, runner: pack.meta.code ? await createRunner(pack, createShell()) : null }
 }
 
 export async function pickedPack(id: string): Promise<Room | Problems> {
@@ -87,11 +91,17 @@ export async function pickedPack(id: string): Promise<Room | Problems> {
   return loaded.ok ? setUp(loaded.pack) : loaded.problems
 }
 
+// The ones to draw from, in the order to try them.
+export async function surprises(fits: (pack: Pack) => boolean): Promise<Pack[]> {
+  const failed = await failedBefore()
+  const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok && fits(loaded.pack) && !failed.has(loaded.pack.hash) ? [[id, loaded.pack]] : [])))
+  return surpriseOrder([...packs.keys()], (await hadBefore()).map(({ packId }) => packId)).map((id) => packs.get(id)!)
+}
+
 // One that doesn't work is passed over without a word, since what is wrong with it would name it.
 export async function surprisePack(among?: string[]): Promise<Room | Problems> {
-  const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok && (among?.includes(id) ?? true) ? [[id, loaded.pack]] : [])))
-  for (const id of surpriseOrder([...packs.keys()], (await hadBefore()).map(({ packId }) => packId))) {
-    const room = await setUp(packs.get(id)!).catch(() => [])
+  for (const pack of await surprises(({ id }) => among?.includes(id) ?? true)) {
+    const room = await setUp(pack).catch(() => [])
     if (!Array.isArray(room)) return room
   }
   return ["None of your interviews can be used right now. Pick one yourself to see what's wrong with it."]
@@ -105,7 +115,7 @@ async function surprisePersona() {
 }
 
 // How each session began, newest first.
-async function hadBefore() {
+export async function hadBefore() {
   const sessions = await store()
   return sessions.list().flatMap(({ id }) => sessions.started(id) ?? [])
 }
@@ -140,6 +150,10 @@ async function prepare(
   const room = await choose()
   if (Array.isArray(room)) return no(...room)
   const { pack, runner, keep } = room
+  if (pack.meta.assistant && !usable.includes(settings.models.assistant)) {
+    await runner?.dispose()
+    return no(`Your Anthropic key can't use ${settings.models.assistant}, which is the assistant in this interview. Pick another model in Settings.`)
+  }
   const models = createModels(anthropic, settings.models)
 
   let targets: Target[] | undefined
@@ -184,8 +198,8 @@ async function prepare(
     },
   })
   active = { controls: session, close }
-  const { type, statement } = pack.meta
-  const card = { type, statement, own: Boolean(pack.own), persona: personaId === null ? null : { id: persona.id, name: persona.name } }
+  const { type, statement, assistant = false } = pack.meta
+  const card = { type, statement, assistant, own: Boolean(pack.own), persona: personaId === null ? null : { id: persona.id, name: persona.name } }
   return { ok: true, sessionId, card }
 }
 

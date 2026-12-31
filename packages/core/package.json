@@ -6,8 +6,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./code": "./src/session/code.ts",
+    "./changes": "./src/session/changes.ts",
+    "./board": "./src/session/board.ts",
     "./persona-id": "./src/persona/id.ts",
-    "./days": "./src/schedule/days.ts"
+    "./days": "./src/schedule/days.ts",
+    "./onsite": "./src/onsite/plan.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

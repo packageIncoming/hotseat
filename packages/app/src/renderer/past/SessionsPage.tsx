@@ -6,12 +6,14 @@ import { Floor, MyChair, Nav, Nothing, PickRow, Slab, Split, Title } from '../lo
 import { Problems, messageOf } from '../parts.tsx'
 import { ScoreChart } from '../report/index.ts'
 import { dayOf, lengthOf } from '../report/when.ts'
+import { DayPage, DayPreview, nameOfDay, whereItIs } from '../onsite/index.ts'
 import { ReportPage } from '../ReportPage.tsx'
+import type { Opened } from '../start/index.ts'
 import './sessions.css'
 
-type Props = { onStart(): void; onMake(about: string): void }
+type Props = { onStart(): void; onMake(about: string): void; onOpened(opened: Opened): void }
 
-export function SessionsPage({ onStart, onMake }: Props) {
+export function SessionsPage({ onStart, onMake, onOpened }: Props) {
   const { sessions, problem, setProblem, load } = useSessions()
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [reading, setReading] = useState<string | null>(null)
@@ -33,7 +35,12 @@ export function SessionsPage({ onStart, onMake }: Props) {
 
   return (
     <>
-      {reading && <ReportPage sessionId={reading} onBack={back} onMake={onMake} />}
+      {reading &&
+        (picked?.onsite ? (
+          <DayPage id={reading} onBack={back} onMake={onMake} onOpened={onOpened} />
+        ) : (
+          <ReportPage sessionId={reading} onBack={back} onMake={onMake} />
+        ))}
       {/* Kept while a report is open, so that the list is still where it was. */}
       <div className="sessions" hidden={reading !== null}>
         <Split
@@ -41,7 +48,11 @@ export function SessionsPage({ onStart, onMake }: Props) {
           side={
             picked ? (
               <>
-                <Preview session={picked} onProblem={setProblem} />
+                {picked.onsite ? (
+                  <DayPreview session={picked} card={picked.onsite} onProblem={setProblem} />
+                ) : (
+                  <Preview session={picked} onProblem={setProblem} />
+                )}
                 <div ref={slab}>
                   <Action session={picked} onRead={() => setReading(picked.id)} />
                 </div>
@@ -74,7 +85,7 @@ export function SessionsPage({ onStart, onMake }: Props) {
                   <b className="sessions-score">{session.score === null ? '' : session.score.toFixed(1)}</b>
                   <div>
                     <h3>{session.packTitle ?? kindOf(session)}</h3>
-                    {session.score === null && <small>{session.grading ? 'Being graded' : 'Not graded'}</small>}
+                    {session.score === null && <small>{session.grading ? 'Being graded' : session.onsite?.open ? whereItIs(session.onsite) : 'Not graded'}</small>}
                   </div>
                   <span>{startOf(session.date)}</span>
                 </PickRow>
@@ -88,7 +99,8 @@ export function SessionsPage({ onStart, onMake }: Props) {
 }
 
 function Action({ session, onRead }: { session: PastSession; onRead(): void }) {
-  if (session.score !== null) return <Slab title="Read the report" onClick={onRead} />
+  if (session.onsite?.open) return <Slab title="Pick it up" note="It goes on until the end of the day." onClick={onRead} />
+  if (session.score !== null) return <Slab title={session.onsite ? 'Read the scorecard' : 'Read the report'} onClick={onRead} />
   if (session.grading) return <Slab is="busy" title="Being graded" note="The report shows up here when it's done." />
   return <Slab title="Grade it" note="That takes a minute or two." onClick={onRead} />
 }
@@ -150,7 +162,7 @@ function useSessions() {
   return { sessions, problem, setProblem, load }
 }
 
-const kindOf = ({ type }: PastSession) => (type ? TYPES[type] : 'Interview')
+const kindOf = ({ type, onsite }: PastSession) => (onsite ? nameOfDay(onsite) : type ? TYPES[type] : 'Interview')
 
 const startOf = (date: string) =>
   new Date(date).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })

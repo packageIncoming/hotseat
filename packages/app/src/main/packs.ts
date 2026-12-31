@@ -60,6 +60,7 @@ export async function rememberAsked(packId: string, about: string) {
 }
 
 const checkedFile = () => join(app.getPath('userData'), 'checked-packs.json')
+const failedFile = () => join(app.getPath('userData'), 'failed-packs.json')
 
 // Slow, so a pack that passed isn't checked again until one of its files changes.
 export async function checkOnce(pack: Pack, shell: Shell): Promise<string[]> {
@@ -67,5 +68,12 @@ export async function checkOnce(pack: Pack, shell: Shell): Promise<string[]> {
   if (passed.includes(pack.hash)) return []
   const problems = await checkReferences(pack, shell)
   if (problems.length === 0) await writeJson(checkedFile(), [...passed, pack.hash])
+  else await writeJson(failedFile(), [...(await failedBefore()), pack.hash])
   return problems
+}
+
+// By hash. A surprise doesn't try these again. Picking one does, since it can have been the computer's fault.
+export async function failedBefore(): Promise<Set<string>> {
+  const passed = await readJson<string[]>(checkedFile(), [])
+  return new Set((await readJson<string[]>(failedFile(), [])).filter((hash) => !passed.includes(hash)))
 }

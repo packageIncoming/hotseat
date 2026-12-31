@@ -11,6 +11,7 @@ export const TYPES: (Option<Kind> & { label: string })[] = [
   { value: 'coding', label: 'Coding', note: 'From scratch' },
   { value: 'technical', label: 'Technical', note: 'Questions, no code' },
   { value: 'repo', label: 'In a repo', note: "Someone else's code" },
+  { value: 'design', label: 'System design', note: 'On a whiteboard' },
   { value: 'behavioral', label: 'Behavioral', note: "Things you've done" },
 ]
 
@@ -28,6 +29,11 @@ export const FORMATS: Option<PackRequest['statement']>[] = [
 export const PAIRING: Option<boolean>[] = [
   { value: false, label: 'Only you' },
   { value: true, label: 'They can too' },
+]
+
+export const ASSISTANT: Option<boolean>[] = [
+  { value: false, label: 'No' },
+  { value: true, label: 'Yes', note: 'How you use it counts' },
 ]
 
 export const LANGUAGES: Record<Language, string> = {
@@ -51,6 +57,7 @@ export const HINTS: Record<Kind, string> = {
   coding: 'A topic, a problem, or something you keep getting wrong. One line is enough, like “I freeze when a requirement changes halfway, so make me rework something I already wrote.”',
   technical: 'A topic, or something you keep getting wrong. One line is enough, like “Memory: who owns what, and what one thread can see of another.”',
   repo: 'A topic, or something you keep getting wrong. One line is enough, like “I start typing before I have read enough. Hide the cause two files away from where it shows.”',
+  design: 'A system, or the part you always skip. One line is enough, like “I draw boxes and never say what happens when one of them is gone. Keep taking things away from me.”',
   behavioral: "What you've worked on, the job you want, or the questions that go badly. One line is enough, like “I ramble when I'm asked about a conflict, so keep asking what I did myself.”",
 }
 
@@ -108,7 +115,7 @@ export const stepsFor = (type: Kind, fromFiles: boolean): Step[] =>
 // All but the description, which is about one interview only.
 export type Choices = Omit<PackRequest, 'about'>
 
-const FIRST: Choices = { type: 'coding', statement: 'shown', pair: false, language: null, minutes: 45, difficulty: 'medium' }
+const FIRST: Choices = { type: 'coding', statement: 'shown', pair: false, assistant: false, language: null, minutes: 45, difficulty: 'medium' }
 
 export const lastChoices = (): Choices => ({ ...FIRST, ...JSON.parse(localStorage.getItem('make-choices') ?? '{}') })
 

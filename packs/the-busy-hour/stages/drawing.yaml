@@ -1,0 +1,35 @@
+title: The first drawing
+target_minute: 18
+say: >-
+  Good. Now draw me the whole thing, as simple as it can be and still work. Then follow one person through it, from
+  the first look at the hall until the ticket is in their mail.
+answers:
+  - key: cloud
+    about: What it runs on
+    answer: Whatever you like. Take what you know.
+  - key: products
+    about: Whether they have to name products
+    answer: No. Say what kind of thing it is and what it does for you.
+  - key: several
+    about: What happens when one of three seats is already gone
+    answer: Then they get none of the three, and pick again.
+  - key: refunds
+    about: Whether people can give seats back after they have paid
+    answer: Leave that out.
+check:
+  ask: Two people click on the same seat in the same moment. Follow both of them through your drawing.
+  expect: >-
+    One step in one place decides, and it checks and writes in one go. Good forms are an update that only changes the
+    seat when it is still free and tells how many rows it changed, a row lock inside a transaction, a unique key on
+    the seat and the evening, or one process that handles the requests for an evening one after another. The second
+    person is told at once that the seat is gone. It is wrong to read that the seat is free and write afterwards with
+    nothing in between that keeps the other one out, or to decide it in a copy that can be seconds old. Taking several
+    seats has to work for all of them or for none.
+probes:
+  - If the plan of the hall is read from the same store that sells the seats, ask what that store does all day.
+  - If two services write to the same store, ask which of them decides whether a seat is taken.
+  - >-
+    If a held seat and a sold seat look the same in what they say, ask what happens to the seats of someone who closes
+    the laptop.
+  - If there is a box whose job they haven't said, ask what would be missing without it.
+  - If they put a lock somewhere, ask who opens it again when the one who holds it is gone.

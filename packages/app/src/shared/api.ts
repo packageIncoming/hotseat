@@ -15,6 +15,7 @@ import type {
 } from '@hotseat/core'
 import type { Theme } from './theme.ts'
 import type { LeetcodeApi } from './leetcode.ts'
+import type { OnsiteApi, OnsiteCard } from './onsite.ts'
 import type { ScheduleApi } from './schedule.ts'
 
 export type KeyName = 'anthropic' | 'elevenlabs'
@@ -33,6 +34,7 @@ export type Settings = {
   sessionsDir: string
   // A premade one, or the file name of one of the person's own.
   theme: string
+  keepRecordings: boolean
 }
 
 // `problems` names the files that can't be used and says why.
@@ -49,7 +51,11 @@ export type PackEntry = { card: ListedPack; problems: [] } | { card: null; id: s
 export type PersonaCard = Pick<Persona, 'id' | 'name' | 'blurb'> & { own: boolean; problems: string[] }
 
 // All that the page may know about the interview it is in. No persona means that it is a surprise.
-export type SessionCard = Pick<PackCard, 'type' | 'statement' | 'own'> & { persona: Pick<Persona, 'id' | 'name'> | null }
+export type SessionCard = Pick<PackCard, 'type' | 'statement' | 'assistant' | 'own'> & {
+  persona: Pick<Persona, 'id' | 'name'> | null
+  // When it is a round of one.
+  onsiteId?: string
+}
 
 // Holds every setting. Those that aren't on a screen have to go back in as they came. An empty blurb
 // means that the first sentence of the text is shown.
@@ -58,8 +64,9 @@ export type PersonaDraft = Omit<Persona, 'id'>
 // `draft` has a default for whatever could not be read, and `problems` says what that was.
 export type PersonaToEdit = { draft: PersonaDraft; problems: string[] }
 
-// Without a score there is no title either. The type is null when the pack is gone.
-export type PastSession = { id: string; packTitle: string | null; type: PackCard['type'] | null; date: string; score: number | null; grading: boolean }
+// Without a score there is no title either. The type is null when the pack is gone. An onsite is one
+// entry for all of its rounds.
+export type PastSession = { id: string; packTitle: string | null; type: PackCard['type'] | null; date: string; score: number | null; grading: boolean; onsite?: OnsiteCard }
 
 // One at a time. It goes on while the person does something else, and stays until it is dismissed.
 // `fromFiles` is one about the person's own projects, and then `request` only says what kind that makes.
@@ -135,6 +142,14 @@ export type Api = {
   rematch(sessionId: string): Promise<Found[] | null>
   pastSessions(): Promise<PastSession[]>
   showFolder(sessionId: string): Promise<void>
+  // Adds to the end of the sound of an interview.
+  addToRecording(sessionId: string, sound: Uint8Array): Promise<void>
+  // An Ogg file, or null when there is none.
+  recording(sessionId: string): Promise<Uint8Array | null>
+  deleteRecording(sessionId: string): Promise<void>
+  // All of them together, in bytes.
+  recordingsSize(): Promise<number>
+  deleteRecordings(): Promise<void>
   // The ones there is a compiler or interpreter for.
   languages(): Promise<Language[]>
   // Resolves once it has started. How it goes comes through onMaking.
@@ -162,4 +177,5 @@ export type Api = {
   practise(topicName: string): Promise<string>
   leetcode: LeetcodeApi
   schedule: ScheduleApi
+  onsite: OnsiteApi
 }

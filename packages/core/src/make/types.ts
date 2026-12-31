@@ -6,9 +6,11 @@ export type Language = 'cpp' | 'python' | 'java' | 'go' | 'rust' | 'javascript'
 
 export type PackRequest = {
   type: PackMeta['type']
-  // Technical and behavioral rounds are always spoken, and have no language and no pair.
+  // Technical, behavioral and design rounds are always spoken, and have no language and no pair.
   statement: PackMeta['statement']
   pair: boolean
+  // Only with code. They have an AI assistant to type to.
+  assistant?: boolean
   language: Language | null
   minutes: number
   difficulty: PackMeta['difficulty']

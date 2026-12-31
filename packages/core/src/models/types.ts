@@ -1,4 +1,4 @@
-export type Role = 'background' | 'speaker' | 'grader' | 'writer'
+export type Role = 'background' | 'speaker' | 'grader' | 'writer' | 'assistant'
 
 export type ModelChoice = Record<Role, string>
 
@@ -7,13 +7,15 @@ export const DEFAULT_MODELS: ModelChoice = {
   speaker: 'claude-sonnet-5-6',
   grader: 'claude-opus-5-6',
   writer: 'claude-opus-5-6',
+  assistant: 'claude-opus-5-6',
 }
 
 export type Prompt = {
   // Never changes during a session, so it is cached.
   system: string
   // Grows by appending where possible, so earlier parts stay cached.
-  messages: { role: 'user' | 'assistant'; content: string }[]
+  // A picture is a PNG in base64, and only the last one can have it.
+  messages: { role: 'user' | 'assistant'; content: string; picture?: string }[]
   // PDFs, read before the first message. For `json` only.
   documents?: { title: string; pdf: Uint8Array }[]
   // How hard to think, when the role's own setting takes too long for someone who is waiting.
@@ -21,7 +23,7 @@ export type Prompt = {
 }
 
 export type Models = {
-  // Fast, no thinking, streamed. Used for everything that is spoken.
+  // Streamed. Fast and without thinking for everything that is spoken. The assistant in the editor thinks.
   stream(role: Role, prompt: Prompt, signal: AbortSignal): AsyncIterable<string>
   // Slower, may think. The reply is forced into the JSON schema and parsed.
   json<T>(role: Role, prompt: Prompt, schema: import('zod').ZodType<T>, signal?: AbortSignal): Promise<T>

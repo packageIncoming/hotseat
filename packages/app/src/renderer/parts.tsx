@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import Markdown from 'react-markdown'
+
+// Nothing in the window navigates or loads from the web, so links are shown as plain text.
+export const TextOnly = ({ children }: { children: string }) => <Markdown components={{ a: ({ children }) => <>{children}</>, img: () => null }}>{children}</Markdown>
 
 export function Problems({ list }: { list: string[] }) {
   if (list.length === 0) return null

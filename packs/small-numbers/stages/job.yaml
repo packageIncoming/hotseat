@@ -1,0 +1,80 @@
+title: What it has to do
+target_minute: 10
+say: >-
+  We trade on one exchange, from one machine that stands right next to it. A few of our programs decide what to buy and sell.
+  I want you to design the piece between them and the exchange. It takes their orders, checks them, and sends them out, and it
+  brings the answers back. Ask me what you need, and tell me which numbers decide the design.
+answers:
+  - key: programs
+    about: How many programs send orders
+    answer: Four, all on the same machine.
+  - key: budget
+    about: How fast it has to be
+    answer: Ten microseconds, from the moment a program hands over an order until its last byte leaves the network card.
+  - key: percentile
+    about: For how many of the orders that has to hold
+    answer: For ninety nine point nine percent, and in the busy moments too.
+  - key: rate
+    about: How many orders there are
+    answer: About five hundred a second on average. The busiest second of the day has twenty thousand.
+  - key: burst
+    about: How the orders are spread inside a busy second
+    answer: >-
+      Not evenly at all. Up to two hundred can come within one millisecond. Inside that millisecond they are spread out, more or
+      less.
+  - key: checks
+    about: What has to be checked before an order may go out
+    answer: >-
+      Three things. It isn't too big, its price isn't far from the last trade, and with all open orders together the firm
+      stays under its limit in that stock.
+  - key: skip
+    about: Whether a check may be skipped or done afterwards
+    answer: No. Not one order leaves unchecked.
+  - key: connection
+    about: How we talk to the exchange
+    answer: One TCP connection. The exchange wants the orders on it one after another.
+  - key: fields
+    about: What is in an order
+    answer: >-
+      The stock, buy or sell, the price, the amount, and a number of ours. The exchange repeats that number in everything it says about
+      the order.
+  - key: cancels
+    about: Whether the programs can cancel or change an order
+    answer: >-
+      They can cancel one. That goes the same way, has to be just as fast, and is part of the numbers I give you. Changing one doesn't exist.
+      They cancel it and send a new one.
+  - key: way_back
+    about: How fast the exchange's answer has to be back at the program
+    answer: As fast as you can. The ten microseconds are only for the way out.
+  - key: exchange_answers
+    about: What comes back from the exchange
+    answer: >-
+      For every order an accept or a reject. Later, one message for every part of it that trades, and one when it's canceled.
+  - key: stocks
+    about: How many different stocks we trade
+    answer: Three thousand.
+  - key: size
+    about: How big an order is
+    answer: About a hundred bytes on the wire.
+  - key: keep
+    about: Whether orders have to be kept
+    answer: Yes, all of them, for years.
+  - key: hardware
+    about: What hardware there is
+    answer: >-
+      A good server with as many cores as you like, and a network card that a program can use without going through the
+      operating system. No special chips, it has to be software.
+check:
+  ask: Which of these numbers is the hardest to keep, and what can't be on the way of an order because of it?
+  expect: >-
+    Ten microseconds at ninety nine point nine percent, during a burst. What doesn't fit on the way, with a rough size. Waiting
+    until something is safe on a disk takes tens of microseconds on a good server disk, and milliseconds on others. A trip to
+    another machine and back through the operating system takes tens of microseconds. Being taken off the core by the scheduler
+    takes several microseconds or much more. The operating system's own network path takes several microseconds, and much more
+    on a bad day. One or two of these with a size within ten times is enough. It also counts to work out the burst: two hundred
+    in a millisecond is one every five microseconds, so whatever handles them one after another has to take less than five
+    microseconds for each, or a line builds up.
+probes:
+  - If they work with the average only, ask what the busiest millisecond of the day looks like.
+  - If they say "low latency" without a number, ask how many microseconds, and for how many of the orders.
+  - If they give each step a time, ask where they know it from, and how they would find out.

@@ -17,7 +17,9 @@ summary of what you changed.
 - File names and comments in `files/` are visible from the first second. They must not mention
   later stages.
 - Real packs never go in this repo. They go in `~/Hotseat/packs/<folder>`, or wherever the app's
-  settings point. The packs in the repo are `packs/warm-up`, which is for trying the app out, and
+  settings point. The packs in the repo are `packs/warm-up`, which is for trying the app out,
+  `packs/front-of-house`, which has an assistant, and `packs/small-numbers`, `packs/the-busy-hour` and
+  `packs/the-other-end`, which are system design. Don't open those four before you sit them. The rest are
   behavioral ones, because everybody knows their questions.
 
 ## Order of work
@@ -85,13 +87,14 @@ reached stay out of the report, so the pack can be taken again.
 | Field | | What to write |
 |---|---|---|
 | `title` | text | A few plain words that don't give the problem away. The candidate first sees it in the report. |
-| `type` | `coding`, `technical`, `repo` or `behavioral` | Coding: a problem from a small start. Repo: dropped into code that already exists. Technical: talking only, nothing typed. System design is technical. Behavioral: talking only, about things the candidate has done. |
+| `type` | `coding`, `technical`, `repo`, `design` or `behavioral` | Coding: a problem from a small start. Repo: dropped into code that already exists. Technical: talking only, nothing typed. Design: a system, talked through and drawn on a whiteboard. Behavioral: talking only, about things the candidate has done. |
 | `projects` | `true`, optional | Only for the behavioral interviews that the app makes from somebody's resume. Leave it out, and `walk`, a stage's `chunks` and `code.json` too. |
 | `difficulty` | `easy`, `medium` or `hard` | Easy: a prepared candidate finishes with time left. Medium: finishes just in time. Hard: most strong candidates don't finish the last stage. |
 | `minutes` | whole number, 5 to 180 | The whole interview. It ends at this time no matter what. |
 | `statement` | `shown` or `spoken` | Shown: every stage has a written `statement`, on the left of the screen. Spoken: no stage has one, and the candidate has only what they hear. |
-| `pair` | `true` or `false` | Whether the interviewer may type in the file. Always false for technical and behavioral. |
-| `pace` | number, 0.25 to 5, optional, 1 if left out | Multiplies how long the interviewer waits before speaking up. At 1 a normal interviewer waits for a 10 second pause, and 90 seconds between comments. Use about 2 when there is a lot to read or think about in silence, 1.5 for behavioral, and about 0.5 for quick back and forth. |
+| `pair` | `true` or `false` | Whether the interviewer may type in the file. Always false for technical, design and behavioral. |
+| `assistant` | `true` or `false`, optional | Coding and repo only. Whether the candidate has an AI assistant to type to. See "Allowing an assistant". |
+| `pace` | number, 0.25 to 5, optional, 1 if left out | Multiplies how long the interviewer waits before speaking up. At 1 a normal interviewer waits for a 10 second pause, and 90 seconds between comments. Use about 2 when there is a lot to read or think about in silence, 1.5 for design and behavioral, and about 0.5 for quick back and forth. |
 | `key_terms` | list of text, at most 100 | Words the speech recognizer would get wrong: type names, function names, trade terms. Write them as they are said or spelled, without angle brackets. |
 | `opening` | text | Spoken first. A greeting, how long it takes, and what is on the screen. Don't describe the problem here, since the first stage's `say` does that. |
 | `closing` | text | Spoken after the last stage, whether that is early or just in time, so it has to fit both. No verdict on how it went. |
@@ -312,7 +315,8 @@ has run it many times. Include:
 5. What to leave alone: things that look odd but are fine, and choices that don't matter.
 6. If `pair: true`: when it is the interviewer's turn to type, what it writes, and what it must never
    write for them. Its lines are marked, and the candidate gets no credit for them.
-7. For a repo, technical or behavioral pack, everything in "The four types" below.
+7. If `assistant: true`: what "Allowing an assistant" below asks for.
+8. For a repo, technical, design or behavioral pack, everything in "The five types" below.
 
 Don't write how to behave. How patient, how rude and what to do with a broken solution come from the
 interviewer that the candidate picks. A pack has to work with all of them.
@@ -373,6 +377,11 @@ many as fit. Make up another only for something that none of them covers.
 | `diagnosis` | Finding the cause | Repo: the real cause, or only what it looked like. |
 | `knowledge` | Knowing the facts | Technical: what they had right the first time. |
 | `reasoning` | Working it out | Technical: what they could get to from there. |
+| `numbers` | Numbers | Design: what they worked out, and whether it decided anything. |
+| `structure` | A design that holds together | Design: whether everything it has to do has a place, and one request gets all the way through. |
+| `tradeoffs` | Tradeoffs | Design: the other way they could have done it, and a reason from this system. |
+| `failure` | Failure and growth | Design: what happens when a part is gone, slow or ten times as busy. |
+| `depth` | Going deep | Design: how far down they get in the one part that is hard. |
 | `on_question` | Answering what was asked | Behavioral: whether the story is about the thing in the question. |
 | `specific` | Being specific | Behavioral: numbers, dates, names of things, what people said. |
 | `own_part` | Your own part | Behavioral: what they did themselves, apart from what the team did. |
@@ -381,8 +390,13 @@ many as fit. Make up another only for something that none of them covers.
 | `reflection` | What you took from it | Behavioral: what they did in another way since. |
 | `length` | Length and order | Behavioral: how long the first telling takes, and whether it goes in order. |
 | `follow_ups` | Follow-up questions | Behavioral: whether an answer has something new in it. |
+| `prompting` | Asking the assistant | Assistant: what they told it, and in what size of steps. |
+| `reviewing` | Reading what came back | Assistant: what they looked at, asked or ran before they built on it. |
+| `owning` | Knowing every line | Assistant: whether they can say what the lines they kept do. |
+| `catching` | Catching its mistakes | Assistant: what was wrong in what they took, and who found it. |
+| `steering` | Staying in charge | Assistant: who decided how it is built. |
 
-## The four types
+## The five types
 
 **coding.** A small start and a problem that grows. The starter file has the signatures and compiles
 as it is. `code.run` runs a small `main` that is the candidate's to change.
@@ -420,6 +434,43 @@ and `pair: false`.
 - With `statement: shown` you can put a snippet or a system's requirements on the screen to talk about.
 - Rubric levels name the facts: "Said that a data race is undefined behavior even if the variable is an
   int", not "understands data races".
+
+**design.** A system, talked through and drawn. The candidate has a whiteboard with four kinds of box
+(client, service, store, queue), arrows with labels, text and a pen. No `code`, no `tests`, no `files/`,
+`tests/` or `reference/`, no `cases`, `pair: false`, and `pace: 1.5`, since people go quiet while they draw.
+`packs/the-busy-hour` is a whole one, for when you have sat it yourself.
+
+The interviewer and the grader get the whiteboard in words: what each box is called, what points to what,
+what is written next to it. So a level can count what is on it, and never how neat it is or where it stands.
+
+There is no single right design. There are facts, though, and you settle them: what the system has to do,
+how much of it there is, and how machines, networks and stores behave.
+
+- `answers` hold what it has to do and every number: how many, how often, how uneven, how big, how fast, how
+  long it's kept, what may be lost or come twice. They belong to the first stage, where people should ask.
+  Check that they fit each other. How many times how often has to give the total that a later stage uses.
+- Four to six stages. First what it has to do, with the numbers. Then a first drawing from end to end, done
+  after about a third of the time. From there each stage pushes on one thing: ten times as much, a machine
+  that is gone, two things at once that don't agree, something slow on the other side, what it costs. One of
+  them goes to the bottom of the part that is hard.
+- A stage that pushes is a situation, not a topic. "The payment company doesn't answer. What does this person
+  see?" is right. "Talk about fault tolerance" is not. You don't know what they drew, so name what the system
+  does and never a box.
+- `check.ask` has to make sense for any design. Good ones ask for a moment to be followed through the drawing,
+  or for a number that comes from it.
+- `check.expect` has the sums with their results and how far off is fine, what a good answer deals with in
+  whatever way it does, and what is wrong no matter how it was drawn. It never asks for one product or one box.
+- The condition of a probe is something on the whiteboard or something they said: "If two services write to
+  the same store, ask which of them decides." A probe asks what happens. It never names what is missing.
+- `interviewer.md` has every number worked out, one design that holds, and at least one other with what it
+  costs instead. Then the weak spots that people draw, each with the situation where it shows. Then what makes
+  a later stage easy or hard. If times matter, a table of how long things take, checked against a source.
+  Under "leave alone", put products, languages and anything that is only another way.
+- In the rubric, a level for a drawing says at which moment it counts, such as the end of the first drawing. A
+  level for a reason or a number asks for their words, since a box doesn't show that they know why. If a level
+  needs to know what is real, such as how long something takes, the sizes are in the level. If it counts what they
+  got to before being asked, it says that the opening and the closing question don't count as asking. Use what the closing questions
+  ask for, so that everybody gets the chance.
 
 **behavioral.** Talking only, about things the candidate has really done. No `code`, no `tests`, no
 `files/`, `tests/` or `reference/`, no `cases`, `pair: false`, `statement: spoken` and `pace: 1.5`.
@@ -465,6 +516,62 @@ that it was answered, and which follow-up goes with which gap.
   was told, never about whether what they did was right or impressive. Make sure that every fact a level needs
   is asked for somewhere, by a closing question or a probe.
 - Don't use a company's own list of values or principles, and don't copy questions from a list on the web.
+
+## Allowing an assistant
+
+With `assistant: true` the candidate has an AI assistant next to the code, as in most editors now. They type
+to it, it answers, and it offers changes that they take or turn down. It is a good one, nobody tells it to
+make mistakes, and using it as much as they like is fine. What the round is about is whether they stay the
+one who knows what is going on.
+
+| It sees | It doesn't see |
+|---|---|
+| `files/` with everything they changed, and what the last run printed | any `statement`, anything said out loud, the answers, the tests, this pack |
+
+So it gets the rules from the candidate or not at all, and a round is only worth sitting when that matters.
+Build it like this:
+
+- **Say the rules that count out loud.** For every stage, at least one rule that decides a case is in `say`
+  and nowhere else: not in a `statement`, which can be pasted, and not in the starter files. With
+  `statement: spoken` that happens by itself, so prefer it.
+- **Don't lean on `needs` for this.** A case that `needs` an answer is skipped for someone who never asked, so
+  it never catches the one who took the code as it came. Gaps in `answers` still belong in the pack, and the
+  rubric says what guessing at one costs.
+- **Take a problem that has a usual solution, and rules that aren't the usual ones.** Left without the rules, a
+  model writes the usual one. It builds, it reads well, and it is wrong here. The rules have to be ones that a
+  real team could have, and nothing may point at them.
+- **Never fool anybody.** No comment that lies, no trap in a file name, nothing written for the assistant to
+  trip over. In a repo, a README that is a little out of date is as true to life as in any other.
+- **Let a later stage undo something it decided.** An assistant picks a container or a signature without being
+  asked. Have the next rule depend on that choice.
+- **More in the same time.** Typing is no longer what takes long. Reading, asking and explaining are. Count on
+  about twice the code of a pack without one, and on as much talk.
+- `check.ask` is about code that is there, asked so that someone who only took it can't answer: "Walk me
+  through what yours does when the same one comes twice."
+- `probes` start from what the assistant likes to write: "If they took a lookup that adds the key when it's
+  missing, ask what is in there after a lookup for a stranger."
+- `interviewer.md` also says, for each stage, what the assistant writes when it isn't told the rule, and which
+  input shows it. Don't write that they shouldn't have used it.
+
+The rubric needs the five areas `prompting`, `reviewing`, `owning`, `catching` and `steering`, next to one to
+five others. Their levels count things like in any other area:
+
+- `prompting`: the rules they passed on in the request where they mattered, and whether a request asked for
+  one piece or for all of it.
+- `reviewing`: changes they took after saying, asking, running or changing something about them, against
+  changes they took with nothing.
+- `owning`: questions about lines they kept that they answered with what the line really does.
+- `catching`: things that were wrong in what they took. Give `strong` to someone who got nothing wrong back,
+  because they had passed on every rule, and say so in the level.
+- `steering`: who named the container, the signatures and the order of work first, they or the assistant. That
+  they took over its idea and gave a reason of their own counts as theirs.
+- Say in each of the five where someone lands who never typed to it or took nothing from it. In `owning` and
+  `steering`, the lines they wrote themselves count like the ones they took, so they can still get all of it.
+- No area gives points for using it little or takes them for using it a lot. In `correctness` and the like, say
+  that the whole program counts, whoever wrote the line.
+
+Then try it. Give a strong model your starter files, with whatever is on the screen, and ask it to do the stage.
+What comes back has to fail at least one case that has no `needs`. If it passes them all, the round tests nothing.
 
 ## Check it
 

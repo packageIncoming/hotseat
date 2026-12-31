@@ -1,0 +1,60 @@
+title: What it has to do
+target_minute: 8
+say: >-
+  A group of a hundred theaters wants to sell its own tickets online. People look at a plan of the hall, pick
+  the seats they want and pay. Before you draw anything, find out from me what you need to know, and tell me
+  which numbers matter.
+answers:
+  - key: normal_day
+    about: How much is sold on a normal day
+    answer: About ten thousand seats a day, in all the theaters together.
+  - key: big_sale
+    about: How many people come at once at the worst moment
+    answer: >-
+      When a famous show goes on sale, it opens at ten in the morning, and two hundred thousand people are there
+      in the first minute.
+  - key: seats
+    about: How many seats there are in a sale like that
+    answer: Twenty thousand, spread over all the evenings of that show.
+  - key: per_person
+    about: How many seats one person can take
+    answer: Eight at the most. Usually it's two or three.
+  - key: hold
+    about: How long someone can keep seats before they have paid
+    answer: Ten minutes. After that they go back.
+  - key: old_map
+    about: How old the plan of free seats may be
+    answer: Five seconds is fine. People understand that a seat can be gone when they click on it.
+  - key: twice
+    about: Whether a seat may ever be sold twice
+    answer: Never. That's the one thing that must not happen.
+  - key: speed
+    about: How fast it has to answer
+    answer: When someone clicks on a seat, they should know within a second whether they have it.
+  - key: payment
+    about: How paying works
+    answer: >-
+      Another company does that. We send them the amount and the card, and they usually answer in two or three
+      seconds.
+  - key: tickets
+    about: How the ticket gets to the person
+    answer: By email. It can take a minute.
+  - key: accounts
+    about: Whether people need an account
+    answer: No, an email address is enough.
+check:
+  ask: Which moment is the hardest one for this system, and what are the numbers in it?
+  expect: >-
+    The minute in which a famous show goes on sale, not the normal day. Ten thousand seats a day is about one every
+    ten seconds. In the busy minute there are two hundred thousand people. If each looks at the plan again every five
+    seconds, that is about forty thousand looks a second. If each tries for seats once in that minute, that is about
+    three thousand tries a second, and more when they try again. All of it is over twenty thousand seats, so about
+    eight thousand orders at two or three seats each. A good answer names the moment, gives at least one of these
+    rates within ten times, and says that looking happens far more often than buying. Someone who never asked how many
+    people come should say that they are assuming a number, and work with it.
+probes:
+  - >-
+    If they only ask about features, ask what the worst minute of the year looks like.
+  - >-
+    If they name a number of people and don't go on from it, ask how many times a second something happens because of
+    them.

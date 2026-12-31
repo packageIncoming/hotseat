@@ -7,6 +7,7 @@ import { ThemeMaker, ThemeNow, Themes, type Start } from '../themes/index.ts'
 import { Folders, FoldersNow } from './Folders.tsx'
 import { Keys, KeysNow } from './Keys.tsx'
 import { Models, ModelsNow } from './Models.tsx'
+import { Recordings, RecordingsNow } from './Recordings.tsx'
 import type { Loaded, Section, SectionProps } from './section.ts'
 import { Sound, SoundNow } from './Sound.tsx'
 import { Voice, VoiceNow } from './Voice.tsx'
@@ -17,6 +18,7 @@ const SECTIONS: Section[] = [
   { name: 'Models', Now: ModelsNow, Side: Models },
   { name: 'Voice', Now: VoiceNow, Side: Voice },
   { name: 'Sound', Now: SoundNow, Side: Sound },
+  { name: 'Recordings', Now: RecordingsNow, Side: Recordings },
   { name: 'Theme', Now: ThemeNow, Side: Themes },
   { name: 'Folders', Now: FoldersNow, Side: Folders },
   { name: 'LeetCode', Now: LeetcodeNow, Side: LeetcodeSettings },

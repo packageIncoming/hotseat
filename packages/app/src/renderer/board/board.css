@@ -1,0 +1,350 @@
+/* What is on it, also in the report, where it lies on the page instead. */
+.thing {
+  --paper: var(--bg);
+}
+
+.board .thing {
+  --paper: var(--editor-bg);
+}
+
+.thing text {
+  fill: var(--text);
+  font: 500 16px var(--sans);
+}
+
+.thing .shape {
+  fill: var(--surface-3);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.thing .line,
+.thing .under,
+.thing .hit {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.thing.stroke .line {
+  stroke-width: 3;
+}
+
+.thing .heads {
+  fill: var(--text);
+}
+
+.thing .label-back {
+  fill: var(--paper);
+}
+
+.thing .words-back {
+  fill: transparent;
+}
+
+/* One with others in it is only a line around them. */
+.thing.around .shape {
+  fill: transparent;
+}
+
+/* Wide enough to hit a thin line. */
+.thing .hit {
+  stroke: transparent;
+  stroke-width: 18;
+}
+
+.thing .under {
+  stroke: var(--highlight);
+  stroke-width: 15;
+}
+
+.thing.picked :is(.shape, .words-back, .label-back) {
+  fill: var(--highlight);
+}
+
+.thing.picked:is(.box, .words, .arrow) text {
+  fill: var(--on-highlight);
+}
+
+.thing.picked.around .shape {
+  fill: transparent;
+  stroke: var(--highlight);
+  stroke-width: 5;
+}
+
+.thing.picked.around text {
+  fill: var(--text);
+}
+
+.thing.picked:not(.around) .line {
+  stroke: var(--on-highlight);
+}
+
+.thing.picked .heads {
+  fill: var(--on-highlight);
+}
+
+.board-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 72vh;
+}
+
+/* ---- To draw on */
+
+.work.board {
+  grid-template-rows: auto minmax(0, 1fr);
+  container-type: inline-size;
+}
+
+.board .work-bar {
+  height: 58px;
+  padding-inline: 14px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.board-tools .set-one {
+  padding-inline: 11px;
+}
+
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tool svg {
+  width: 23px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 5;
+}
+
+.tool-key {
+  font-size: 13px;
+  opacity: 0.72;
+}
+
+@container (max-width: 900px) {
+  .tool svg {
+    display: none;
+  }
+
+  .board-tools .set-one {
+    padding-inline: 9px;
+    font-size: 15px;
+  }
+
+  .board .work-run {
+    gap: 12px;
+  }
+}
+
+@container (max-width: 740px) {
+  .tool-key {
+    display: none;
+  }
+
+  .board-tools .set-one {
+    padding-inline: 8px;
+    font-size: 14.5px;
+  }
+}
+
+.board-room {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.board-room:focus-visible {
+  outline: 2px solid var(--edge);
+  outline-offset: -2px;
+}
+
+.board-surface {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+
+.board-surface.drawing {
+  cursor: crosshair;
+}
+
+.board-surface.panning {
+  cursor: grabbing;
+}
+
+.board-surface:not(.drawing, .panning) .thing {
+  cursor: move;
+}
+
+.board-dot {
+  fill: var(--border-strong);
+}
+
+.board-around {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.board-handle {
+  fill: var(--editor-bg);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.board-handle.link {
+  cursor: crosshair;
+}
+
+.board-handle:is(.nw, .se) {
+  cursor: nwse-resize;
+}
+
+.board-handle:is(.ne, .sw) {
+  cursor: nesw-resize;
+}
+
+.board-handle.bend {
+  cursor: grab;
+}
+
+.board-reach {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+[data-handle='link']:hover .board-handle {
+  fill: var(--text);
+}
+
+.board-name {
+  position: absolute;
+  display: grid;
+  align-content: center;
+  color: var(--on-highlight);
+  font: 500 16px/21px var(--sans);
+  transform: scale(var(--zoom));
+  transform-origin: 0 0;
+}
+
+.board-name > div {
+  min-width: 8px;
+  outline: none;
+  caret-color: var(--on-highlight);
+  white-space: pre-wrap;
+}
+
+.board-name.box {
+  text-align: center;
+}
+
+.board-name.arrow {
+  transform: scale(var(--zoom)) translate(-50%, -50%);
+}
+
+.board-name.words > div {
+  width: max-content;
+  max-width: 366px;
+  margin: -3px -5px;
+  padding: 3px 5px;
+  background: var(--highlight);
+}
+
+.board-name.arrow > div {
+  width: max-content;
+  min-width: 40px;
+  max-width: 212px;
+  padding: 1px 6px;
+  background: var(--highlight);
+  text-align: center;
+}
+
+.board-hint {
+  position: absolute;
+  inset: 0 0 auto;
+  width: min(440px, 80%);
+  margin: 26vh auto 0;
+  text-align: center;
+  pointer-events: none;
+}
+
+.board-hint.low {
+  inset: auto auto 16px 16px;
+  width: auto;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+}
+
+.board-picked,
+.board-zoom {
+  position: absolute;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.board-picked {
+  left: 14px;
+  padding: 7px 14px 7px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+}
+
+.board-picked > .txt:first-child {
+  margin-left: 6px;
+}
+
+/* Above the zoom when there is no room next to it. */
+@container (max-width: 900px) {
+  .board-picked {
+    bottom: 50px;
+  }
+}
+
+.board-zoom {
+  right: 18px;
+}
+
+.board-zoom .txt:not(:last-child) {
+  width: 24px;
+}
+
+.board-zoom .muted {
+  width: 42px;
+  text-align: center;
+}
+
+/* ---- In the report */
+
+.report-part > .board-picture {
+  margin-top: 16px;
+}
+
+.board-quote .board-picture,
+.board-then .board-picture {
+  max-height: 340px;
+}
+
+.board-then {
+  margin-top: 6px;
+  padding-left: 36px;
+}
+
+.board-then .board-picture {
+  margin-top: 10px;
+}

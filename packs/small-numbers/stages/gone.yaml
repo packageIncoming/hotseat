@@ -1,0 +1,49 @@
+title: It is gone
+target_minute: 48
+say: >-
+  It's the busiest second of the day, and the process that sends the orders crashes. Some were on the wire already, some were
+  accepted, some never left. Take me through the next few seconds.
+answers:
+  - key: stay
+    about: What happens to our orders at the exchange when the connection breaks
+    answer: >-
+      They stay and can still trade. We can ask the exchange beforehand to cancel all of them when the connection breaks. That's
+      our choice.
+  - key: replay
+    about: Whether the exchange can tell what we missed
+    answer: >-
+      Yes. It numbers every message that it sends us. When we connect again, we say which one we saw last, and it sends us
+      everything after that.
+  - key: unknown
+    about: What it means when an order doesn't show up there
+    answer: When it's done sending and an order isn't in there, the exchange never got it.
+  - key: same_number
+    about: What the exchange does with a number of ours that it has seen before
+    answer: Nothing special. It doesn't compare them. A second order with the same number is a second order.
+  - key: connect_twice
+    about: What happens when we connect while the old connection is still there
+    answer: The exchange takes the new one and closes the old one.
+  - key: second_machine
+    about: Whether there is a second machine
+    answer: You can have one, right next to the first.
+  - key: how_soon
+    about: How soon we have to be back
+    answer: In a few seconds. Until then the programs don't send anything, and that costs us money.
+  - key: other_programs
+    about: Whether the four programs are still running
+    answer: Yes, all four.
+check:
+  ask: Take one order that a program handed over right before the crash. How do you find out whether the exchange has it?
+  expect: >-
+    By a number of our own that the order carries, together with what the exchange sends after we connect again. If the order is in
+    there, the exchange has it. If it isn't, and the exchange is done, it never arrived. For this, something outside the crashed
+    process has to know which orders were handed over, and up to which message we had heard from the exchange. That can be shared
+    memory that outlives the process, the programs themselves, or a second process or machine. Until it's known, the order counts
+    against the limit, and nobody sends it again. Sending it again right away is wrong, because then there can be two of them. That
+    we wrote it to the connection says nothing, since those bytes may never have reached the exchange.
+probes:
+  - If a second process takes over, ask where it gets the total for each stock from, and whether it can be behind.
+  - If they start fresh with the limit at zero, ask what is still open at the exchange.
+  - If they send again what had no answer, ask how the exchange knows that it's the same order.
+  - If the exchange cancels everything when the connection breaks, ask what traded before the cancel arrived.
+  - If two processes could both think that they are in charge, ask what stops the first one from sending.

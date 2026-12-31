@@ -230,7 +230,7 @@
 
 /* Home sets the columns for its own rows on a small screen. */
 .home .list.due {
-  --columns: minmax(0, 1fr) 96px 96px !important;
+  --columns: minmax(0, 1fr) auto 96px !important;
   margin-bottom: 14px;
 }
 

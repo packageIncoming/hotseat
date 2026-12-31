@@ -1,4 +1,6 @@
 import type { SessionEvent } from '../session/types.ts'
+import { describeBoard } from '../session/board.ts'
+import { boardEntries } from './design.ts'
 import { inOrder } from './record.ts'
 import { clock } from './time.ts'
 import type { Evidence, Report } from './types.ts'
@@ -13,12 +15,13 @@ const MOVED: Record<string, string> = {
 const OUTCOME = { caught: 'You caught it.', told: 'You had to be told.', 'never knew': 'You never knew.' }
 
 export function reportMarkdown(report: Report): string {
-  const { areas, stages, bugs, code = [], neverAsked } = report
+  const { areas, stages, bugs, code = [], boards = [], neverAsked } = report
   return blocks([
     `# ${report.packTitle}: ${report.score.toFixed(1)} out of 10`,
     `${new Date(report.date).toLocaleDateString('en-US', { dateStyle: 'long' })}, ${report.personaName}, ${length(report.minutes)}, ${ENDED[report.why]}`,
     report.summary,
     '## Areas',
+    report.written,
     `| Area | Level | Score | Weight |\n|---|---|---|---|\n${areas
       .map((a) => `| ${a.name.replaceAll('|', '\\|')} | ${a.level} | ${a.score.toFixed(1)} | ${a.weight} |`)
       .join('\n')}`,
@@ -47,6 +50,7 @@ export function reportMarkdown(report: Report): string {
       c.line && fenced(c.line),
       c.resume && `**Your resume:** ${c.resume}`,
     ]),
+    boards.length > 0 && `## The whiteboard at the end\n\n${asList(describeBoard(boards.at(-1)!.board)) || 'Nothing on it.'}`,
     neverAsked.length > 0 && '## What you should have asked',
     neverAsked.map((q) => `- ${q.about} (${q.stage}): ${q.answer}`).join('\n'),
     '## The one fix',
@@ -54,25 +58,37 @@ export function reportMarkdown(report: Report): string {
   ])
 }
 
+const TOOK = { accepted: 'took', edited: 'changed and took', rejected: 'turned down' }
+
 export function transcriptMarkdown(events: SessionEvent[]): string {
+  const drawn = boardEntries(events)
   return blocks(
     inOrder(events).map((e) => {
       if (e.type === 'stage_started') return `## ${clock(e.at)} ${e.stageId}`
+      if (e.type === 'asked') return `**${clock(e.at)} You, to the assistant:** ${e.text}`
+      if (e.type === 'assistant') return `**${clock(e.at)} Assistant:** ${e.text}`
+      if (e.type === 'decided') return `${clock(e.at)} You ${TOOK[e.how]} the assistant's change ${e.id} to ${e.path}.`
       if (e.type === 'said') return `**${clock(e.at)} ${e.who === 'you' ? 'You' : 'Interviewer'}:** ${e.text}`
+      if (e.type === 'board') return drawn.get(e.id)!.length ? `${clock(e.at)} On the whiteboard:\n\n\`\`\`diff\n${drawn.get(e.id)!.join('\n')}\n\`\`\`` : null
       if (e.type === 'run') return `${clock(e.at)} You ran the code: ${e.result.phase} ${e.result.ok ? 'worked' : e.result.code === null ? 'was stopped' : 'failed'}.`
       return null
     }),
   )
 }
 
-export const blocks = (parts: (string | null | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`
+export const blocks = (parts: (string | null | false | undefined)[]) => `${parts.filter(Boolean).join('\n\n')}\n`
 
 const length = (minutes: number) => (minutes < 1 ? 'under a minute' : `${Math.round(minutes)} min`)
 
-export function quote({ at, kind, quote }: Evidence): string {
+export function quote({ at, kind, quote, assistant }: Evidence): string {
+  if (assistant === 'asked') return `> ${quote.replaceAll('\n', '\n> ')} (${clock(at)}, typed to the assistant)`
+  if (assistant) return `At ${clock(at)}, by the assistant:\n\n${fenced(quote)}`
   if (kind === 'words') return `> ${quote.replaceAll('\n', '\n> ')} (${clock(at)})`
+  if (kind === 'board') return `On the whiteboard at ${clock(at)}:\n\n${asList(quote)}`
   return `At ${clock(at)}:\n\n${fenced(quote)}`
 }
+
+const asList = (lines: string) => lines.replace(/^(?=.)/gm, '- ')
 
 function fenced(code: string): string {
   const longest = Math.max(2, ...[...code.matchAll(/`+/g)].map((m) => m[0].length))

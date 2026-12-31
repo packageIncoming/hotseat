@@ -1,0 +1,34 @@
+title: Kept for years
+target_minute: 58
+say: >-
+  One thing is still missing. Every order and every answer has to be kept for years, with the time it happened. That has to work even
+  when the machine burns down. How do you do that, and what does it cost the orders?
+answers:
+  - key: delay
+    about: How soon it has to be safe
+    answer: As soon as you can, as long as the orders stay inside their ten microseconds. Tell me what you get.
+  - key: volume
+    about: How much it is in a day
+    answer: Five hundred orders a second for six and a half hours. The rest you can work out.
+  - key: used_for
+    about: What it's used for
+    answer: Someone looks up a single order a few times a month. And the people who watch the rules can ask for any of it.
+  - key: clock
+    about: How exact the times have to be
+    answer: A microsecond.
+check:
+  ask: The machine burns down right now. What is gone for good, and what can you still get back from somewhere?
+  expect: >-
+    Gone is what was still only in that machine: between the moment it happened and the moment another machine had it. With a hand-over in
+    memory and a separate thread that sends it on, that is some microseconds up to milliseconds, and it helps to say how many messages
+    that is. A bad millisecond is up to two hundred orders and what came back for
+    them, one in the busiest second on average about twenty. What the exchange got or sent can be asked for there. What
+    our own checks refused, or what never left, is nowhere else. Any choice is fine as long as they say what it can lose. Waiting for the
+    second machine before the order goes out loses nothing, and costs a trip there and back of several microseconds. A log on a disk of
+    the same machine doesn't help when it burns.
+probes:
+  - If the thread that sends orders also writes the log, ask what happens to orders when the disk is slow for a moment.
+  - If another thread writes it, ask what happens when that one falls behind and the memory between them is full.
+  - If they wait for the second machine, ask how long, and what they do when that machine doesn't answer.
+  - If they take the time in the thread that writes the log, ask whose time that is.
+  - If they don't bring up how much it is, ask how big one year of it gets.

@@ -1,5 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
+import { isOpen } from '../onsite/plan.ts'
+import type { Onsite, Scorecard } from '../onsite/types.ts'
 import type { SessionPatterns } from '../progress/types.ts'
 import { rematchMarkdown } from '../rematch/markdown.ts'
 import type { Rematch } from '../rematch/types.ts'
@@ -7,7 +9,8 @@ import type { SessionEvent } from '../session/types.ts'
 import { reportMarkdown, transcriptMarkdown } from './markdown.ts'
 import type { Report } from './types.ts'
 
-// The title comes with the report.
+// The title comes with the report. For a round of an onsite that is still going, neither title nor score
+// comes before the last round, wherever sessions are listed.
 export type SessionSummary = { id: string; packTitle: string | null; date: string; score: number | null }
 
 type Started = Extract<SessionEvent, { type: 'started' }>
@@ -28,6 +31,11 @@ export type Store = {
   // Saved when the session starts, and again once it has been gone over, after the report.
   saveRematch(id: string, rematch: Rematch): void
   list(): SessionSummary[]
+  // Newest first. Each has a folder next to the sessions it ties together.
+  onsites(): Onsite[]
+  saveOnsite(onsite: Onsite): void
+  scorecard(onsiteId: string): Scorecard | null
+  saveScorecard(onsiteId: string, scorecard: Scorecard): void
   folder(id: string): string
 }
 
@@ -136,20 +144,46 @@ export function openStore(dir: string): Store {
 
   function list(): SessionSummary[] {
     if (!existsSync(dir)) return []
+    const sealed = new Set(onsites().filter((one) => isOpen(one)).flatMap(({ rounds }) => rounds.map(({ sessionId }) => sessionId)))
     return readdirSync(dir)
       .filter((id) => existsSync(join(dir, id, 'events.jsonl')))
       .sort()
       .reverse()
       .flatMap((id): SessionSummary[] => {
-        const graded = report(id)
+        const graded = sealed.has(id) ? null : report(id)
         if (graded) return [{ id, packTitle: graded.packTitle, date: graded.date, score: graded.score }]
         const date = started(id)?.date
         return date ? [{ id, packTitle: null, date, score: null }] : []
       })
   }
 
-  return { create, append, events, started, report, saveReport, patterns, savePatterns, rematch, saveRematch, list, folder }
+  function onsites(): Onsite[] {
+    if (!existsSync(dir)) return []
+    return readdirSync(dir)
+      .filter((id) => id.endsWith(ONSITE))
+      .sort()
+      .reverse()
+      .flatMap((id): Onsite[] => read(id, 'onsite.json') ?? [])
+  }
+
+  function saveOnsite(onsite: Onsite): void {
+    mkdirSync(folder(onsite.id), { recursive: true })
+    write(onsite.id, 'onsite.json', onsite)
+  }
+
+  function scorecard(onsiteId: string): Scorecard | null {
+    return read(onsiteId, 'scorecard.json')
+  }
+
+  function saveScorecard(onsiteId: string, card: Scorecard): void {
+    write(onsiteId, 'scorecard.json', card)
+  }
+
+  return { create, append, events, started, report, saveReport, patterns, savePatterns, rematch, saveRematch, list, onsites, saveOnsite, scorecard, saveScorecard, folder }
 }
+
+// How the folder of an onsite ends. In front of it is a name from create().
+export const ONSITE = '_onsite'
 
 // Sessions from before December 31, 2026 say style where it now says persona, and Rude had another name.
 const RENAMED: Record<string, string> = { asshole: 'rude', Asshole: 'Rude' }
