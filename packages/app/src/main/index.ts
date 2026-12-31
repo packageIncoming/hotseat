@@ -28,7 +28,19 @@ import * as resume from './resume.ts'
 import { makeFolders, readSettings, saveSettings } from './settings.ts'
 import * as themes from './themes.ts'
 
+const CRASHED_AGAIN_MS = 10_000
+
 let window: BrowserWindow | null = null
+let crashedAt = 0
+
+// The interview that was going on is saved, and the first page, where it can be graded, comes back. A
+// page that is gone again right away would only go on crashing.
+async function afterCrash() {
+  const again = Date.now() - crashedAt < CRASHED_AGAIN_MS
+  crashedAt = Date.now()
+  await interview.abandonInterview()
+  if (!again && window && !window.isDestroyed()) window.webContents.reload()
+}
 
 function createWindow(backgroundColor: string) {
   window = new BrowserWindow({
@@ -51,7 +63,7 @@ function createWindow(backgroundColor: string) {
     },
   })
   window.once('ready-to-show', () => window?.show())
-  window.webContents.on('render-process-gone', () => void interview.abandonInterview())
+  window.webContents.on('render-process-gone', () => void afterCrash())
   making.askBeforeClosing(window)
   personas.askBeforeClosing(window)
   window.on('closed', () => (window = null))
