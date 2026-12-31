@@ -1183,7 +1183,13 @@ textarea.entry {
     overflow: visible;
   }
 
-  .side > .floor {
+  .side > .side-top {
+    flex: none;
+    overflow: visible;
+  }
+
+  /* In the sound check, the chair shows that you are heard. */
+  .side > .floor:not(:has(.level)) {
     display: none;
   }
 
@@ -1242,7 +1248,8 @@ textarea.entry {
 
   .set-one,
   .fit .set-one {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    max-width: 100%;
     margin: -1.5px 0 0 -1.5px;
     border-radius: 0;
   }
