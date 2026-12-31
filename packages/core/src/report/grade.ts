@@ -102,7 +102,7 @@ function nothingToJudge(pack: Pack): Judged {
     bugs: [],
     asked: [],
     fix: 'Say something out loud from the first question on, even if you are not sure of it. If you did, the app could not hear you, so check your microphone before the next one.',
-    summary: 'The session ended before anything from you was heard or written. There is no score, because there is nothing to grade.',
+    summary: 'The session ended before anything from you was heard or written, so there is nothing to grade.',
   }
 }
 

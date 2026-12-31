@@ -25,7 +25,9 @@ const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eig
 // `children` go after the bugs.
 export function ReportView({ report, children }: { report: Report; children?: ReactNode }) {
   const { areas, stages, bugs, code = [], neverAsked, why, written } = report
-  const allWeight = areas.reduce((sum, area) => sum + (area.level ? area.weight : 0), 0)
+  const judged = areas.filter(({ level }) => level)
+  const leftOut = areas.filter(({ level }) => !level)
+  const allWeight = judged.reduce((sum, area) => sum + area.weight, 0)
   // A round that is only talk has no hidden tests to say anything about.
   const tested = stages.some((stage) => stage.tests)
   return (
@@ -34,30 +36,38 @@ export function ReportView({ report, children }: { report: Report; children?: Re
       <section className="report-part">
         <h2>Area by area</h2>
         {written && <p>{written}</p>}
-        {areas.map((area) => (
+        {judged.map((area) => (
           <Row
             key={area.id}
             mark={
-              area.level === null ? (
+              <>
+                <strong>{area.score!.toFixed(1)}</strong>
                 <span>
-                  <NotRun />
-                  Not in the score
+                  <Disc full={LEVELS[area.level!].full} />
+                  {LEVELS[area.level!].word}
                 </span>
-              ) : (
-                <>
-                  <strong>{area.score!.toFixed(1)}</strong>
-                  <span>
-                    <Disc full={LEVELS[area.level].full} />
-                    {LEVELS[area.level].word}
-                  </span>
-                  <span>{Math.round((100 * area.weight) / allWeight)}% of the score</span>
-                </>
-              )
+                <span>{Math.round((100 * area.weight) / allWeight)}% of the score</span>
+              </>
             }
           >
             <h4>{area.name}</h4>
             <p>{area.why}</p>
             <Quotes list={area.evidence} />
+          </Row>
+        ))}
+        {/* The same thing often kept several from coming up. */}
+        {[...new Set(leftOut.map(({ why }) => why))].map((reason) => (
+          <Row
+            key={reason}
+            mark={
+              <span>
+                <NotRun />
+                Not in the score
+              </span>
+            }
+          >
+            <h4>{leftOut.filter((area) => area.why === reason).map(({ name }) => name).join(', ')}</h4>
+            <p>{reason}</p>
           </Row>
         ))}
       </section>

@@ -22,7 +22,7 @@ const OWN_CODE: Rubric['areas'][number] = {
   weight: 4,
   levels: {
     miss: 'For no piece that was on the screen did they say anything about what it does that fits the lines.',
-    thin: 'Said something that fits, but got fewer than half of the pieces right. A piece is right if they said what goes in, what is done with it and what comes of it, and nothing they said about it goes against its lines, unless they put that right before anybody asked.',
+    thin: 'Said something that fits, but got fewer than half of the pieces right. A piece is right if they said what goes in, what is done with it and what comes of it, small steps left out or not. It is not right if something they said about it goes against its lines and they were still holding on to it after the first question about that.',
     solid:
       'Got at least half of the pieces right. Another one was not, or they never said both why a piece is done the way it is and what would break it.',
     strong: 'Got every piece right, and for at least one said both why it is done the way it is and what would break it.',
@@ -47,11 +47,11 @@ const AREAS: (Omit<Rubric['areas'][number], 'id' | 'weight'> & { id: keyof Weigh
     name: 'Design and cost',
     levels: {
       miss: 'Gave no reason for any choice they made, even after being asked why.',
-      thin: 'Gave a reason for at least one choice, but never said what else could have been done and why it was not.',
+      thin: 'Gave a reason for at least one choice, but for none that is really in what they built did they name another way to do it and say what speaks for one over the other.',
       solid:
-        'For at least one choice, said what else could have been done and why it was not. In half of the topics they reached or more that was missing, or they never named anything that their own choice costs.',
+        'For at least one choice that is really in what they built, named another way to do it and said what speaks for one over the other. In half of the topics they reached or more that was missing, or they never named anything that their own choice costs.',
       strong:
-        'In more than half of the topics they reached, said for one choice what else could have been done and why it was not, and for at least one of those choices named something that it costs.',
+        'Did that for one choice in more than half of the topics they reached, and for at least one of those choices named something that it costs.',
     },
   },
   {
