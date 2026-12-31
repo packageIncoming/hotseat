@@ -72,10 +72,10 @@ const BEFORE: State = {
   problem: null,
 }
 
-function reduce(state: State, update: SessionUpdate | { type: 'dismissed' }): State {
+function reduce(state: State, update: (SessionUpdate & { at?: number }) | { type: 'dismissed' }): State {
   switch (update.type) {
     case 'started':
-      return { ...state, startedAt: update.startedAt, minutes: update.minutes, doing: 'listening' }
+      return { ...state, startedAt: update.at!, minutes: update.minutes, doing: 'listening' }
     case 'statement':
       return { ...state, parts: [...state.parts, withoutTitle(update.markdown)] }
     case 'hearing':
@@ -194,7 +194,7 @@ export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Pr
         case 'ended':
           return onEnded()
         case 'started':
-          record(update.startedAt).catch(unrecorded)
+          record(performance.now()).catch(unrecorded)
           pad.current?.load(update.files, update.open)
           if (update.own) {
             reader.current?.load(update.own)
@@ -213,7 +213,8 @@ export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Pr
           printOutput(null)
           break
       }
-      dispatch(update)
+      // The time that is left is counted from here with a clock that can't be set.
+      dispatch(update.type === 'started' ? { ...update, at: performance.now() } : update)
       assistant.hear(update)
     })
     listen((pcm) => {
@@ -425,9 +426,9 @@ type Time = { startedAt: number | null; minutes: number }
 
 // Seconds left, or null before it starts. Only what shows it is drawn again as it changes.
 function useLeft({ startedAt, minutes }: Time) {
-  const [now, setNow] = useState(Date.now)
+  const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500)
+    const timer = setInterval(() => setNow(performance.now()), 500)
     return () => clearInterval(timer)
   }, [])
   return startedAt === null ? null : Math.max(0, minutes * 60 - Math.max(0, Math.floor((now - startedAt) / 1000)))

@@ -25,7 +25,10 @@ import { messageOf, type Outcome, Utterance } from './utterance.ts'
 
 const TICK_MS = 250
 const HOLD_MS = 100
-const SNAPSHOT_MS = 10_000
+// A crash takes no more than this with it.
+const SAVE_MS = 2_000
+// Until something else happens, or for this long, what is saved goes on the same entry of the record.
+const ENTRY_MS = 30_000
 // Speech recognition went quiet in the middle of an utterance and never finished it. It finishes
 // real words within 1.5 s of silence, so what is left is a noise it took for a word.
 const LOST_WORDS_MS = 2_000
@@ -120,16 +123,12 @@ type Answer =
 
 const SILENT: Answer = { kind: 'silent', words: false, line: 'silent', told: [], note: null, now: false, asked: false }
 
-// The computer can put its clock back in the middle, when it checks the time online. In here time only goes on,
-// or for as long as that was, nothing would be saved and nobody would speak up.
+// The computer can set its clock in the middle, when it checks the time online. This one can't be set, or an
+// hour ahead would end the interview and an hour back would keep it from saving and speaking up.
 function systemClock(): Clock {
-  let last = 0
-  let behind = 0
+  const began = Date.now() - performance.now()
   return {
-    now() {
-      behind += Math.max(0, last - (Date.now() + behind))
-      return (last = Date.now() + behind)
-    },
+    now: () => began + performance.now(),
     after(ms, fn) {
       const timer = setTimeout(fn, ms)
       return () => clearTimeout(timer)
@@ -220,6 +219,11 @@ class Session implements SessionControls {
   // The whiteboard
   #board: Board = []
   #savedBoard: Board = []
+  // The whiteboard before its open entry, and as it was when the half that reads last heard of it.
+  #boardBefore: Board = []
+  #toldBoard: Board = []
+  // The entries that can still change, by the path of the file. The whiteboard has none.
+  #entries = new Map<string, { id: string; since: number }>()
   // As it was when the interviewer last said something.
   #spokenBoard: Board = []
   #picture: string | null = null
@@ -286,8 +290,8 @@ class Session implements SessionControls {
     const { id, hash, meta } = this.#pack
     const now = this.#clock.now()
     this.#startedAt = this.#lastHeardAt = this.#lastSpokeAt = this.#savedAt = this.#lastLookAt = now
-    this.#event({ type: 'started', packId: id, packHash: hash, personaId: this.#persona.id, date: new Date(now).toISOString() })
-    this.#update({ type: 'started', startedAt: now, minutes: meta.minutes, files: this.#texts(), open: meta.code?.open ?? null, own: this.#pack.own?.files ?? null })
+    this.#event({ type: 'started', packId: id, packHash: hash, personaId: this.#persona.id, date: new Date().toISOString() })
+    this.#update({ type: 'started', minutes: meta.minutes, files: this.#texts(), open: meta.code?.open ?? null, own: this.#pack.own?.files ?? null })
     this.#speakerHistory.push({ role: 'user', content: '(The interview begins.)' })
     this.#readerHistory.push({
       role: 'user',
@@ -429,7 +433,7 @@ class Session implements SessionControls {
       const quietMs = now - Math.max(this.#question.askedAt, this.#lastHeardAt)
       if (quietMs >= STALE_QUESTION_MS * pace) this.#question = null
     }
-    if (now - this.#savedAt >= SNAPSHOT_MS) this.#snapshot()
+    if (now - this.#savedAt >= SAVE_MS) this.#save()
 
     if (!this.#closing && now - this.#startedAt >= minutes * 60_000) {
       this.#runOut()
@@ -1382,23 +1386,47 @@ class Session implements SessionControls {
   }
 
   #snapshot(): void {
+    this.#save()
+    this.#snapshotBoard()
+  }
+
+  #save(): void {
     this.#savedAt = this.#clock.now()
     for (const [path, file] of this.#files) {
       const text = textOf(file)
       if (this.#saved.get(path) === text) continue
       this.#saved.set(path, text)
-      this.#event({ type: 'code', id: `c${++this.#ids.code}`, path, text, authors: [...file.authors] })
+      this.#event({ type: 'code', id: this.#entry(path) ?? this.#newEntry(path, `c${++this.#ids.code}`), path, text, authors: [...file.authors] })
     }
-    this.#snapshotBoard()
+    this.#saveBoard()
+  }
+
+  // The one it was saved under last, as long as nothing else has happened since.
+  #entry(name: string): string | undefined {
+    const open = this.#entries.get(name)
+    return open && this.#clock.now() - open.since < ENTRY_MS ? open.id : undefined
+  }
+
+  #newEntry(name: string, id: string): string {
+    this.#entries.set(name, { id, since: this.#clock.now() })
+    return id
   }
 
   // Also right before anything that is said, since what they mean is what was on it then.
   #snapshotBoard(): void {
-    const change = changeOf(this.#savedBoard, this.#board)
-    if (!change.set.length && !change.gone.length) return
-    this.#event({ type: 'board', id: `b${++this.#ids.board}`, ...change })
-    const changes = changesIn(this.#savedBoard, this.#board)
+    this.#saveBoard()
+    const changes = changesIn(this.#toldBoard, this.#board)
     if (changes.length) this.#readerBacklog.push(`On the whiteboard:\n${changes.join('\n')}`)
+    this.#toldBoard = this.#board
+  }
+
+  #saveBoard(): void {
+    const { set, gone } = changeOf(this.#savedBoard, this.#board)
+    if (!set.length && !gone.length) return
+    const open = this.#entry('')
+    if (!open) this.#boardBefore = this.#savedBoard
+    // An entry says what changed since the one before it, however often it is saved.
+    this.#event({ type: 'board', id: open ?? this.#newEntry('', `b${++this.#ids.board}`), ...changeOf(this.#boardBefore, this.#board) })
     this.#savedBoard = this.#board
   }
 
@@ -1427,6 +1455,7 @@ class Session implements SessionControls {
   }
 
   #event(event: WithoutAt<SessionEvent> & { at?: number }): void {
+    if (event.type !== 'code' && event.type !== 'board') this.#entries.clear()
     if (!this.#ended) this.#onEvent({ ...event, at: event.at ?? this.#clock.now() - this.#startedAt })
   }
 

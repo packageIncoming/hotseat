@@ -14,7 +14,7 @@ const SETTLED_MS = 1000
 
 type Heard = { from: number; samples: Int16Array }
 
-// Both voices as one track, where every moment is as far in as it was after `startedAt`. `save` gets
+// Both voices as one track, where every moment is as far in as it was after `startedAt`, by performance.now. `save` gets
 // a second of it at a time, and what it got so far is a whole file.
 export function createRecorder(startedAt: number, save: (sound: Uint8Array) => void, onFail: (error: Error) => void) {
   const page = createOgg()
@@ -74,7 +74,7 @@ export function createRecorder(startedAt: number, save: (sound: Uint8Array) => v
   }
 
   const working = () => encoder.state === 'configured'
-  const sampleNow = () => ((Date.now() - startedAt) * VOICE_RATE) / 1000
+  const sampleNow = () => ((performance.now() - startedAt) * VOICE_RATE) / 1000
 
   return {
     // The next piece from the microphone.
@@ -83,7 +83,7 @@ export function createRecorder(startedAt: number, save: (sound: Uint8Array) => v
       encode(new Int16Array(pcm.buffer, pcm.byteOffset, pcm.byteLength >> 1))
       // Sound goes missing while the computer sleeps or is too busy. Pieces can also just be handled
       // late, many at once, so only what stays missing for a second counts.
-      const now = Date.now()
+      const now = performance.now()
       if (missingMs === Infinity) since = now
       missingMs = Math.min(missingMs, now - startedAt - pieces * PIECE_MS)
       if (now - since < SETTLED_MS) return

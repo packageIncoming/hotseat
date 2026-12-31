@@ -115,7 +115,7 @@ export type Typing = {
 
 // What the screen is told.
 export type SessionUpdate =
-  | { type: 'started'; startedAt: number; minutes: number; files: Record<string, string>; open: string | null; own: Record<string, string> | null }
+  | { type: 'started'; minutes: number; files: Record<string, string>; open: string | null; own: Record<string, string> | null }
   // The interviewer talks about these lines of their own code now.
   | ({ type: 'shown' } & Lines)
   // One for each stage as it starts. What a stage is called comes with the report.

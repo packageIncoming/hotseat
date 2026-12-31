@@ -61,9 +61,10 @@ export function reportMarkdown(report: Report): string {
 const TOOK = { accepted: 'took', edited: 'changed and took', rejected: 'turned down' }
 
 export function transcriptMarkdown(events: SessionEvent[]): string {
-  const drawn = boardEntries(events)
+  const all = inOrder(events)
+  const drawn = boardEntries(all)
   return blocks(
-    inOrder(events).map((e) => {
+    all.map((e) => {
       if (e.type === 'stage_started') return `## ${clock(e.at)} ${e.stageId}`
       if (e.type === 'asked') return `**${clock(e.at)} You, to the assistant:** ${e.text}`
       if (e.type === 'assistant') return `**${clock(e.at)} Assistant:** ${e.text}`
