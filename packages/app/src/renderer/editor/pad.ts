@@ -110,7 +110,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     else for (const { range, text } of event.changes) report(file, { who, ...pick(range), text })
     remember(file)
     mark(file)
-    if (last?.file === file && last.written && file.model.getDecorationRange(last.spot)?.isEmpty()) {
+    if (last?.file === file && !withoutTheirs(last)) {
       last = null
       look()
       hooks.changed()
@@ -370,6 +370,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
       done.file.model.pushStackElement()
       if (last) last.file.model.deltaDecorations([last.spot], [])
       last = { file: done.file, spot: done.spot, replaced: done.replaced, written: done.written + done.ending }
+      if (!withoutTheirs(last)) last = null
       mark(done.file)
     }
     hooks.typed({ id: done.typing.id, got: !done.started ? 'nothing' : done.left.length ? 'part' : 'all' })
@@ -384,30 +385,38 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     // Half a line wouldn't compile, so the rest goes in at once.
     if (job?.started && isInPlace(job)) {
       const rest = job.left.splice(0).join('')
-      write(job, Range.fromPositions(penOf(job)), rest)
+      if (rest) write(job, Range.fromPositions(penOf(job)), rest)
       job.written += rest
     }
     finish()
   }
 
+  // What is left when the interviewer's lines go: what they took the place of, and lines that the
+  // candidate wrote in between. Null when something else has come to stand there.
+  function withoutTheirs({ file: { model, code }, spot, replaced, written }: NonNullable<typeof last>) {
+    const range = model.getDecorationRange(spot)
+    if (!range || (written && range.isEmpty())) return null
+    const theirs = new Set(['', ...written.split('\n').map((line) => line.trim())])
+    const now = model.getValueInRange(range)
+    const others = now.split('\n').flatMap((text, i) => (theirs.has(text.trim()) ? [] : [{ text, line: range.startLineNumber + i }]))
+    if (others.some(({ text, line }) => code.authors[line - 1] !== 'you' || text !== model.getLineContent(line))) return null
+    const own = others.map(({ text }) => text)
+    return { range, text: replaced || !now.endsWith('\n') ? [replaced, ...own].join('\n') : own.map((line) => `${line}\n`).join('') }
+  }
+
   function undoTheirs() {
     stopTyping()
     if (!last) return
-    const { file, spot, replaced, written } = last
-    const range = file.model.getDecorationRange(spot)
+    const { file, spot } = last
+    const left = withoutTheirs(last)
     last = null
-    if (range) {
+    if (left) {
       show(file.path)
-      // Lines that they wrote in between stay.
-      const theirs = new Set(written.split('\n').map((line) => line.trim()))
-      const now = file.model.getValueInRange(range)
-      const own = now.split('\n').filter((line, i) => /\S/.test(line) && file.code.authors[range.startLineNumber - 1 + i] === 'you' && !theirs.has(line.trim()))
-      const text = replaced || !now.endsWith('\n') ? [replaced, ...own].join('\n') : own.map((line) => `${line}\n`).join('')
       file.model.pushStackElement()
-      putIn('you', file, range, text)
+      putIn('you', file, left.range, left.text)
       file.model.pushStackElement()
       file.model.deltaDecorations([spot], [])
-      code.revealPositionInCenterIfOutsideViewport(range.getStartPosition())
+      code.revealPositionInCenterIfOutsideViewport(left.range.getStartPosition())
     }
     unseen = false
     placeFlag()
