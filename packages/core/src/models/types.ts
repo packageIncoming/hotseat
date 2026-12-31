@@ -14,6 +14,8 @@ export type Prompt = {
   system: string
   // Grows by appending where possible, so earlier parts stay cached.
   messages: { role: 'user' | 'assistant'; content: string }[]
+  // PDFs, read before the first message. For `json` only.
+  documents?: { title: string; pdf: Uint8Array }[]
   // How hard to think, when the role's own setting takes too long for someone who is waiting.
   effort?: 'low' | 'medium' | 'high'
 }

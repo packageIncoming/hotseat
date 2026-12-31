@@ -3,15 +3,18 @@ import { useEffect, useState } from 'react'
 import type { Making } from '../../shared/api.ts'
 import { Disc, Floor, Length, MyChair, Nav, Slab, Split, Title } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
-import { TAKES, hasCode, kindIn, levelOf, stepsFor } from './choices.ts'
+import { FROM_FILES_TAKES, TAKES, hasCode, kindIn, lastChoices, levelOf, rememberChoices, stepsFor } from './choices.ts'
 import { HalfBuilt } from './HalfBuilt.tsx'
 import { MakeForm } from './MakeForm.tsx'
+import { ProjectsForm } from './ProjectsForm.tsx'
 import { useElapsed, useMaking } from './useMaking.ts'
 import './make.css'
 
 type Props = {
   // Fills the description, for someone who comes from a weak point.
   about?: string
+  // For someone who comes to be asked about their own projects.
+  projects?: boolean
   onBack(): void
   onSit(packId: string): void
 }
@@ -21,9 +24,10 @@ export function MakePage(props: Props) {
   return making === undefined ? null : <Current {...props} making={making} />
 }
 
-function Current({ about, onBack, onSit, making }: Props & { making: Making | null }) {
-  // Whoever comes with a weak point wants a new one, not to hear how the last one went.
-  const [old] = useState(about !== undefined && making?.result ? making : null)
+function Current({ about, projects = false, onBack, onSit, making }: Props & { making: Making | null }) {
+  // Whoever comes with a weak point or their own projects wants a new one, not to hear how the last one went.
+  const [old] = useState((about !== undefined || projects) && making?.result ? making : null)
+  const [own, setOwn] = useState(projects || (about === undefined && making?.fromFiles === true))
   const [stopped, setStopped] = useState<string | null>(null)
   const now = making === old ? null : making
 
@@ -31,7 +35,7 @@ function Current({ about, onBack, onSit, making }: Props & { making: Making | nu
 
   if (now && !now.result) {
     const stop = () => {
-      setStopped(now.request.about)
+      if (!now.fromFiles) setStopped(now.request.about)
       dismiss()
     }
     return <Waiting making={now} onStop={stop} onBack={onBack} />
@@ -44,11 +48,24 @@ function Current({ about, onBack, onSit, making }: Props & { making: Making | nu
     }
     return <Ready id={id} onSit={sit} onAnother={dismiss} />
   }
+  const failure = now?.result && !now.result.ok && now.fromFiles === own ? now.result.reason : null
+  if (own) {
+    return (
+      <ProjectsForm
+        failure={failure}
+        onKind={(type) => {
+          rememberChoices({ ...lastChoices(), type })
+          setOwn(false)
+        }}
+      />
+    )
+  }
   return (
     <MakeForm
-      text={now?.request.about ?? stopped ?? about ?? ''}
-      failure={now?.result && !now.result.ok ? now.result.reason : null}
+      text={(now?.fromFiles ? null : now?.request.about) ?? stopped ?? about ?? ''}
+      failure={failure}
       textFirst={about !== undefined}
+      onProjects={() => setOwn(true)}
     />
   )
 }
@@ -56,7 +73,7 @@ function Current({ about, onBack, onSit, making }: Props & { making: Making | nu
 function Waiting({ making, onStop, onBack }: { making: Making; onStop(): void; onBack(): void }) {
   const elapsed = useElapsed(making.startedAt)
   const [stopping, setStopping] = useState(false)
-  const steps = stepsFor(making.request.type)
+  const steps = stepsFor(making.request.type, making.fromFiles)
   const at = steps.findIndex(({ covers }) => covers.includes(making.step))
 
   function stop() {
@@ -73,7 +90,7 @@ function Waiting({ making, onStop, onBack }: { making: Making; onStop(): void; o
           <div className="side-top">
             <h2 className="make-elapsed">{elapsed} so far</h2>
             <p>
-              It takes {TAKES.minutes}. It keeps going if you leave this page or sit another interview, and it joins your list when it's ready.
+              It takes {(making.fromFiles ? FROM_FILES_TAKES : TAKES).minutes}. It keeps going if you leave this page or sit another interview, and it joins your list when it's ready.
               Closing Hotseat stops it.
             </p>
           </div>
@@ -93,7 +110,7 @@ function Waiting({ making, onStop, onBack }: { making: Making; onStop(): void; o
       >
         Making your interview
       </Title>
-      <p className="lead pad">{inWords(making.request)}</p>
+      <p className="lead pad">{making.fromFiles ? `Your projects, ${making.request.minutes} minutes.` : inWords(making.request)}</p>
       <ol className="make-steps">
         {steps.map(({ doing, done, about }, i) => (
           <li key={doing} className={i < at ? 'done' : i === at ? 'now' : 'next'} aria-current={i === at ? 'step' : undefined}>
@@ -161,7 +178,7 @@ function Ready({ id, onSit, onAnother }: { id: string; onSit(): void; onAnother(
       <div className="list make-made">
         <div className="list-row">
           <div>
-            <h3>{kindIn(card.type, card.language)}</h3>
+            <h3>{card.projects ? 'Your projects' : kindIn(card.type, card.language)}</h3>
             <small>{code ? `${card.statement === 'shown' ? 'Problem on screen' : 'Spoken only'}${card.pair ? ', pairing' : ''}` : 'No code'}</small>
           </div>
           <Length minutes={card.minutes} />
@@ -170,8 +187,14 @@ function Ready({ id, onSit, onAnother }: { id: string; onSit(): void; onAnother(
       </div>
       <div className="make-about lead">
         {code && <p>Its own answers pass every hidden test, and wrong ones fail.</p>}
-        <p>It was read through from the start, looking for anything unclear.</p>
-        <p>What it's about stays hidden until you sit down, and its name until your report. From now on it's in your list.</p>
+        {card.projects ? (
+          <p>What they'll ask stays hidden until you sit down. From now on it's in your list as “Your projects”.</p>
+        ) : (
+          <>
+            <p>It was read through from the start, looking for anything unclear.</p>
+            <p>What it's about stays hidden until you sit down, and its name until your report. From now on it's in your list.</p>
+          </>
+        )}
         <button className="btn" onClick={onAnother}>
           Make another
         </button>

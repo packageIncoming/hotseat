@@ -10,7 +10,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { join } from 'node:path'
-import type { Api, KeyName } from '../shared/api.ts'
+import type { Api, KeyName, Making } from '../shared/api.ts'
 import type { Reply } from '../shared/reply.ts'
 import * as interview from './interview.ts'
 import { lookForKeyring, readKey, saveKey } from './keys.ts'
@@ -20,6 +20,7 @@ import { isOurs, lockNavigation, PAGE, registerScheme, servePage } from './page.
 import { packEntries } from './packs.ts'
 import * as personas from './personas.ts'
 import { practise, progress, progressSoFar } from './progress.ts'
+import * as resume from './resume.ts'
 import { makeFolders, readSettings, saveSettings } from './settings.ts'
 import * as themes from './themes.ts'
 
@@ -62,6 +63,10 @@ const needKey = async (name: KeyName) => {
   const key = await readKey(name)
   if (!key) throw new Error(`The ${name === 'anthropic' ? 'Anthropic' : 'ElevenLabs'} key can no longer be read. Enter it again.`)
   return key
+}
+
+const tellMaking = (now: Making | null) => {
+  if (window && !window.isDestroyed()) window.webContents.send('making', now)
 }
 
 type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode'> & { 'session.start': SessionControls['start'] }
@@ -116,10 +121,10 @@ const calls: Calls = {
     if (problem) throw new Error(`The folder could not be opened. ${problem}`)
   },
   languages: making.languages,
-  make: (request) =>
-    making.make(request, (now) => {
-      if (window && !window.isDestroyed()) window.webContents.send('making', now)
-    }),
+  make: (request) => making.make(request, tellMaking),
+  makeFromFiles: (asked) => making.makeFromFiles(asked, tellMaking),
+  keptResume: resume.keptResume,
+  forgetResume: resume.forgetResume,
   making: async () => making.current(),
   dismissMaking: making.dismiss,
   progress,

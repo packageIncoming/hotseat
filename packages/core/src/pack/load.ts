@@ -22,8 +22,8 @@ export async function loadPack(dir: string): Promise<LoadedPack> {
 }
 
 export function cardOf(pack: Pack): PackCard {
-  const { type, statement, pair, difficulty, minutes } = pack.meta
-  return { id: pack.id, type, language: languagesOf(pack.meta)[0] ?? null, statement, pair, difficulty, minutes }
+  const { type, projects = false, statement, pair, difficulty, minutes } = pack.meta
+  return { id: pack.id, type, projects, language: languagesOf(pack.meta)[0] ?? null, statement, pair, difficulty, minutes }
 }
 
 async function load(dir: string): Promise<LoadedPack> {
@@ -153,6 +153,7 @@ function checkCode(
   const reference = under('reference')
   const cases = stages.flatMap((stage, at) => casesOf(stage).map((one) => ({ ...one, at })))
 
+  if (get(meta, 'projects') === true && type !== 'behavioral') problems.push('pack.yaml: projects can only be true in a behavioral pack.')
   if (type === 'technical' || type === 'behavioral') {
     for (const field of ['code', 'tests']) {
       if (get(meta, field) !== undefined) problems.push(`pack.yaml: a ${type} pack has no ${field}. Remove it.`)

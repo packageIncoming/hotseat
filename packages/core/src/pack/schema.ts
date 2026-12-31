@@ -7,6 +7,8 @@ const text = z.string().trim().min(1)
 export const PackFile = z.strictObject({
   title: text,
   type: z.enum(['coding', 'technical', 'repo', 'behavioral']),
+  // Behavioral only. It is about what the person built, from their own resume and files.
+  projects: z.boolean().optional(),
   difficulty: z.enum(['easy', 'medium', 'hard']),
   minutes: z.number().int().min(5).max(180),
   statement: z.enum(['shown', 'spoken']),
@@ -109,6 +111,8 @@ export type Pack = {
 export type PackCard = {
   id: string
   type: PackMeta['type']
+  // About the person's own projects.
+  projects: boolean
   // The one it opens on. Null without code.
   language: Language | null
   statement: PackMeta['statement']

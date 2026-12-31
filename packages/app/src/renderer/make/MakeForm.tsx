@@ -2,7 +2,7 @@ import type { Language, PackRequest } from '@hotseat/core'
 import { useEffect, useRef, useState } from 'react'
 import { Chair, Choices as Choice, Disc, Field, Floor, MyChair, Nav, Slab, Split, Title } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
-import { FORMATS, HINTS, LANGUAGES, LENGTHS, LEVELS, PAIRING, TAKES, TYPES, hasCode, lastChoices, levelOf, rememberChoices, type Choices } from './choices.ts'
+import { FORMATS, HINTS, LANGUAGES, LENGTHS, LEVELS, KINDS, PAIRING, TAKES, hasCode, lastChoices, levelOf, rememberChoices, type Choices } from './choices.ts'
 import { Picture } from './Picture.tsx'
 
 function useForm(startText: string) {
@@ -46,9 +46,10 @@ type Props = {
   failure: string | null
   // For someone who comes with a text already written: it is what they need to see first.
   textFirst: boolean
+  onProjects(): void
 }
 
-export function MakeForm({ text, failure, textFirst }: Props) {
+export function MakeForm({ text, failure, textFirst, onProjects }: Props) {
   const form = useForm(text)
   const { choices, choose, code, installed, missing } = form
   const looking = !installed && !form.languageProblem
@@ -115,7 +116,7 @@ export function MakeForm({ text, failure, textFirst }: Props) {
           </div>
         )}
         {textFirst && poke}
-        <Choice label="What kind" options={TYPES} value={choices.type} onChange={(type) => choose({ type })} />
+        <Choice label="What kind" options={KINDS} value={choices.type} onChange={(kind) => (kind === 'projects' ? onProjects() : choose({ type: kind }))} />
         {code && (
           <>
             <div className="side-by-side">
@@ -165,7 +166,7 @@ function noteFor(missing: { language: boolean; about: boolean }, code: boolean, 
 }
 
 // A disc is an hour, as in the list of interviews.
-const Minutes = ({ children: minutes }: { children: number }) => (
+export const Minutes = ({ children: minutes }: { children: number }) => (
   <span className="make-minutes">
     {Array.from({ length: Math.ceil(minutes / 60) }, (_, i) => (
       <Disc key={i} full={Math.min(1, minutes / 60 - i)} />

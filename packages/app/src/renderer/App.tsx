@@ -18,7 +18,7 @@ import { Problems } from './parts.tsx'
 type Screen =
   | { at: 'home' }
   | { at: 'settings' }
-  | { at: 'make'; about?: string }
+  | { at: 'make'; about?: string; projects?: boolean }
   | { at: 'personas' }
   | { at: 'leetcode' }
   | { at: 'progress' }
@@ -82,6 +82,7 @@ export function App() {
             picked={picked}
             onPick={pick}
             onMake={() => setScreen({ at: 'make' })}
+            onProjects={() => setScreen({ at: 'make', projects: true })}
             onLeetcode={() => setScreen({ at: 'leetcode' })}
             onPersonas={() => setScreen({ at: 'personas' })}
             onSessions={() => setScreen({ at: 'sessions' })}
@@ -95,6 +96,7 @@ export function App() {
         return (
           <MakePage
             about={screen.about}
+            projects={screen.projects}
             onBack={home}
             onSit={(packId) => {
               setPicked({ ...picked, packId })

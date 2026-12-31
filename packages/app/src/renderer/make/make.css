@@ -4,6 +4,21 @@ textarea.make-words {
   min-height: 120px;
 }
 
+/* Long names stay inside, and the button keeps its place. */
+.make-files {
+  min-width: 0;
+}
+
+.make-files > div {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.make-files h4 {
+  overflow-wrap: anywhere;
+}
+
 .make-size {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);

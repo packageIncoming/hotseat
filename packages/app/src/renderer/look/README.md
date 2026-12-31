@@ -24,6 +24,7 @@ Two chairs facing each other. The h is yours. Theirs depends on who you picked. 
 | Pick one of a few | `<Choices label options value onChange>`. Real radios. `note` is a second line, `fit` for short words, `hideLabel` for filters |
 | Pick from a list | `<div className="list">` with `--columns` set, and `<PickRow>` for each line. `list-row` alone for a line that isn't picked. A button in a list: `className="list-row pickable"` with `aria-pressed` |
 | A field | `<Field label hint problem>{(props) => <input {...props} />}</Field>`. Same for `textarea` and `select` |
+| Files dropped in | `<div className="drop">`, and `over` while one is above it, with what goes there and a button to choose one |
 | Forms | `<form className="form">`, and `side-by-side` for two short ones |
 | Buttons | `className="btn"`. `btn main` only where there is no slab. `txt` for something small or somewhere to go. `buttons` around several |
 | How it went | `<Disc full tone>`. 1 good: held, passed, caught it. 0.5 warn: was told. 0 bad: slipped, failed, never knew. No tone for a level: 0, 0.25, 0.75, 1. `<NotRun />` for a test that never ran |

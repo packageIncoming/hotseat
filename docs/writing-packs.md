@@ -86,6 +86,7 @@ reached stay out of the report, so the pack can be taken again.
 |---|---|---|
 | `title` | text | A few plain words that don't give the problem away. The candidate first sees it in the report. |
 | `type` | `coding`, `technical`, `repo` or `behavioral` | Coding: a problem from a small start. Repo: dropped into code that already exists. Technical: talking only, nothing typed. System design is technical. Behavioral: talking only, about things the candidate has done. |
+| `projects` | `true`, optional | Only for the behavioral interviews that the app makes from somebody's resume. Leave it out. |
 | `difficulty` | `easy`, `medium` or `hard` | Easy: a prepared candidate finishes with time left. Medium: finishes just in time. Hard: most strong candidates don't finish the last stage. |
 | `minutes` | whole number, 5 to 180 | The whole interview. It ends at this time no matter what. |
 | `statement` | `shown` or `spoken` | Shown: every stage has a written `statement`, on the left of the screen. Spoken: no stage has one, and the candidate has only what they hear. |

@@ -108,21 +108,6 @@
   list-style: decimal;
 }
 
-.drop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 16px 20px;
-  border: 1.5px dashed var(--edge);
-  border-radius: var(--radius);
-}
-
-.drop.over {
-  border-color: var(--text);
-  background: var(--surface-4);
-}
-
 .persona-pace {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);

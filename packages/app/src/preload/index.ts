@@ -55,6 +55,9 @@ const api: Api = {
   showFolder: (sessionId) => ask('showFolder', sessionId),
   languages: () => ask('languages'),
   make: (request) => ask('make', request),
+  makeFromFiles: (asked) => ask('makeFromFiles', asked),
+  keptResume: () => ask('keptResume'),
+  forgetResume: () => ask('forgetResume'),
   making: () => ask('making'),
   dismissMaking: () => ask('dismissMaking'),
   onMaking(listener) {

@@ -80,6 +80,14 @@ Any interviewer works with any interview.
 
 Press **Make your own**, pick the kind, length and difficulty, and say what you want to get poked at. A model writes the whole interview, with solutions and hidden tests, and the app runs them until everything passes. That takes roughly 15 to 30 minutes and $2 to $5 on your Anthropic key, and you can close the page while it works. You aren't told what is in it.
 
+## Your own projects
+
+Press **Your own projects** to be asked about what you've built: why you did it that way, what broke, and what the numbers mean. Add your resume as a PDF, `.docx`, markdown or text file. If you want, also add a README or notes, and paste the posting of a job. Then pick your whole resume or one project, the length, and how technical it gets. It takes a few minutes, and by the prices on December 30, 2026 it should cost less than $1.
+
+The whole files are sent to Anthropic, which writes the questions. What it wrote, with lines from your resume in it, goes there again during the interview and for the report. ElevenLabs gets the questions and the names of your projects and tools. Your resume isn't kept unless you say so.
+
+The interviewer knows only what you gave it and what you say, so it can't check your story. It asks how things work until you run out of answers.
+
 ## LeetCode problems
 
 Press **LeetCode problem** to be interviewed on one, either one you look up or one drawn for you by topic, difficulty, acceptance rate, rating and whether you've solved it. You connect it with the session from your own browser, and the app shows you where to find it. LeetCode runs and judges the code from your account. It has no official way for other apps to do this, and its terms may not allow it, so that's your call.
@@ -105,15 +113,16 @@ Current prices: [Anthropic](https://platform.claude.com/docs/en/about-claude/pri
 | --- | --- |
 | Interviews you took: transcript, code, report | `Hotseat/sessions` in your home folder |
 | Interviews you added | `Hotseat/packs` in your home folder |
+| Your resume, if you keep it | `Hotseat/resume` in your home folder |
 | Interviewers you added | `Hotseat/personas` in your home folder |
 | Themes you made or added | `Hotseat/themes` in your home folder |
 | Settings and keys | `%APPDATA%\Hotseat` on Windows, `~/Library/Application Support/Hotseat` on macOS, `~/.config/Hotseat` on Linux |
 
-Your operating system encrypts the keys. If it can't, Hotseat refuses to save them. The first three folders can be changed in Settings.
+Your operating system encrypts the keys. If it can't, Hotseat refuses to save them. The folders for sessions, interviews and interviewers can be changed in Settings.
 
 ## What leaves your computer
 
-- To Anthropic: your code, the interview's files, the interviewer's description, what was said, and the output of your builds and tests.
+- To Anthropic: your resume and the other files and text you add for an interview about your projects, your code, the interview's files, the interviewer's description, what was said, and the output of your builds and tests.
 - To ElevenLabs: the sound from your microphone during an interview, a list of terms to listen for, and the words the interviewer speaks.
 - To LeetCode, only if you connect it: your session, your searches there, and your code. Running the code only tries it. When you say you're done, or the interview ends, it is submitted from your account.
 

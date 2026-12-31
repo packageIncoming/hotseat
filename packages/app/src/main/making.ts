@@ -1,8 +1,9 @@
-import { createModels, createShell, languagesIn, makePack, type Made, type PackRequest } from '@hotseat/core'
+import { createModels, createShell, languagesIn, makeFromProjects, makePack, PROJECTS_TITLE, type Made, type PackRequest } from '@hotseat/core'
 import { dialog, type BrowserWindow } from 'electron'
-import type { Making } from '../shared/api.ts'
+import type { AskAboutProjects, Making } from '../shared/api.ts'
 import { readKey } from './keys.ts'
 import { rememberAsked } from './packs.ts'
+import { readAsked } from './resume.ts'
 import { readSettings } from './settings.ts'
 
 type Listener = (making: Making | null) => void
@@ -24,36 +25,50 @@ function change(next: Making | null) {
   tell(next)
 }
 
-export async function make(request: PackRequest, onChange: Listener) {
+type Tools = Pick<Parameters<typeof makePack>[0], 'models' | 'packsDir' | 'signal'>
+type Write = (tools: Tools) => Promise<Made>
+
+const refuseSecond = () => {
   if (inProgress()) throw new Error('An interview is already being made. Wait until it is ready, or stop it first.')
-  stop = new AbortController()
-  tell = onChange
-  change({ request, step: 'planning', startedAt: new Date().toISOString(), result: null })
-  job = run(request, stop.signal)
 }
 
-async function run(request: PackRequest, signal: AbortSignal) {
-  const made = await write(request, signal).catch((error: Error): Made => ({ ok: false, reason: error.message }))
+export async function make(request: PackRequest, onChange: Listener) {
+  start(request, false, onChange, (tools) =>
+    makePack({ ...tools, request, shell: createShell(), onStep: (step) => change({ ...making!, step }) }),
+  )
+}
+
+export async function makeFromFiles(asked: AskAboutProjects, onChange: Listener) {
+  refuseSecond()
+  const request = await readAsked(asked)
+  const { minutes } = request
+  const kind: PackRequest = { type: 'behavioral', statement: 'spoken', pair: false, language: null, minutes, difficulty: 'medium', about: PROJECTS_TITLE }
+  start(kind, true, onChange, (tools) => makeFromProjects({ ...tools, request }))
+}
+
+function start(request: PackRequest, fromFiles: boolean, onChange: Listener, write: Write) {
+  refuseSecond()
+  stop = new AbortController()
+  tell = onChange
+  change({ request, fromFiles, step: 'planning', startedAt: new Date().toISOString(), result: null })
+  job = run(request, stop.signal, write)
+}
+
+async function run(request: PackRequest, signal: AbortSignal, write: Write) {
+  const made = await withTools(signal, write).catch((error: Error): Made => ({ ok: false, reason: error.message }))
   if (made.ok) {
     // Only a label in the list. The interview is fine without it.
-    await rememberAsked(made.id, request.about).catch(() => {})
+    if (!making!.fromFiles) await rememberAsked(made.id, request.about).catch(() => {})
     change({ ...making!, result: { ok: true, id: made.id } })
   }
   else change(signal.aborted ? null : { ...making!, result: made })
 }
 
-async function write(request: PackRequest, signal: AbortSignal): Promise<Made> {
+async function withTools(signal: AbortSignal, write: Write): Promise<Made> {
   const key = await readKey('anthropic')
   if (!key) return { ok: false, reason: 'The Anthropic key is missing or can no longer be read. Enter it again in Settings.' }
   const { models, packsDir } = await readSettings()
-  return makePack({
-    request,
-    models: createModels(key, models),
-    shell: createShell(),
-    packsDir,
-    signal,
-    onStep: (step) => change({ ...making!, step }),
-  })
+  return write({ models: createModels(key, models), packsDir, signal })
 }
 
 export async function dismiss() {

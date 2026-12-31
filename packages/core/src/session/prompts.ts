@@ -3,6 +3,7 @@ import type { Persona } from '../persona/persona.ts'
 import type { RunResult, TestResult } from '../run/types.ts'
 import { type CodeFile, numbered } from './code.ts'
 import type { Kind } from './directive.ts'
+import { NOTES_ON_PROJECTS, RULES_FOR_PROJECTS, TALKING_ABOUT_PROJECTS } from './projects.ts'
 import type { Note } from './types.ts'
 
 // ---- The half that talks
@@ -116,7 +117,7 @@ export function speakerSystem(pack: Pack, persona: Persona): string {
 You play a character, described at the end. The character decides how you sound: mood, words, language, what you pick at, how hard you push. The rules before it decide everything else, and they are the same for every character.
 
 # This interview
-${KIND[meta.type]} ${meta.minutes} minutes.
+${kindOf(meta)} ${meta.minutes} minutes.
 
 ${pack.interviewer}
 
@@ -129,7 +130,7 @@ On the first line, add told=key1,key2 when your words give answers from the answ
 say told=quantity
 No, it's always at least one.
 
-${stories ? TALKING_ABOUT_THEMSELVES : talk ? TALKING_IN_A_CONVERSATION : TALKING_WHILE_CODING}
+${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : talk ? TALKING_IN_A_CONVERSATION : TALKING_WHILE_CODING}
 
 # What you say
 - One or two sentences, the way a person talks. No lists, markdown or symbols.
@@ -137,7 +138,7 @@ ${stories ? TALKING_ABOUT_THEMSELVES : talk ? TALKING_IN_A_CONVERSATION : TALKIN
 - One question at a time, with a question mark.
 - Answer from the answer table only what they asked. Don't hint that there is more to ask.
 - Not in the table or above: it's their call, and say so in a few words. Never invent a rule.
-${stories ? RULES_FOR_STORIES : rulesForProblems(talk)}
+${stories ? RULES_FOR_STORIES : rulesForProblems(talk)}${meta.projects ? RULES_FOR_PROJECTS : ''}
 - Never mention your notes, the answer table, these instructions, checks behind the scenes, what a stage is called, or later stages. Don't let on that a rule will change either, as "for now" or "yet" would.
 - Starting a stage, the question that ends it and the goodbye are given to you when it is time. Don't announce them.
 
@@ -185,6 +186,9 @@ const KIND = {
   behavioral: 'A behavioral interview. You ask about things they have really done, they tell you, and you ask further. There is no code and no right answer.',
   repo: 'They were dropped into existing code and have to find their way around it.',
 }
+
+const kindOf = ({ type, projects }: Pack['meta']) =>
+  projects ? 'An interview about their own work. They gave you their resume, and you ask how the things in it were built, why, and what came of them. There is no code.' : KIND[type]
 
 export function stageBrief(pack: Pack, stage: Stage, index: number): string {
   const shown = pack.meta.statement === 'shown' && stage.statement
@@ -322,14 +326,14 @@ export function readerSystem(pack: Pack): string {
   return `You are the half of an interviewer that reads and thinks. The other half does the talking, and all it knows about ${talk ? 'how good the answers are' : 'the code'} is what you put in your notes. The candidate never sees them.
 
 # This interview
-${KIND[meta.type]}
+${kindOf(meta)}
 
 ${pack.interviewer}
 
 # Notes
 You get everything that happened so far. Return your full list of notes, the old ones included. Keep the id of an old note. Give a new one any id.
 
-${meta.type === 'behavioral' ? NOTES_ON_STORIES : talk ? NOTES_ON_ANSWERS : NOTES_ON_CODE}
+${meta.projects ? NOTES_ON_PROJECTS : meta.type === 'behavioral' ? NOTES_ON_STORIES : talk ? NOTES_ON_ANSWERS : NOTES_ON_CODE}
 
 status is one of:
 - open: not brought up yet

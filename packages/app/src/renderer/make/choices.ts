@@ -3,6 +3,7 @@ import type { Option } from '../look/index.ts'
 
 // What one interview takes to make. The only place these numbers are written down.
 export const TAKES = { minutes: '15 to 30 minutes', dollars: '$2 to $5' }
+export const FROM_FILES_TAKES = { minutes: 'a few minutes', dollars: 'less than $1' }
 
 export type Kind = PackRequest['type']
 
@@ -12,6 +13,9 @@ export const TYPES: (Option<Kind> & { label: string })[] = [
   { value: 'repo', label: 'In a repo', note: "Someone else's code" },
   { value: 'behavioral', label: 'Behavioral', note: "Things you've done" },
 ]
+
+// One more on the form, which asks for files and not for a description.
+export const KINDS: Option<Kind | 'projects'>[] = [...TYPES, { value: 'projects', label: 'Your projects', note: 'From your resume' }]
 
 // The rest are only talking, so there is no file to choose anything about.
 export const hasCode = (type: Kind) => type === 'coding' || type === 'repo'
@@ -70,9 +74,18 @@ const READ: Step = {
   about: 'From the start, like someone who has never seen it, looking for anything unclear.',
 }
 
+const FROM_FILES: Step = {
+  covers: ['planning', 'solving', 'writing', 'testing', 'fixing', 'reading'],
+  doing: 'Reading what you gave it',
+  done: 'Read what you gave it',
+  about: 'What you claim, what somebody would doubt, and the questions that go down from there.',
+}
+
 // The steps can go round: what a check finds is fixed, and then checked again.
-export const stepsFor = (type: Kind): Step[] =>
-  hasCode(type)
+export const stepsFor = (type: Kind, fromFiles: boolean): Step[] =>
+  fromFiles
+    ? [FROM_FILES]
+    : hasCode(type)
     ? [
         PLAN,
         { covers: ['solving'], doing: 'Solving it first', done: 'Solved it first', about: 'The code you start with, right answers, and wrong ones that look right.' },

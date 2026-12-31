@@ -86,7 +86,7 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
             model,
             max_tokens: Math.min(limits.tokens, info.max_tokens ?? limits.tokens),
             system: [{ type: 'text', text: prompt.system, cache_control: CACHE }],
-            messages: cached(messages),
+            messages: withDocuments(cached(messages), prompt.documents),
             thinking,
             output_config: { effort, format: { type, schema: shape } },
           },
@@ -155,6 +155,18 @@ function cached(messages: Prompt['messages']): Message[] {
       ? { role: message.role, content: [{ type: 'text', text: message.content, cache_control: CACHE }] }
       : message,
   )
+}
+
+function withDocuments(messages: Message[], documents: Prompt['documents'] = []): Message[] {
+  const [first, ...rest] = messages
+  if (!first || documents.length === 0) return messages
+  const pdfs = documents.map(({ title, pdf }) => ({
+    type: 'document' as const,
+    title,
+    source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: Buffer.from(pdf).toString('base64') },
+  }))
+  const words = typeof first.content === 'string' ? [{ type: 'text' as const, text: first.content }] : first.content
+  return [{ role: 'user', content: [...pdfs, ...words] }, ...rest]
 }
 
 function quickest({ capabilities }: Anthropic.ModelInfo): Options {

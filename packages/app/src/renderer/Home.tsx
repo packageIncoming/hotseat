@@ -30,13 +30,14 @@ type Props = {
   onPick(picked: Picked): void
   onMake(): void
   onLeetcode(): void
+  onProjects(): void
   onPersonas(): void
   onSessions(): void
   onReport(sessionId: string): void
   onOpened(opened: Opened): void
 }
 
-export function Home({ picked, onPick, onMake, onLeetcode, onPersonas, onSessions, onReport, onOpened }: Props) {
+export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersonas, onSessions, onReport, onOpened }: Props) {
   const { packs, packsDir, past, problems, reload } = useLists()
   const { opening, problems: notStarted, start, cancel } = useStart(onOpened)
 
@@ -75,9 +76,12 @@ export function Home({ picked, onPick, onMake, onLeetcode, onPersonas, onSession
     >
       <Title
         right={
-          <div className="buttons">
+          <div className="buttons home-ways">
             <button className="btn" disabled={opening} onClick={onLeetcode}>
               LeetCode problem
+            </button>
+            <button className="btn" disabled={opening} onClick={onProjects}>
+              Your own projects
             </button>
             <button className="btn" disabled={opening} onClick={onMake}>
               Make your own
@@ -194,7 +198,7 @@ function Interviews({ cards, picked, onPick, disabled }: InterviewsProps) {
         <Plan {...card} />
         <div className="home-what">
           <h3>{card.title ?? kindOf(card)}</h3>
-          <small>{card.title ? `${kindOf(card)}, ${lower(howOf(card))}` : card.about ? `You asked for “${card.about}”` : howOf(card)}</small>
+          <small>{card.projects ? howOf(card) : card.title ? `${kindOf(card)}, ${lower(howOf(card))}` : card.about ? `You asked for “${card.about}”` : howOf(card)}</small>
         </div>
         <span>{LEVELS[card.difficulty]}</span>
         <Length minutes={card.minutes} />
@@ -244,7 +248,8 @@ function Interviews({ cards, picked, onPick, disabled }: InterviewsProps) {
 
 const SHORT: Record<PackCard['type'], string> = { coding: 'Coding', technical: 'Technical', repo: 'In a repo', behavioral: 'Behavioral' }
 
-function kindOf({ type, language }: PackCard) {
+function kindOf({ type, projects, language }: PackCard) {
+  if (projects) return 'Your projects'
   if (type === 'technical' || type === 'behavioral') return TYPES[type]
   const name = language ? LANGUAGES[language] : null
   if (type === 'repo') return name ? `In a ${name} repo` : 'In a repo'
@@ -259,13 +264,13 @@ function howOf({ type, statement, pair }: PackCard) {
 
 const lower = (text: string) => text[0]!.toLowerCase() + text.slice(1)
 
-function whatToExpect({ type, statement, pair }: PackCard) {
+function whatToExpect({ type, projects, statement, pair }: PackCard) {
   const shown = statement === 'shown'
   const work = {
     coding: shown ? 'The problem is on screen and you write the code.' : 'The problem is only spoken, never shown, and you write the code.',
     repo: shown ? 'You work in a small codebase, with the task on screen.' : 'You work in a small codebase, and the task is only spoken.',
     technical: "It's all questions and answers, with no code to write.",
-    behavioral: "It's all questions about things you've done, with no code to write.",
+    behavioral: `It's all questions about ${projects ? "what you've built" : "things you've done"}, with no code to write.`,
   }[type]
   return `${work} The interviewer starts talking right away${pair ? ' and may type in your file too' : ''}. You answer out loud.`
 }
@@ -283,7 +288,7 @@ function MakingRow({ disabled, onOpen, onPick, onAdded }: MakingRowProps) {
   if (!making) return null
 
   const dismiss = () => void window.hotseat.dismissMaking()
-  const step = stepsFor(making.request.type).find(({ covers }) => covers.includes(making.step))
+  const step = stepsFor(making.request.type, making.fromFiles).find(({ covers }) => covers.includes(making.step))
   return (
     <div className="home-making" role="status">
       <div>

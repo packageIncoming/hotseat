@@ -5,6 +5,7 @@ import type {
   ModelChoice,
   PackCard,
   PackRequest,
+  ProjectsRequest,
   Persona,
   Progress,
   Report,
@@ -59,7 +60,13 @@ export type PersonaToEdit = { draft: PersonaDraft; problems: string[] }
 export type PastSession = { id: string; packTitle: string | null; type: PackCard['type'] | null; date: string; score: number | null; grading: boolean }
 
 // One at a time. It goes on while the person does something else, and stays until it is dismissed.
-export type Making = { request: PackRequest; step: MakingStep; startedAt: string; result: Omit<Extract<Made, { ok: true }>, 'dir'> | Extract<Made, { ok: false }> | null }
+// `fromFiles` is one about the person's own projects, and then `request` only says what kind that makes.
+export type Making = { request: PackRequest; fromFiles: boolean; step: MakingStep; startedAt: string; result: Omit<Extract<Made, { ok: true }>, 'dir'> | Extract<Made, { ok: false }> | null }
+
+export type PersonsFile = { name: string; bytes: Uint8Array }
+
+// No resume means the one that is kept.
+export type AskAboutProjects = Omit<ProjectsRequest, 'resume' | 'others'> & { resume: PersonsFile | null; keep: boolean; others: PersonsFile[] }
 
 // Exposed to the window as `window.hotseat`. Keys go in and never come back out.
 export type Api = {
@@ -116,6 +123,12 @@ export type Api = {
   languages(): Promise<Language[]>
   // Resolves once it has started. How it goes comes through onMaking.
   make(request: PackRequest): Promise<void>
+  // The same, from the person's resume and other files. Fails right away if one of them can't be read.
+  makeFromFiles(asked: AskAboutProjects): Promise<void>
+  // The name of the resume that is kept on this computer.
+  keptResume(): Promise<string | null>
+  // Moves it to the system's trash.
+  forgetResume(): Promise<void>
   making(): Promise<Making | null>
   // Stops one in progress, or clears a finished one.
   dismissMaking(): Promise<void>

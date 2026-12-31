@@ -1,4 +1,5 @@
 import type { PackMeta } from '../pack/schema.ts'
+import type { Source } from './sources.ts'
 
 export type Language = 'cpp' | 'python' | 'java' | 'go' | 'rust' | 'javascript'
 
@@ -12,6 +13,19 @@ export type PackRequest = {
   difficulty: PackMeta['difficulty']
   // What the person wants to be asked about, in their own words.
   about: string
+}
+
+// For an interview about what the person has built, made from their own files.
+export type ProjectsRequest = {
+  resume: Source
+  // READMEs and notes about the projects in it.
+  others: Source[]
+  // The job they want, as it was posted. Can be empty.
+  posting: string
+  // The one to stay on, as they call it. Empty for the whole resume.
+  project: string
+  minutes: number
+  depth: 'engineering' | 'story' | 'both'
 }
 
 // Says how far along it is without giving the pack away.
