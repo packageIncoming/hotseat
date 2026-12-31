@@ -61,8 +61,8 @@ export function createEars(apiKey: string, host = API): Ears {
 
 // Never gives up by itself, since what they say in the meantime would be lost.
 function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyTerms: string[] }, events: EarsEvents, onStarted: () => void) {
-  let url = listenUrl(host, keyTerms)
-  // For when ElevenLabs won't take one of the terms.
+  let url = listenUrl(host, keyTerms, { enable_session_resume: 'true' })
+  // For when ElevenLabs won't take one of the terms, or doesn't let this account go on with a session.
   const plainUrl = listenUrl(host, [])
   let link: Link
   let over = false
@@ -126,7 +126,7 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
       case 'invalid_request':
         if (url !== plainUrl) {
           url = plainUrl
-          return link.fail({ message: `ElevenLabs didn't take the list of terms to listen for: ${message.error}`, retry: true })
+          return link.fail({ message: `ElevenLabs didn't take what it was asked to do: ${message.error}`, retry: true })
         }
       // falls through
       default:
@@ -270,7 +270,7 @@ function isLoud(pcm: Uint8Array): boolean {
   return false
 }
 
-function listenUrl(host: string, keyTerms: string[]) {
+function listenUrl(host: string, keyTerms: string[], more: Record<string, string> = {}) {
   const query = new URLSearchParams({
     model_id: MODEL,
     audio_format: `pcm_${MIC_RATE}`,
@@ -278,7 +278,7 @@ function listenUrl(host: string, keyTerms: string[]) {
     commit_strategy: 'turn_prediction',
     end_of_turn_silence_ms: String(FINISHED_SILENCE_MS),
     vad_silence_threshold_secs: String(UNFINISHED_SILENCE_S),
-    enable_session_resume: 'true',
+    ...more,
   })
   for (const term of fitTerms(keyTerms)) query.append('keyterms', term)
   return `${host.replace(/^http/, 'ws')}/v1/speech-to-text/realtime?${query}`

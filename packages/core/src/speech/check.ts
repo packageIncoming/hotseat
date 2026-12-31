@@ -38,7 +38,12 @@ export async function tryHearing(apiKey: string, sample: Uint8Array, signal: Abo
         if (wanted.filter((word) => found.includes(word)).length >= wanted.length * 0.7) resolve()
       }
       // Terms like the ones that an interview sends.
-      void ears.start(['Hotseat', 'std::vector<int>'], { onPartial() {}, onFinal, onTrouble: (message) => reject(new Error(message)) })
+      void ears.start(['Hotseat', 'std::vector<int>'], {
+        onPartial() {},
+        onFinal,
+        onLate: (lines) => onFinal(lines.map(({ text }) => text).join(' ')),
+        onTrouble: (message) => message && reject(new Error(message)),
+      })
       for (const piece of asFromMic(sample)) ears.hear(piece)
     })
   } finally {
