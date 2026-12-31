@@ -272,12 +272,12 @@ pre {
 
 .split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(376px, 40vw, 900px);
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 40vw, 900px);
   height: 100vh;
 }
 
 .split.wide {
-  grid-template-columns: minmax(0, 1fr) clamp(456px, 46vw, 900px);
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 46vw, 900px);
 }
 
 .sheet {
@@ -1168,6 +1168,83 @@ textarea.entry {
   .split {
     height: 80vh;
     zoom: 1.25;
+  }
+}
+
+/* A small laptop, or everything made larger. Each half scrolls as one, and what starts it stays in view. */
+@media (max-height: 620px) {
+  .side {
+    overflow: auto;
+    scroll-padding-bottom: 160px;
+  }
+
+  .side > .side-scroll {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+
+  .side > .floor {
+    display: none;
+  }
+
+  .side > .slab,
+  .side > div:not([class]):has(> .slab) {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin-top: auto;
+  }
+
+  .side .slab.wait {
+    background: var(--surface-2);
+  }
+
+  .slab {
+    min-height: 0;
+    padding-block: 10px 12px;
+  }
+
+  .slab > span {
+    font-size: 15px;
+  }
+}
+
+/* What was in one line goes on in the next. */
+@container (max-width: 560px) {
+  .nav {
+    height: auto;
+    min-height: 58px;
+    gap: 16px;
+    padding-block: 6px;
+  }
+
+  .nav nav {
+    flex-wrap: wrap;
+    gap: 0 14px;
+    font-size: 15px;
+  }
+
+  .title,
+  .title .buttons {
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+
+  .title .buttons {
+    flex: 0 1 auto;
+  }
+
+  .set-strip,
+  .set-strip.fit {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .set-one,
+  .fit .set-one {
+    flex: 1 0 auto;
+    margin: -1.5px 0 0 -1.5px;
+    border-radius: 0;
   }
 }
 

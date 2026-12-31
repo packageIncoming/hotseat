@@ -257,3 +257,14 @@ textarea.make-words {
     border-radius: 0;
   }
 }
+
+@media (max-height: 620px) {
+  .side > .make-get {
+    flex: none;
+  }
+
+  .make-get .picture {
+    flex: none;
+    height: 190px;
+  }
+}

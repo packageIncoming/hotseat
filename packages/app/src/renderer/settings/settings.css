@@ -3,9 +3,7 @@
 }
 
 .sections .list-row > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .settings-side {

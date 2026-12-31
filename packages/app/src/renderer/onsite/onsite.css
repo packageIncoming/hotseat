@@ -119,3 +119,18 @@
     font-size: 88px;
   }
 }
+
+@container (max-width: 560px) {
+  .onsite-rounds li {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+
+  .onsite-rounds li > .entry {
+    grid-column: 2;
+    grid-row: auto;
+  }
+
+  .onsite-rounds li > .txt {
+    grid-area: 1 / 3;
+  }
+}

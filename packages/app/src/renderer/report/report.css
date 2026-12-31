@@ -326,6 +326,13 @@
   }
 }
 
+@media (max-height: 620px) {
+  .side > .chart-room {
+    flex: none;
+    height: 320px;
+  }
+}
+
 .report-file {
   overflow-wrap: anywhere;
 }

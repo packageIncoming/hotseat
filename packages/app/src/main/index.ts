@@ -5,6 +5,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  screen,
   shell,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
@@ -44,11 +45,13 @@ async function afterCrash() {
 }
 
 function createWindow(backgroundColor: string) {
+  // A small laptop where everything is made larger has less room than that, and Start is at the bottom.
+  const room = screen.getPrimaryDisplay().workAreaSize
   window = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1000,
-    minHeight: 640,
+    width: Math.min(1440, room.width),
+    height: Math.min(900, room.height),
+    minWidth: 700,
+    minHeight: 400,
     show: false,
     title: 'Hotseat',
     // A Mac takes it from the app itself.

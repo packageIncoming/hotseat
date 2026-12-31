@@ -126,6 +126,13 @@
   }
 }
 
+@media (max-height: 620px) {
+  .sheet > .leetcode-pick {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 /* In the report */
 
 .leetcode-line {
