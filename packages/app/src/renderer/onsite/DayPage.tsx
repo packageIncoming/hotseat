@@ -50,10 +50,11 @@ function Break({ card, problem, onLonger, onStop, onOpened }: BreakProps) {
   const due = nextAt !== null && now >= nextAt && now < nextAt + DUE_MS
   const tried = useRef<number | null>(null)
   useEffect(() => {
-    if (!due || tried.current === nextAt) return
+    // Not over the head of someone who is just being asked if they want to stop.
+    if (!due || ending || tried.current === nextAt) return
     tried.current = nextAt
     begin()
-  }, [due, nextAt])
+  }, [due, ending, nextAt])
 
   return (
     <Split
