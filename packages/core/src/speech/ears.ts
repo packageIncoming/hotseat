@@ -14,11 +14,11 @@ const MAX_TERM_CHARACTERS = 1000
 // The microphone sends 0.1 s pieces.
 const PIECE_MS = 100
 const SILENCE = new Uint8Array((MIC_RATE * 2 * PIECE_MS) / 1000)
-// While nobody talks, only the last 12 s are kept. A dead connection takes up to 10 s to be noticed, and
-// the start of a word can be from before that.
+// While nobody talks, what went out this long ago isn't kept. A dead connection takes up to 10 s to be
+// noticed, and the start of a word can be from before that.
+const ARRIVED_AFTER_MS = 12_000
 // The limit while talking, or without a connection, is 5 minutes.
-const QUIET_PIECES = 120
-const TALKING_PIECES = 3000
+const MOST_PIECES = 3000
 // What was sent while a final was on its way isn't in it.
 const ON_ITS_WAY_MS = 500
 // Missed audio is sent at 6 times real speed. ElevenLabs drops a session at about 8 times.
@@ -145,10 +145,9 @@ function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () =
       }, PIECE_MS)
       return
     }
-    const old = pieces.length - (talking ? TALKING_PIECES : QUIET_PIECES)
-    if (old > 0) {
-      pieces.splice(0, old)
-      sent -= old
+    while (pieces.length > MOST_PIECES || (!talking && pieces.length > 0 && Date.now() - pieces[0]!.sentAt > ARRIVED_AFTER_MS)) {
+      pieces.shift()
+      sent--
     }
   }
 
@@ -156,7 +155,7 @@ function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () =
     if (over) return
     heardAt = Date.now()
     pieces.push({ pcm, sentAt: 0 })
-    if (readyAt === null && pieces.length > TALKING_PIECES) pieces.shift()
+    if (readyAt === null && pieces.length > MOST_PIECES) pieces.shift()
     send()
   }
 
