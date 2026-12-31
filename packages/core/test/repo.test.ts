@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { checkedLink, readFolder } from '../src/repo/read.ts'
+import { hasSecret } from '../src/repo/secrets.ts'
 import { backedByCode } from '../src/session/notes.ts'
 import type { Note } from '../src/session/types.ts'
 
@@ -47,6 +48,37 @@ const files: Record<string, string | Buffer> = {
   '.gitignore': 'ignored.txt\n',
 }
 const SECRET = ['.env', '.env.example', 'config/prod.yaml', 'deploy/server.pem', 'src/ai.ts', 'src/ask.py', 'src/db.py', 'src/env.ts', 'src/github.ts', 'src/settings.py']
+
+const random = 'k7Qx'.repeat(6)
+const word = ['winter', 8220].join('')
+test.for([
+  `app.secret_key = b'${word}'`,
+  `os.environ["API_KEY"] = "${random}"`,
+  `const s = process.env.JWT_SECRET || '${word}'`,
+  `const API_KEY: &str = "${random}";`,
+  `#define WIFI_PASSWORD "${word}"`,
+  `      - POSTGRES_PASSWORD=${word}`,
+  `ENV API_KEY ${random}`,
+  `api_key: ${random} # production`,
+  `API_KEY = (\n    "${random}"\n)`,
+  `fetch("https://api.example.com/v1?appid=${random}&q=1")`,
+  `login("admin", "${word}Ab!")`,
+])('sees the secret in %s', (code) => expect(hasSecret(code)).toBe(true))
+
+test.for([
+  'class Token:\n    kind = "IDENTIFIER"',
+  'self.password = config.password\ntoken = self.next_token\npassword1 = data.get("password1")',
+  'const TOKEN_KEY = "access_token"\nconst tokenUrl = "https://oauth2.example.com/token"',
+  'tokenizer_path = "models/Llama-3.2-1B/tokenizer.model"',
+  'password = hashlib.new("sha256", salt)\npassword.encode("utf-8")',
+])('takes no code for a secret in %s', (code) => expect(hasSecret(code)).toBe(false))
+
+// The window stands still while a file is looked through.
+test('a long line of a stranger does not hold it up', () => {
+  const start = performance.now()
+  for (const piece of ['-eyJ', 'secret_a', 'password', 'a.']) hasSecret(piece.repeat(200_000 / piece.length))
+  expect(performance.now() - start).toBeLessThan(10_000)
+})
 
 test.for([true, false])('reads a folder without secrets, links and what is not theirs, git: %s', async (withGit) => {
   const dir = join(root, withGit ? 'with' : 'without')
