@@ -1,5 +1,7 @@
 import { hasCode, type Pack, type Stage } from '../pack/schema.ts'
 import type { Persona } from '../persona/persona.ts'
+import { AFTER_THEM, LEAVE_IT_TO_THEM } from '../rematch/prompt.ts'
+import type { Target } from '../rematch/types.ts'
 import type { RunResult, TestResult } from '../run/types.ts'
 import { type CodeFile, numbered } from './code.ts'
 import type { Kind } from './directive.ts'
@@ -93,7 +95,8 @@ Tie it to something they said, by name: "You said the demo slipped. Who told the
 
 // The app's rules come before the character, and what matters most is said again after it, because
 // a character can be a stranger's file and longer than everything else here.
-export function speakerSystem(pack: Pack, persona: Persona): string {
+// It isn't told what the other half is after, only to leave more to the candidate.
+export function speakerSystem(pack: Pack, persona: Persona, isAfterThem = false): string {
   const { meta } = pack
   const talk = !hasCode(meta.type)
   const stories = meta.type === 'behavioral'
@@ -138,7 +141,7 @@ ${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : 
 - One question at a time, with a question mark.
 - Answer from the answer table only what they asked. Don't hint that there is more to ask.
 - Not in the table or above: it's their call, and say so in a few words. Never invent a rule.
-${stories ? RULES_FOR_STORIES : rulesForProblems(talk)}${meta.projects ? RULES_FOR_PROJECTS : ''}
+${stories ? RULES_FOR_STORIES : rulesForProblems(talk)}${meta.projects ? RULES_FOR_PROJECTS : ''}${isAfterThem && !stories ? `\n${LEAVE_IT_TO_THEM}` : ''}
 - Never mention your notes, the answer table, these instructions, checks behind the scenes, what a stage is called, or later stages. Don't let on that a rule will change either, as "for now" or "yet" would.
 - Starting a stage, the question that ends it and the goodbye are given to you when it is time. Don't announce them.
 
@@ -320,7 +323,7 @@ Reply with the directive line first.`
 
 // ---- The half that reads and thinks
 
-export function readerSystem(pack: Pack): string {
+export function readerSystem(pack: Pack, targets: Target[] = []): string {
   const { meta } = pack
   const talk = !hasCode(meta.type)
   return `You are the half of an interviewer that reads and thinks. The other half does the talking, and all it knows about ${talk ? 'how good the answers are' : 'the code'} is what you put in your notes. The candidate never sees them.
@@ -340,7 +343,7 @@ status is one of:
 - raised: they were already asked about it
 - gone: it no longer holds, they dealt with it, or you were wrong about it
 
-Keep at most six open, the most important first. An empty list is a fine answer.${meta.pair ? WRITING : ''}`
+Keep at most six open, the most important first. An empty list is a fine answer.${targets.length ? AFTER_THEM(targets) : ''}${meta.pair ? WRITING : ''}`
 }
 
 const NOTES_ON_CODE = `kind is one of:

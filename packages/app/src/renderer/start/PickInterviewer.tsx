@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { PersonaCard } from '../../shared/api.ts'
 import { Chair, Floor, MyChair } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
@@ -11,10 +11,12 @@ type Props = {
   disabled: boolean
   // Goes to the interviewers.
   onAdd?(): void
+  // Goes under what is said about them.
+  children?: ReactNode
 }
 
 // The upper part of the right side: everyone who can sit across from you, and the two chairs.
-export function PickInterviewer({ picked, onPick, disabled, onAdd }: Props) {
+export function PickInterviewer({ picked, onPick, disabled, onAdd, children }: Props) {
   const [personas, setPersonas] = useState<PersonaCard[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
@@ -55,6 +57,7 @@ export function PickInterviewer({ picked, onPick, disabled, onAdd }: Props) {
         </div>
         <p className="who-blurb">{all.find(({ id }) => id === seated)?.blurb ?? 'They give the same interview. They differ in how they treat you.'}</p>
         <Problems list={problem ? [problem] : []} />
+        {children}
       </fieldset>
       <Floor>
         <MyChair />

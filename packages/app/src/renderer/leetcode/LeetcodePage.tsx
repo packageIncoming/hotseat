@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { LeetcodeAccount, LeetcodeList } from '../../shared/leetcode.ts'
 import { Chair, Choices, Field, Floor, MyChair, Nav, Slab, Split, Title } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
+import { RematchSwitch } from '../rematch/index.ts'
 import { PickInterviewer, StartSlab, useStart, type Opened } from '../start/index.ts'
 import { LANGUAGES, LENGTHS, USUAL, count, keep, lastKept, type By, type Kept } from './choices.ts'
 import { ConnectForm, useConnect } from './Connect.tsx'
@@ -15,6 +16,8 @@ type Props = {
   // Null is a surprise. Undefined means that nobody is picked yet.
   personaId: string | null | undefined
   onPersona(personaId: string | null): void
+  rematch: boolean
+  onRematch(rematch: boolean): void
   // Goes to the interviewers.
   onPersonas(): void
   onOpened(opened: Opened): void
@@ -129,7 +132,7 @@ function useCount(filter: Kept['filter'], on: boolean) {
 
 type ChooseProps = Props & { account: Extract<LeetcodeAccount, { session: 'on' | 'unchecked' }>; onCheck(): void }
 
-function Choose({ personaId, onPersona, onPersonas, onOpened, account, onCheck }: ChooseProps) {
+function Choose({ personaId, onPersona, rematch, onRematch, onPersonas, onOpened, account, onCheck }: ChooseProps) {
   const [kept, setKept] = useState(lastKept)
   const [picked, setPicked] = useState<Problem | null>(null)
   const { list, so, problem: listProblem, load } = useList()
@@ -166,7 +169,9 @@ function Choose({ personaId, onPersona, onPersonas, onOpened, account, onCheck }
       nav={<Nav at="home" />}
       side={
         <>
-          <PickInterviewer picked={personaId} onPick={onPersona} onAdd={onPersonas} disabled={opening} />
+          <PickInterviewer picked={personaId} onPick={onPersona} onAdd={onPersonas} disabled={opening}>
+            <RematchSwitch on={rematch} onChange={onRematch} disabled={opening} />
+          </PickInterviewer>
           {notYet ?? (
             <StartSlab
               missing={missing}
@@ -177,6 +182,7 @@ function Choose({ personaId, onPersona, onPersonas, onOpened, account, onCheck }
                     drawing ? { filter: kept.filter, draw: kept.draw } : { slug: picked!.slug },
                     kept.setup,
                     personaId!,
+                    rematch,
                   ),
                 )
               }

@@ -6,6 +6,7 @@ import {
   readPatterns,
   readRecord,
   weakPointAsRequest,
+  withRematch,
   type GradedSession,
   type Progress,
 } from '@hotseat/core'
@@ -23,7 +24,7 @@ async function gather(): Promise<GradedSession[]> {
   return sessions.list().flatMap(({ id }) => {
     const report = sessions.report(id)
     if (!report) return []
-    return { id, report, type: types.get(sessions.started(id)?.packId ?? '') ?? readRecord(sessions.folder(id))?.pack.meta.type ?? null, patterns: sessions.patterns(id) }
+    return { id, report, type: types.get(sessions.started(id)?.packId ?? '') ?? readRecord(sessions.folder(id))?.pack.meta.type ?? null, patterns: withRematch(sessions.patterns(id), sessions.rematch(id)) }
   })
 }
 

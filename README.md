@@ -181,6 +181,8 @@ You get a score out of 10. Each area has a level, with the words or code behind 
 
 After every report the app names what it showed, concepts and habits, and counts them across your interviews: what keeps slipping, what is holding up, and the moments behind each. **Practice this** makes a new interview aimed at one of them.
 
+With two weak points on the list you can switch on **They've read your scorecards** before any interview. The interviewer then goes after two or three that this interview can test, without saying which. The report tells you what they were after and whether you held up, and it leaves the score alone.
+
 ## Themes
 
 ![The same interview in a light theme, Monokai, Abyss and Dracula](docs/images/themes.png)

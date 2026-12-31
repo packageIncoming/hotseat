@@ -108,13 +108,14 @@ const calls: Calls = {
     const { canceled, filePaths } = await dialog.showOpenDialog(window!, { properties: ['openDirectory', 'createDirectory'] })
     return canceled ? null : (filePaths[0] ?? null)
   },
-  open: (packId, personaId) =>
-    interview.openInterview(packId === null ? interview.surprisePack : () => interview.pickedPack(packId), personaId, (update) => {
+  open: (packId, personaId, rematch) =>
+    interview.openInterview(packId === null ? interview.surprisePack : () => interview.pickedPack(packId), personaId, rematch, (update) => {
       if (window && !window.isDestroyed()) window.webContents.send('update', update)
     }),
   cancelOpening: interview.cancelOpening,
   'session.start': interview.startInterview,
   report: interview.reportFor,
+  rematch: interview.rematchOf,
   pastSessions: interview.pastSessions,
   async showFolder(sessionId) {
     const problem = await shell.openPath(await interview.sessionFolder(sessionId))
@@ -136,8 +137,8 @@ const leetcode = leetcodeCalls({
   onListing(so) {
     if (window && !window.isDestroyed()) window.webContents.send('leetcode.listing', so)
   },
-  open: (which, setup, personaId) =>
-    interview.openInterview(() => preparedProblem(which, setup), personaId, (update) => {
+  open: (which, setup, personaId, rematch) =>
+    interview.openInterview(() => preparedProblem(which, setup), personaId, rematch, (update) => {
       if (window && !window.isDestroyed()) window.webContents.send('update', update)
     }),
 })

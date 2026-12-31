@@ -6,6 +6,7 @@ import { LANGUAGES, stepsFor } from './make/choices.ts'
 import { useElapsed, useMaking } from './make/useMaking.ts'
 import { Problems, messageOf } from './parts.tsx'
 import { dayOf } from './report/when.ts'
+import { RematchSwitch } from './rematch/index.ts'
 import { PickInterviewer, StartSlab, useStart, type Opened } from './start/index.ts'
 import './home.css'
 
@@ -23,7 +24,7 @@ export type { Opened }
 const MANY = 10
 
 // Null is a surprise. Left out means that nothing was picked, so Home does it.
-export type Picked = { packId?: string | null; personaId?: string | null }
+export type Picked = { packId?: string | null; personaId?: string | null; rematch?: boolean }
 
 type Props = {
   picked: Picked
@@ -61,11 +62,13 @@ export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersona
             onPick={(id) => onPick({ ...picked, personaId: id })}
             onAdd={onPersonas}
             disabled={opening}
-          />
+          >
+            <RematchSwitch on={picked.rematch ?? false} onChange={(rematch) => onPick({ ...picked, rematch })} disabled={opening} />
+          </PickInterviewer>
           <StartSlab
             missing={missing}
             expect={card ? whatToExpect(card) : surprise ? 'You find out what it was in the report. The interviewer starts talking right away, and you answer out loud.' : null}
-            onStart={() => void start(() => window.hotseat.open(card?.id ?? null, personaId!))}
+            onStart={() => void start(() => window.hotseat.open(card?.id ?? null, personaId!, picked.rematch ?? false))}
             opening={opening}
             doing="Checking your microphone, your keys and the interview. The first time you use one, its own answers are built and tested too, which can take a minute."
             onCancel={cancel}

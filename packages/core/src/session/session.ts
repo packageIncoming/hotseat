@@ -2,13 +2,14 @@ import type { ZodType } from 'zod'
 import type { Models, Prompt } from '../models/types.ts'
 import { hasCode, type Pack, type Stage } from '../pack/schema.ts'
 import type { Persona } from '../persona/persona.ts'
+import type { Target } from '../rematch/types.ts'
 import { activeCases } from '../run/runner.ts'
 import type { Files, Runner, RunResult, TestResult } from '../run/types.ts'
 import type { Ears, Mouth } from '../speech/types.ts'
 import { applyEdit, type CodeFile, textOf, toFile } from './code.ts'
 import { type Kind, readReply } from './directive.ts'
 import { mayInterject, mayType, TYPING_MS } from './gate.ts'
-import { mergeNotes, NoteList } from './notes.ts'
+import { mergeNotes, NoteList, NoteListWithLater } from './notes.ts'
 import { LineEdit, placeEdit } from './placing.ts'
 import * as prompts from './prompts.ts'
 import { steady, within } from './stream.ts'
@@ -46,6 +47,8 @@ type Parts = {
   ears: Ears
   mouth: Mouth
   models: Models
+  // Weak points to go after, without letting on.
+  targets?: Target[]
   clock?: Clock
   onUpdate(update: SessionUpdate): void
   onEvent(event: SessionEvent): void
@@ -151,6 +154,7 @@ class Session implements SessionControls {
 
   // The half that reads and thinks
   #readerSystem: string
+  #noteList: typeof NoteList | typeof NoteListWithLater
   #readerHistory: Prompt['messages'] = []
   #readerBacklog: string[] = []
   #notes: Note[] = []
@@ -176,8 +180,9 @@ class Session implements SessionControls {
     this.#clock = parts.clock ?? systemClock
     this.#onUpdate = parts.onUpdate
     this.#onEvent = parts.onEvent
-    this.#speakerSystem = prompts.speakerSystem(parts.pack, parts.persona)
-    this.#readerSystem = prompts.readerSystem(parts.pack)
+    this.#speakerSystem = prompts.speakerSystem(parts.pack, parts.persona, Boolean(parts.targets?.length))
+    this.#readerSystem = prompts.readerSystem(parts.pack, parts.targets)
+    this.#noteList = parts.targets?.length ? NoteListWithLater : NoteList
     for (const [path, text] of Object.entries(parts.pack.files)) {
       const file = toFile(text, 'interviewer')
       this.#files.set(path, file)
@@ -841,7 +846,7 @@ class Session implements SessionControls {
     const seen = { news: this.#news, version: this.#version }
     this.#background(async () => {
       try {
-        const found = await this.#read(this.#lookPrompt(), NoteList, LOOK_LIMIT_MS, quit)
+        const found = await this.#read<{ notes: Note[] }>(this.#lookPrompt(), this.#noteList, LOOK_LIMIT_MS, quit)
         quit.signal.throwIfAborted()
         const notes = mergeNotes(this.#notes, found.notes, () => `n${++this.#ids.note}`)
         if (JSON.stringify(notes) !== JSON.stringify(this.#notes)) this.#event({ type: 'notes', notes })
@@ -973,7 +978,7 @@ class Session implements SessionControls {
       code: changed.size ? prompts.describeFiles(changed) : null,
       untouched: [...this.#files.keys()].filter((path) => !changed.has(path)),
       lastRun: this.#lastRun,
-      notes: this.#notes,
+      notes: this.#notes.filter((note) => note.status !== 'later'),
       notesAreOld: this.#seenVersion !== this.#version,
     }
   }

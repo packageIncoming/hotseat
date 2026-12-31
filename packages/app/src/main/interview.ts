@@ -14,11 +14,13 @@ import {
   surpriseOrder,
   testLastCode,
   tryVoice,
+  type Found,
   type Pack,
   type Report,
   type Runner,
   type SessionControls,
   type SessionUpdate,
+  type Target,
 } from '@hotseat/core'
 import type { Api, PastSession } from '../shared/api.ts'
 import { readKey } from './keys.ts'
@@ -26,6 +28,7 @@ import { judgeFor } from './leetcode.ts'
 import { allPacks, checkOnce, findPack } from './packs.ts'
 import { allPersonas, findPersona } from './personas.ts'
 import { readNew } from './progress.ts'
+import { goOver, pickFor } from './rematch.ts'
 import { readSettings } from './settings.ts'
 
 type Active = { controls: SessionControls; close(): Promise<void> }
@@ -48,6 +51,7 @@ export async function openInterview(
   choose: () => Promise<Room | Problems>,
   // Null for a surprise.
   personaId: string | null,
+  rematch: boolean,
   onUpdate: (update: SessionUpdate) => void,
 ): Promise<Awaited<ReturnType<Api['open']>>> {
   if (opening?.cancelled) await opening.done
@@ -55,7 +59,7 @@ export async function openInterview(
   const { promise: done, resolve } = Promise.withResolvers<void>()
   const mine = (opening = { cancelled: false, done })
   try {
-    const opened = await prepare(choose, personaId, onUpdate)
+    const opened = await prepare(choose, personaId, rematch, onUpdate)
     if (!mine.cancelled) return opened
     if (opened.ok) await active!.close()
     return { ok: false, problems: [] }
@@ -109,6 +113,7 @@ async function hadBefore() {
 async function prepare(
   choose: () => Promise<Room | Problems>,
   personaId: string | null,
+  rematch: boolean,
   onUpdate: (update: SessionUpdate) => void,
 ): Promise<Awaited<ReturnType<Api['open']>>> {
   const no = (...problems: string[]) => ({ ok: false as const, problems })
@@ -135,6 +140,15 @@ async function prepare(
   const room = await choose()
   if (Array.isArray(room)) return no(...room)
   const { pack, runner, keep } = room
+  const models = createModels(anthropic, settings.models)
+
+  let targets: Target[] | undefined
+  try {
+    if (rematch) targets = await pickFor(pack, models)
+  } catch (error) {
+    await runner?.dispose()
+    throw error
+  }
 
   const sessions = await store()
   const sessionId = sessions.create()
@@ -152,11 +166,13 @@ async function prepare(
     runner,
     ears: createEars(elevenlabs),
     mouth,
-    models: createModels(anthropic, settings.models),
+    models,
+    targets,
     onEvent(event) {
       try {
         if (event.type === 'started') keep?.(sessions.folder(sessionId))
         sessions.append(sessionId, event)
+        if (event.type === 'started' && targets) sessions.saveRematch(sessionId, { targets, found: null })
       } catch (error) {
         const message = `The interview isn't being saved. ${(error as Error).message}`
         onUpdate({ type: 'problem', message, fatal: false })
@@ -201,11 +217,9 @@ export function reportFor(sessionId: string): Promise<Report> {
   return report
 }
 
-async function grade(sessionId: string): Promise<Report> {
+// What a session is graded from.
+async function whatHappened(sessionId: string) {
   const sessions = await store()
-  const done = sessions.report(sessionId)
-  if (done) return done
-
   const events = sessions.events(sessionId)
   const started = sessions.started(sessionId)
   if (!started) throw new Error('This session has nothing in it to grade.')
@@ -217,10 +231,17 @@ async function grade(sessionId: string): Promise<Report> {
   if (loaded.pack.hash !== started.packHash) {
     throw new Error(`The pack has changed since this interview, so it can't be graded fairly. Put the old version back to grade it. ${which}`)
   }
+  return { sessions, events, started, record, pack: loaded.pack }
+}
+
+async function grade(sessionId: string): Promise<Report> {
+  const done = (await store()).report(sessionId)
+  if (done) return done
+
+  const { sessions, events, started, record, pack } = await whatHappened(sessionId)
   const key = await readKey('anthropic')
   if (!key) throw new Error('The Anthropic key is missing or can no longer be read. Enter it again in Settings.')
 
-  const { pack } = loaded
   const late = await testLastCode(pack, events, () => (record ? judgeFor(record) : createRunner(pack, createShell())))
   if (late) {
     sessions.append(sessionId, late)
@@ -231,9 +252,17 @@ async function grade(sessionId: string): Promise<Report> {
   const personaName = (await findPersona(started.personaId))?.persona.name ?? nameFrom(started.personaId)
   const report = await gradeSession({ pack, personaName, events, models })
   sessions.saveReport(sessionId, report)
+  // The report stands without it, and the page asks again if it failed.
+  await goOver(sessions, sessionId, async () => ({ pack, events })).catch(() => {})
   // Not waited for. It gets the progress page ready, which tries again if this fails.
   readNew().catch(() => {})
   return report
+}
+
+// What the interviewer was after and how it went. Null when they weren't after anything, and until
+// there is a report, since nobody may find out before.
+export async function rematchOf(sessionId: string): Promise<Found[] | null> {
+  return goOver(await store(), sessionId, () => whatHappened(sessionId))
 }
 
 export async function pastSessions(): Promise<PastSession[]> {

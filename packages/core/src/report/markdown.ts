@@ -55,11 +55,11 @@ export function transcriptMarkdown(events: SessionEvent[]): string {
   )
 }
 
-const blocks = (parts: (string | null | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`
+export const blocks = (parts: (string | null | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`
 
 const length = (minutes: number) => (minutes < 1 ? 'under a minute' : `${Math.round(minutes)} min`)
 
-function quote({ at, kind, quote }: Evidence): string {
+export function quote({ at, kind, quote }: Evidence): string {
   if (kind === 'words') return `> ${quote.replaceAll('\n', '\n> ')} (${clock(at)})`
   return `At ${clock(at)}:\n\n${fenced(quote)}`
 }

@@ -109,6 +109,8 @@ export function App() {
           <LeetcodePage
             personaId={picked.personaId}
             onPersona={(personaId) => pick({ ...picked, personaId })}
+            rematch={picked.rematch ?? false}
+            onRematch={(rematch) => pick({ ...picked, rematch })}
             onPersonas={() => setScreen({ at: 'personas' })}
             onOpened={(opened) => setScreen({ at: 'session', ...opened })}
           />

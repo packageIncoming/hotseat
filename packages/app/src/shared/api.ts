@@ -1,4 +1,5 @@
 import type {
+  Found,
   Language,
   Made,
   MakingStep,
@@ -110,6 +111,9 @@ export type Api = {
   open(
     packId: string | null,
     personaId: string | null,
+    // The interviewer has read the scorecards and goes after a few weak points. Which ones comes with
+    // the report.
+    rematch: boolean,
   ): Promise<{ ok: true; sessionId: string; card: SessionCard } | { ok: false; problems: string[] }>
   // Stops one from opening. The next one waits until what was being got ready is put away.
   cancelOpening(): Promise<void>
@@ -117,6 +121,8 @@ export type Api = {
   onUpdate(listener: (update: SessionUpdate) => void): () => void
   // Resolves when grading is finished.
   report(sessionId: string): Promise<Report>
+  // What the interviewer was after, and how it went. Null if they weren't, or if there is no report yet.
+  rematch(sessionId: string): Promise<Found[] | null>
   pastSessions(): Promise<PastSession[]>
   showFolder(sessionId: string): Promise<void>
   // The ones there is a compiler or interpreter for.

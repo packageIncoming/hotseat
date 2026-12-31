@@ -49,7 +49,8 @@ export type Note = {
   where: string
   what: string
   ask: string
-  status: 'open' | 'raised' | 'gone'
+  // Later is one that the half that talks doesn't get yet. Only used when the interviewer is after something.
+  status: 'open' | 'later' | 'raised' | 'gone'
 }
 
 // A change made in the editor. Lines and columns start at 1, as in Monaco.

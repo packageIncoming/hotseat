@@ -1,0 +1,31 @@
+.rematch-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.rematch-switch input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--highlight);
+}
+
+.rematch-switch small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--small);
+}
+
+.rematch-compared {
+  margin-top: 12px;
+  color: var(--text-muted);
+}
+
+.rematch-failed .btn {
+  margin-top: 14px;
+}

@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import type { SessionPatterns } from '../progress/types.ts'
+import { rematchMarkdown } from '../rematch/markdown.ts'
+import type { Rematch } from '../rematch/types.ts'
 import type { SessionEvent } from '../session/types.ts'
 import { reportMarkdown, transcriptMarkdown } from './markdown.ts'
 import type { Report } from './types.ts'
@@ -21,6 +23,10 @@ export type Store = {
   // Null until they have been read from the report.
   patterns(id: string): SessionPatterns | null
   savePatterns(id: string, patterns: SessionPatterns): void
+  // Null when the interviewer wasn't after anything.
+  rematch(id: string): Rematch | null
+  // Saved when the session starts, and again once it has been gone over, after the report.
+  saveRematch(id: string, rematch: Rematch): void
   list(): SessionSummary[]
   folder(id: string): string
 }
@@ -71,6 +77,15 @@ export function openStore(dir: string): Store {
 
   function savePatterns(id: string, found: SessionPatterns): void {
     write(id, 'patterns.json', found)
+  }
+
+  function rematch(id: string): Rematch | null {
+    return read(id, 'rematch.json')
+  }
+
+  function saveRematch(id: string, rematch: Rematch): void {
+    if (rematch.found) appendFileSync(join(folder(id), 'report.md'), `\n${rematchMarkdown(rematch.found)}`)
+    write(id, 'rematch.json', rematch)
   }
 
   // One that is damaged counts as missing, so it hides nothing else and can be made again.
@@ -133,7 +148,7 @@ export function openStore(dir: string): Store {
       })
   }
 
-  return { create, append, events, started, report, saveReport, patterns, savePatterns, list, folder }
+  return { create, append, events, started, report, saveReport, patterns, savePatterns, rematch, saveRematch, list, folder }
 }
 
 // Sessions from before December 31, 2026 say style where it now says persona, and Rude had another name.

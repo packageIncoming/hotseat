@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ProblemLine } from './leetcode/index.ts'
 import { Chair, clock, Nav, Slab, Split, Title } from './look/index.ts'
 import { Problems, messageOf } from './parts.tsx'
+import { RematchPart } from './rematch/index.ts'
 import { ReportView, ScoreChart } from './report/index.ts'
 import { dayOf, lengthOf } from './report/when.ts'
 
@@ -64,7 +65,9 @@ export function ReportPage({ sessionId, onBack, onMake }: Props) {
         {failed}
         <Top report={report} named={waited} />
         <ProblemLine sessionId={sessionId} />
-        <ReportView report={report} />
+        <ReportView report={report}>
+          <RematchPart sessionId={sessionId} />
+        </ReportView>
       </Split>
     )
   }

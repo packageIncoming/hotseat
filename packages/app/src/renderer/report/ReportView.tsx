@@ -20,7 +20,8 @@ const OUTCOMES: Record<Report['bugs'][number]['outcome'], { full: number; tone: 
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 
 // Everything under the score. The chart and the one thing to fix are next to it, in the page.
-export function ReportView({ report }: { report: Report }) {
+// `children` go after the bugs.
+export function ReportView({ report, children }: { report: Report; children?: ReactNode }) {
   const { areas, stages, bugs, neverAsked, why } = report
   const allWeight = areas.reduce((sum, area) => sum + area.weight, 0)
   // A round that is only talk has no hidden tests to say anything about.
@@ -76,6 +77,8 @@ export function ReportView({ report }: { report: Report }) {
           ))}
         </section>
       )}
+
+      {children}
 
       <section className="report-part">
         <h2>How the time went</h2>
@@ -207,7 +210,7 @@ const Cases = ({ list }: { list: Case[] }) => (
   </ul>
 )
 
-const Quotes = ({ list }: { list: Evidence[] }) =>
+export const Quotes = ({ list }: { list: Evidence[] }) =>
   list
     .toSorted((a, b) => a.at - b.at)
     .map((one, i) => (

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import type { Models } from '../src/models/types.ts'
 import type { Pack } from '../src/pack/schema.ts'
 import type { Persona } from '../src/persona/persona.ts'
+import type { Target } from '../src/rematch/types.ts'
 import type { Runner, TestResult } from '../src/run/types.ts'
 import { applyEdit, textOf, toFile } from '../src/session/code.ts'
 import { mayInterject } from '../src/session/gate.ts'
@@ -103,11 +104,13 @@ async function begin(options: {
   // What the speaker model says. Asked again on every call.
   speaker?: () => string | Error
   background?: () => unknown
+  targets?: Target[]
 }) {
   const clock = fakeClock()
   const events: SessionEvent[] = []
   const updates: (SessionUpdate & { at: number })[] = []
   const prompts: string[] = []
+  const systems = { speaker: new Set<string>(), background: new Set<string>() }
   let ears!: EarsEvents
   // Used up one reply at a time, before falling back to options.speaker.
   let queue: string[] = []
@@ -115,11 +118,15 @@ async function begin(options: {
   const models: Models = {
     async *stream(_role, prompt) {
       prompts.push(prompt.messages.at(-1)!.content)
+      systems.speaker.add(prompt.system)
       const reply = queue.shift() ?? options.speaker?.() ?? 'silent'
       if (reply instanceof Error) throw reply
       for (const piece of reply.match(/.{1,3}/gs) ?? []) yield piece
     },
-    json: async (_role, _prompt, schema) => schema.parse((await options.background?.()) ?? { notes: [] }),
+    json: async (_role, prompt, schema) => {
+      systems.background.add(prompt.system)
+      return schema.parse((await options.background?.()) ?? { notes: [] })
+    },
   }
   const result: TestResult = {
     built: true,
@@ -134,6 +141,7 @@ async function begin(options: {
   const session = createSession({
     pack: options.pack ?? pack(),
     persona: options.persona ?? persona(),
+    targets: options.targets,
     runner,
     models,
     clock,
@@ -157,6 +165,7 @@ async function begin(options: {
     events,
     updates,
     prompts,
+    systems,
     ears,
     async say(text: string, replies: string | string[] = [], wait = 8000) {
       queue = [replies].flat()
@@ -399,4 +408,37 @@ test('every line keeps its author through edits', () => {
   expect(file.authors[2]).toBe('you')
   edit('you', 3, 1, 3, 3, '')
   expect(file.authors[2]).toBe('interviewer')
+})
+
+test('nobody lets on what they are after, and a note kept for later stays with the half that reads', async () => {
+  const target: Target = {
+    name: 'Trying edge cases first',
+    kind: 'habit',
+    last: { date: '2027-01-02T10:00:00.000Z', outcome: 'slipped', what: 'You never tried an empty shelf.' },
+    moment: 'An empty book.',
+    setup: 'Leave it alone.',
+    holding: 'They try one unasked.',
+  }
+  let status = 'later'
+  const s = await begin({
+    targets: [target],
+    background: () => ({ notes: [{ id: 'x', kind: 'question', where: 'add', what: 'No empty case.', ask: 'What if it has nothing in it?', status }] }),
+  })
+  s.type('int a;')
+  await s.clock.advance(30_000)
+  await s.say('how big does it get?', 'say\nSmall.')
+  expect(s.of('notes').at(-1)!.notes[0]!.status).toBe('later')
+  expect(s.prompts.join()).not.toContain('What if it has nothing in it?')
+
+  status = 'open'
+  s.type('int b;')
+  await s.clock.advance(120_000)
+  expect(s.prompts.at(-1)).toContain('What if it has nothing in it?')
+
+  expect(s.systems.speaker.size).toBe(1)
+  expect(s.systems.background.size).toBe(1)
+  expect([...s.systems.background][0]).toContain(target.name)
+  expect([...s.systems.background][0]).not.toContain(target.last.what)
+  const outside = JSON.stringify([...s.systems.speaker, s.prompts, s.updates])
+  for (const secret of [target.name, target.setup, target.last.what]) expect(outside).not.toContain(secret)
 })

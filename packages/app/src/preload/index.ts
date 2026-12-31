@@ -32,7 +32,7 @@ const api: Api = {
   deleteTheme: (id) => ask('deleteTheme', id),
   addThemeFile: () => ask('addThemeFile'),
   showThemesFolder: () => ask('showThemesFolder'),
-  open: (packId, personaId) => ask('open', packId, personaId),
+  open: (packId, personaId, rematch) => ask('open', packId, personaId, rematch),
   cancelOpening: () => ask('cancelOpening'),
   session: {
     start: () => ask('session.start'),
@@ -51,6 +51,7 @@ const api: Api = {
     return () => ipcRenderer.off('update', forward)
   },
   report: (sessionId) => ask('report', sessionId),
+  rematch: (sessionId) => ask('rematch', sessionId),
   pastSessions: () => ask('pastSessions'),
   showFolder: (sessionId) => ask('showFolder', sessionId),
   languages: () => ask('languages'),
@@ -80,7 +81,7 @@ const api: Api = {
     },
     count: (filter) => ask('leetcode.count', filter),
     find: (query) => ask('leetcode.find', query),
-    open: (which, setup, personaId) => ask('leetcode.open', which, setup, personaId),
+    open: (which, setup, personaId, rematch) => ask('leetcode.open', which, setup, personaId, rematch),
     problemOf: (sessionId) => ask('leetcode.problemOf', sessionId),
     showProblem: (slug) => ask('leetcode.showProblem', slug),
   },

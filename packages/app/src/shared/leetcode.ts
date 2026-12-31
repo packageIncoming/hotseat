@@ -31,7 +31,7 @@ export type LeetcodeApi = {
   find(query: string): Promise<Problem[]>
   // Takes a minute or so, most of it working out what to ask. A drawn problem stays a secret: the
   // card has no title. A null persona is a surprise too.
-  open(which: { slug: string } | { filter: Filter; draw: Draw }, setup: Setup, personaId: string | null): ReturnType<Api['open']>
+  open(which: { slug: string } | { filter: Filter; draw: Draw }, setup: Setup, personaId: string | null, rematch: boolean): ReturnType<Api['open']>
   // The problem of a graded session, for the report. Null if it wasn't one of LeetCode's.
   problemOf(sessionId: string): Promise<Problem | null>
   // In the person's browser.
