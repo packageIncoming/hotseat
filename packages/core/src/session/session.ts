@@ -5,7 +5,7 @@ import type { Persona } from '../persona/persona.ts'
 import type { Target } from '../rematch/types.ts'
 import { activeCases } from '../run/runner.ts'
 import type { Files, Runner, RunResult, TestResult } from '../run/types.ts'
-import type { Ears, Mouth } from '../speech/types.ts'
+import type { Ears, LateLine, Mouth } from '../speech/types.ts'
 import { Assistant } from './assistant.ts'
 import { usablePath } from './changes.ts'
 import { type Board, changeOf, changesIn, describeBoard, type Drawing, strokesOf } from './board.ts'
@@ -20,7 +20,7 @@ import { LineEdit, placeEdit } from './placing.ts'
 import * as prompts from './prompts.ts'
 import { hearMore, type Spoken } from './spoken.ts'
 import { steady, within } from './stream.ts'
-import type { Clock, Decision, Edit, Note, SessionControls, SessionEvent, SessionUpdate, Typing } from './types.ts'
+import type { Clock, Decision, Edit, Note, SessionControls, SessionEvent, SessionUpdate, Typing, Unheard } from './types.ts'
 import { messageOf, type Outcome, Utterance } from './utterance.ts'
 
 const TICK_MS = 250
@@ -29,6 +29,8 @@ const HOLD_MS = 100
 const SAVE_MS = 2_000
 // Characters of a file. One of 40,000 is saved that often, and one ten times as long every 20 seconds.
 const SAVED_PER_MS = 20
+// Of sound that nobody could hear yet. That can be many megabytes.
+const KEEP_SOUND_MS = 10_000
 // Until something else happens, or for this long, what is saved goes on the same entry of the record.
 const ENTRY_MS = 30_000
 // Speech recognition went quiet in the middle of an utterance and never finished it. It finishes
@@ -97,6 +99,8 @@ type Parts = {
   clock?: Clock
   onUpdate(update: SessionUpdate): void
   onEvent(event: SessionEvent): void
+  // To be kept until somebody has listened to it. Null when all of it was heard after all.
+  onUnheard(sound: Unheard | null): void
 }
 
 // Things the app has decided to do next, in order.
@@ -157,6 +161,7 @@ class Session implements SessionControls {
   #clock: Clock
   #onUpdate: (update: SessionUpdate) => void
   #onEvent: (event: SessionEvent) => void
+  #onUnheard: (sound: Unheard | null) => void
 
   #startedAt = 0
   #ended = false
@@ -166,6 +171,9 @@ class Session implements SessionControls {
   #problems = new Map<string, number>()
 
   // The conversation
+  #deaf = false
+  #hasUnheard = false
+  #keptAt = 0
   #partial = ''
   #spoken: Spoken = []
   #lastHeardAt = 0
@@ -269,6 +277,7 @@ class Session implements SessionControls {
     this.#clock = parts.clock ?? systemClock()
     this.#onUpdate = parts.onUpdate
     this.#onEvent = parts.onEvent
+    this.#onUnheard = parts.onUnheard
     this.#speakerSystem = prompts.speakerSystem(parts.pack, parts.persona, Boolean(parts.targets?.length))
     this.#readerSystem = prompts.readerSystem(parts.pack, parts.targets)
     this.#noteList = parts.pack.own ? NoteListOnCode : parts.targets?.length ? NoteListWithLater : NoteList
@@ -445,6 +454,7 @@ class Session implements SessionControls {
       if (quietMs >= STALE_QUESTION_MS * pace) this.#question = null
     }
     if (now - this.#savedAt >= SAVE_MS) this.#save()
+    if ((this.#deaf || this.#hasUnheard) && now - this.#keptAt >= KEEP_SOUND_MS) this.#keepUnheard()
 
     if (!this.#closing && now - this.#startedAt >= minutes * 60_000) {
       this.#runOut()
@@ -481,6 +491,8 @@ class Session implements SessionControls {
       const now = this.#clock.now()
       if (now - this.#lastWordAt >= room && now - this.#lastSpokeAt >= BREATH_MS) this.#settle(this.#check)
     }
+    // They may well be talking right now.
+    else if (this.#deaf) return
     else if (this.#leftHanging()) this.#background(() => this.#reply(true))
     else if (!this.#check) this.#maybeSpeakUp()
   }
@@ -716,7 +728,7 @@ class Session implements SessionControls {
       this.#utterance.interrupt()
       this.#recordUtterance(this.#utterance)
     }
-    if (this.#partial) this.#recordCandidate(this.#partial, true)
+    const said = this.#partial ? this.#recordCandidate(this.#partial, true) : null
     // Half a line of the interviewer's would fail their hidden tests, and the rest of it comes too late now.
     const { typing, before, since } = this.#writing ?? {}
     if (typing && before && this.#lastTypedAt < since!) Object.assign(this.#files.get(typing.path)!, before)
@@ -725,6 +737,7 @@ class Session implements SessionControls {
     this.#running?.abort()
     this.#assistant?.stop()
     this.#snapshot()
+    this.#keepUnheard(said, true)
     this.#event({ type: 'ended', why })
     this.#update({ type: 'ended', why })
     this.#ended = true
@@ -738,9 +751,38 @@ class Session implements SessionControls {
     return this.#ears.start(this.#pack.meta.key_terms, {
       onPartial: (text) => this.#hearing(text),
       onFinal: (text) => this.#heard(text),
-      onTrouble: (message) =>
-        this.#problem(`The interviewer can't hear you right now. ${message} It keeps trying, and then it hears what it missed.`),
+      onLate: (lines) => this.#heardLate(lines),
+      onTrouble: (message) => {
+        const news = this.#deaf !== (message !== null)
+        this.#deaf = message !== null
+        this.#problem(message ? `The interviewer can't hear you right now. ${message} It keeps trying, and then it hears what it missed.` : 'The interviewer can hear you again.', news)
+      },
     })
+  }
+
+  // What they said while the connection was gone, all at once.
+  #heardLate(lines: LateLine[]): void {
+    if (this.#ended) return
+    const now = this.#clock.now() - this.#startedAt
+    this.#tellSpeaker('(The connection was gone for a while. What they said in that time comes now, all at once.)')
+    for (const { text, ago, spoken } of lines.filter(({ text }) => !this.#isEcho(text, true))) {
+      this.#recordCandidate(text, false, now - ago, spoken.map(([was, letters]) => [now - was, letters]))
+      this.#waiting.push(text)
+    }
+    this.#lastHeardAt = this.#lastWordAt = this.#clock.now()
+    this.#news++
+    if (this.#hasUnheard) this.#keepUnheard()
+    this.#pump()
+  }
+
+  // Also now and then while the connection is gone, in case the app crashes. `said` is the last thing they
+  // said, when only a part of it was heard.
+  #keepUnheard(said: string | null = null, atEnd = false): void {
+    this.#keptAt = this.#clock.now()
+    const left = this.#ears.unheard()
+    const sound = left && (left.lost || (atEnd && said)) ? { pcm: left.pcm, from: this.#clock.now() - this.#startedAt - left.ago, lost: left.lost, said } : null
+    if (sound || this.#hasUnheard) this.#onUnheard(sound)
+    this.#hasUnheard = sound !== null
   }
 
   #hearing(text: string): void {
@@ -769,6 +811,7 @@ class Session implements SessionControls {
       this.#makeRoom(words, true)
       this.#news++
       this.#recordCandidate(words, false)
+      if (this.#hasUnheard) this.#keepUnheard()
       this.#waiting.push(words)
       const unread = this.#clock.now() - this.#lastLookAt
       if (!this.#looking && unread >= (LONG_TALK_LOOK_MS[this.#pack.meta.type] ?? Infinity)) this.#look()
@@ -1473,14 +1516,15 @@ class Session implements SessionControls {
     this.#savedBoard = this.#board
   }
 
-  #recordCandidate(text: string, cutShort: boolean): void {
+  #recordCandidate(text: string, cutShort: boolean, at = this.#clock.now() - this.#startedAt, spoken = this.#spoken): string {
     this.#snapshotBoard()
     const id = `s${++this.#ids.said}`
-    this.#event({ type: 'said', id, who: 'you', text, unprompted: false, cutShort, spoken: this.#spoken })
+    this.#event({ at, type: 'said', id, who: 'you', text, unprompted: false, cutShort, spoken })
     this.#spoken = []
-    this.#update({ type: 'said', id, who: 'you', text, at: this.#clock.now() - this.#startedAt })
+    this.#update({ type: 'said', id, who: 'you', text, at })
     this.#readerBacklog.push(`Candidate: "${text}"`)
     this.#lately = [...this.#lately, text].slice(-LATELY)
+    return id
   }
 
   #setState(state: 'listening' | 'thinking' | 'speaking'): void {

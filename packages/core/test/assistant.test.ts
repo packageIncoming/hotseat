@@ -94,10 +94,11 @@ test('the assistant only knows the files and the last run, and what they take fr
     persona: { id: 'plain', name: 'Plain', blurb: '', manner: 'Plain.', pause_seconds: 10, gap_seconds: 90, cuts_in: false, encourages: false, broken_done: 'tell', send_backs: 1 },
     runner: { run: async () => ({ phase: 'run', ok: true, code: 0, output: 'PRINTED THIS', timedOut: false }), test: async () => ({ built: true, buildOutput: '', cases: [] }), dispose: async () => {} },
     models,
-    ears: { start: async () => {}, hear() {}, stop: async () => {} },
+    ears: { start: async () => {}, hear() {}, unheard: () => null, stop: async () => {} },
     mouth: { async *speak() {} },
     onEvent: (event) => events.push(event),
     onUpdate: (update) => updates.push(update),
+    onUnheard() {},
   })
   const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
   await session.start()

@@ -27,8 +27,8 @@ export async function tryElevenLabsKey(apiKey: string, host = API): Promise<void
   const uses = {
     'Text to Speech': tryVoice(createMouth(apiKey, DEFAULT_VOICE_ID, host)),
     'Speech to Text': new Promise<void>((resolve, reject) => {
-      const onTrouble = (message: string) => reject(new Error(message))
-      ears.start([], { onPartial() {}, onFinal() {}, onTrouble }).then(resolve)
+      const onTrouble = (message: string | null) => message && reject(new Error(message))
+      ears.start([], { onPartial() {}, onFinal() {}, onLate() {}, onTrouble }).then(resolve)
     }).finally(ears.stop),
     Voices: listVoices(apiKey, host),
   }

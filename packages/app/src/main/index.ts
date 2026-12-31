@@ -12,6 +12,7 @@ import {
 import { join } from 'node:path'
 import type { Api, KeyName, Making } from '../shared/api.ts'
 import type { Reply } from '../shared/reply.ts'
+import { askBeforeClosing } from './closing.ts'
 import * as interview from './interview.ts'
 import { keysAreSaved, lookForKeyring, readKey, saveKey } from './keys.ts'
 import { leetcodeCalls, preparedProblem } from './leetcode.ts'
@@ -64,7 +65,7 @@ function createWindow(backgroundColor: string) {
   })
   window.once('ready-to-show', () => window?.show())
   window.webContents.on('render-process-gone', () => void afterCrash())
-  making.askBeforeClosing(window)
+  askBeforeClosing(window, () => [...making.unfinished(), ...interview.unfinished()])
   personas.askBeforeClosing(window)
   window.on('closed', () => (window = null))
   void window.loadURL(PAGE)

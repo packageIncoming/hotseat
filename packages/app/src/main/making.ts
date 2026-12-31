@@ -1,6 +1,9 @@
-import { createModels, createShell, languagesIn, loadPack, makeFromProjects, makePack, PROJECTS_TITLE, type Made, type PackRequest } from '@hotseat/core'
-import { dialog, type BrowserWindow } from 'electron'
+import { createModels, createShell, keepPaid, languagesIn, loadPack, makeFromProjects, makePack, PROJECTS_TITLE, type Made, type PackRequest, type Paid } from '@hotseat/core'
+import { app } from 'electron'
+import { join } from 'node:path'
 import type { AskAboutProjects, Making } from '../shared/api.ts'
+import type { Unfinished } from './closing.ts'
+import { readJson, writeJson } from './json.ts'
 import { readKey } from './keys.ts'
 import { answerFor, rememberAsked } from './packs.ts'
 import { readAsked } from './resume.ts'
@@ -54,8 +57,12 @@ function start(request: PackRequest, fromFiles: boolean, onChange: Listener, wri
   job = run(request, stop.signal, write)
 }
 
+// What the last one that didn't get finished has cost so far. Asked for again, it goes on from there.
+const unfinishedFile = () => join(app.getPath('userData'), 'unfinished-interview.json')
+type Kept = { request: PackRequest; paid: Paid } | null
+
 async function run(request: PackRequest, signal: AbortSignal, write: Write) {
-  const made = await withTools(signal, write).catch((error: Error): Made => ({ ok: false, reason: error.message }))
+  const made = await withTools(request, signal, write).catch((error: Error): Made => ({ ok: false, reason: error.message }))
   if (made.ok) {
     const loaded = await loadPack(made.dir)
     // Made here, so nobody is asked whether it may run.
@@ -67,11 +74,20 @@ async function run(request: PackRequest, signal: AbortSignal, write: Write) {
   else change(signal.aborted ? null : { ...making!, result: made })
 }
 
-async function withTools(signal: AbortSignal, write: Write): Promise<Made> {
+async function withTools(request: PackRequest, signal: AbortSignal, write: Write): Promise<Made> {
   const key = await readKey('anthropic')
   if (!key) return { ok: false, reason: 'The Anthropic key is missing or can no longer be read. Enter it again in Settings.' }
   const { models, packsDir } = await readSettings()
-  return write({ models: createModels(key, models), packsDir, signal })
+  const last = await readJson<Kept>(unfinishedFile(), null)
+  const paid = last && JSON.stringify(last.request) === JSON.stringify(request) ? last.paid : {}
+  // Without room for it, only a new start costs more.
+  const keep = (kept: Kept) => writeJson(unfinishedFile(), kept).catch(() => {})
+  const kept = keepPaid(createModels(key, models), models, paid, (paid) => void keep({ request, paid }))
+  const made = await write({ models: kept.models, packsDir, signal })
+  // One that was made and never got right would only go wrong again in the same way.
+  if (made.ok || (!kept.brokeOff() && !signal.aborted)) await keep(null)
+  else if (!signal.aborted && Object.keys(paid).length > 0) return { ok: false, reason: `${made.reason} What it has so far is kept, and it goes on from there.` }
+  return made
 }
 
 export async function dismiss() {
@@ -80,31 +96,14 @@ export async function dismiss() {
   await job
 }
 
-let asking = false
-
-// Asked while there is still a window to come back to. By the time the app quits it is gone.
-export function askBeforeClosing(window: BrowserWindow) {
-  window.on('close', (event) => {
-    if (!inProgress()) return
-    event.preventDefault()
-    if (asking) return
-    asking = true
-    void leave(window).finally(() => (asking = false))
-  })
-}
-
-async function leave(window: BrowserWindow) {
-  const { response } = await dialog.showMessageBox(window, {
-    type: 'question',
-    title: 'Hotseat',
-    message: 'An interview is still being made.',
-    detail: 'Closing Hotseat stops it. What it has so far is thrown away, and what it has used so far is still charged.',
-    buttons: ['Keep Hotseat open', 'Stop it and close'],
-    defaultId: 0,
-    cancelId: 0,
-  })
-  if (response !== 1) return
-  // It may have finished while the question was open.
-  if (inProgress()) await dismiss()
-  window.close()
-}
+export const unfinished = (): Unfinished[] =>
+  inProgress()
+    ? [
+        {
+          message: 'An interview is still being made.',
+          detail: 'Closing Hotseat stops it. What it has so far is kept, and it goes on from there when you make the same one again.',
+          stop: 'Stop it and close',
+          end: dismiss,
+        },
+      ]
+    : []

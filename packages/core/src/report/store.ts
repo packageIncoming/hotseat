@@ -1,12 +1,13 @@
-import { appendFileSync, close, closeSync, existsSync, fsync, mkdirSync, openSync, readdirSync, readFileSync, readSync, writeFileSync } from 'node:fs'
+import { appendFileSync, close, closeSync, existsSync, fsync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { fileTrouble, replaceFile } from '../files.ts'
 import { isOpen, scoreOfDay } from '../onsite/plan.ts'
 import type { Onsite, Scorecard } from '../onsite/types.ts'
+import type { Paid } from '../models/paid.ts'
 import type { SessionPatterns } from '../progress/types.ts'
 import { rematchMarkdown } from '../rematch/markdown.ts'
 import type { Rematch } from '../rematch/types.ts'
-import type { SessionEvent } from '../session/types.ts'
+import type { SessionEvent, Unheard } from '../session/types.ts'
 import { reportMarkdown, transcriptMarkdown } from './markdown.ts'
 import { onThisScale, SCALE, worth } from './score.ts'
 import type { AreaGrade, Report } from './types.ts'
@@ -30,6 +31,14 @@ export type Store = {
   // Null until they have been read from the report.
   patterns(id: string): SessionPatterns | null
   savePatterns(id: string, patterns: SessionPatterns): void
+  // Sound of theirs that has yet to be turned into words. Null when there is none, and saving null forgets it.
+  unheard(id: string): Unheard | null
+  saveUnheard(id: string, sound: Unheard | null): void
+  // Puts what was said in it in its place.
+  saveHeard(id: string, said: SessionEvent[]): void
+  // What the grader has sent so far. A saved report forgets it.
+  paid(id: string): Paid
+  savePaid(id: string, paid: Paid | null): void
   // Null when the interviewer wasn't after anything.
   rematch(id: string): Rematch | null
   // Saved when the session starts, and again once it has been gone over, after the report.
@@ -107,12 +116,54 @@ export function openStore(dir: string): Store {
     write(id, 'patterns.json', found)
   }
 
+  // What says that it is there comes last, and goes first.
+  function saveUnheard(id: string, sound: Unheard | null): void {
+    const file = join(folder(id), 'unheard')
+    rmSync(`${file}.json`, { force: true })
+    if (!sound) return rmSync(`${file}.pcm`, { force: true })
+    const { pcm, ...about } = sound
+    writeFileSync(`${file}.pcm`, pcm)
+    write(id, 'unheard.json', about)
+  }
+
+  function unheard(id: string): Unheard | null {
+    const about = read(id, 'unheard.json', ({ from }) => Number.isFinite(from))
+    const pcm = join(folder(id), 'unheard.pcm')
+    return about && existsSync(pcm) ? { ...about, pcm: readFileSync(pcm) } : null
+  }
+
+  function saveHeard(id: string, said: SessionEvent[]): void {
+    const file = join(folder(id), 'events.jsonl')
+    const left = unwritten.get(file)
+    try {
+      writeOut(id, said.map((event) => `${JSON.stringify(event)}\n`).join(''))
+    } catch (error) {
+      // The sound is still there, and would be heard twice.
+      if (left) unwritten.set(file, left)
+      else unwritten.delete(file)
+      throw new Error(`What you said last couldn't be saved. ${fileTrouble(error)}`)
+    }
+    saveUnheard(id, null)
+    writeReadable(id)
+  }
+
+  const paid = (id: string): Paid => paidFor.get(join(folder(id), 'paid.json')) ?? read(id, 'paid.json', () => true) ?? {}
+
+  function savePaid(id: string, paid: Paid | null): void {
+    const file = join(folder(id), 'paid.json')
+    if (paid) paidFor.set(file, paid)
+    else paidFor.delete(file)
+    // On a full disk it is there for as long as the app runs.
+    quietly(() => (paid ? write(id, 'paid.json', paid) : rmSync(file, { force: true })))
+  }
+
   function rematch(id: string): Rematch | null {
     return read(id, 'rematch.json', ({ targets, found }) => isList(targets) && (found === null || isList(found)))
   }
 
   function saveRematch(id: string, rematch: Rematch): void {
     write(id, 'rematch.json', rematch)
+    if (rematch.found) savePaid(id, null)
     if (rematch.found) quietly(() => appendFileSync(join(folder(id), 'report.md'), `\n${rematchMarkdown(rematch.found!)}`))
   }
 
@@ -145,6 +196,8 @@ export function openStore(dir: string): Store {
     copy(join(folder(id), 'report.md'), reportMarkdown(graded))
     // Last, since report.json is what marks a session as graded.
     write(id, 'report.json', graded)
+    savePaid(id, null)
+    quietly(() => saveUnheard(id, null))
   }
 
   function writeReadable(id: string): void {
@@ -221,7 +274,7 @@ export function openStore(dir: string): Store {
     }
   }
 
-  return { create, append, events, started, report, saveReport, patterns, savePatterns, rematch, saveRematch, list, onsites, saveOnsite, scorecard, saveScorecard, folder }
+  return { create, append, events, started, report, saveReport, unheard, saveUnheard, saveHeard, paid, savePaid, patterns, savePatterns, rematch, saveRematch, list, onsites, saveOnsite, scorecard, saveScorecard, folder }
 }
 
 // How the folder of an onsite ends. In front of it is a name from create().
@@ -241,6 +294,7 @@ function parse(json: string) {
 // What still has to be written, by file, and empty once the file ends with a whole line. For every store,
 // so that a session can be graded while its last lines are only here.
 const unwritten = new Map<string, string>()
+const paidFor = new Map<string, Paid>()
 
 // Onto the disk itself, or a power cut takes the last half minute with it. That part isn't waited for,
 // since the interview goes on in the same process.

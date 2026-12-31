@@ -147,7 +147,7 @@ async function begin(options: {
     runner,
     models,
     clock,
-    ears: { start: async (_terms, given) => void (ears = given), hear() {}, stop: async () => {} },
+    ears: { start: async (_terms, given) => void (ears = given), hear() {}, unheard: () => null, stop: async () => {} },
     mouth: {
       async *speak(text) {
         let all = ''
@@ -157,6 +157,7 @@ async function begin(options: {
     },
     onEvent: (event) => events.push(event),
     onUpdate: (update) => updates.push({ ...update, at: clock.now() }),
+    onUnheard() {},
   })
   await session.start()
   await clock.advance(options.startAfter ?? 10_000)

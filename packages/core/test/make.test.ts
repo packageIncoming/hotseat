@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { stringify } from 'yaml'
-import { createShell, loadPack, makePack, type Models, type PackRequest } from '../src/index.ts'
+import { createShell, DEFAULT_MODELS, keepPaid, loadPack, makePack, type Models, type PackRequest, type Paid } from '../src/index.ts'
 
 let root: string
 let packsDir: string
@@ -139,4 +139,21 @@ test('leaves nothing behind when it is stopped in the middle', async () => {
   const { models } = scripted([send(good), () => (stop.abort(), send({}))])
   expect(await make(models, stop.signal)).toEqual({ ok: false, reason: 'Stopped. Nothing was added.' })
   expect(await readdir(packsDir)).toEqual([])
+})
+
+test('goes on from what was paid for when the credit runs out in the middle', async () => {
+  // Writes a new object each time, as if it had been read from a file.
+  let saved = '{}'
+  const once = async (replies: Parameters<typeof scripted>[0]) => {
+    const { models, heard } = scripted(replies)
+    const kept = keepPaid(models, DEFAULT_MODELS, JSON.parse(saved) as Paid, (paid) => (saved = JSON.stringify(paid)))
+    return { made: await make(kept.models), brokeOff: kept.brokeOff(), asked: heard.length }
+  }
+  const empty = () => {
+    throw new Error('Out of credit.')
+  }
+  const bad = { ...good, 'reference/only/answer.sh': 'echo no\n' }
+  expect(await once([send(bad), send({}), send({}), empty])).toMatchObject({ made: { ok: false, reason: 'Out of credit.' }, brokeOff: true, asked: 4 })
+  // The correction that it broke off at, and the reading at the end.
+  expect(await once([send({ 'reference/only/answer.sh': good['reference/only/answer.sh']! })])).toMatchObject({ made: { ok: true }, asked: 2 })
 })

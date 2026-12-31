@@ -1,4 +1,4 @@
-import { createModels, judgeTargets, pickTargets, type Found, type Models, type Pack, type SessionEvent, type Store, type Target } from '@hotseat/core'
+import { createModels, judgeTargets, keepPaid, pickTargets, type Found, type Models, type Pack, type SessionEvent, type Store, type Target } from '@hotseat/core'
 import { readKey } from './keys.ts'
 import { progress } from './progress.ts'
 import { readSettings } from './settings.ts'
@@ -34,7 +34,8 @@ async function once(sessions: Store, sessionId: string, whatHappened: () => Prom
   const { pack, events } = await whatHappened()
   const key = await readKey('anthropic')
   if (!key) throw new Error('The Anthropic key is missing or can no longer be read. Enter it again in Settings.')
-  const models = createModels(key, (await readSettings()).models)
+  const choice = (await readSettings()).models
+  const { models } = keepPaid(createModels(key, choice), choice, sessions.paid(sessionId), (paid) => sessions.savePaid(sessionId, paid))
   const found = await judgeTargets({ targets, pack, report, events, models })
   sessions.saveRematch(sessionId, { targets, found })
   return found

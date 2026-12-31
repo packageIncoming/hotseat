@@ -72,7 +72,13 @@ export type Link = {
   send(message: object): void
   fail(failure: Failure): void
   close(): void
+  // Whether it is still there, as far as anybody can tell this soon.
+  answers(): boolean
 }
+
+// It is asked every second.
+export const DEAD_AFTER_MS = 8000
+const ANSWERS_WITHIN_MS = 2500
 
 // `onFail` is called at most once, for any reason the connection ended other than `close`.
 export function connect(
@@ -80,13 +86,14 @@ export function connect(
   apiKey: string,
   onMessage: (message: any) => void,
   onFail: (failure: Failure) => void,
+  headers: Record<string, string> = {},
 ): Link {
   // The one that knows about a proxy, which it would go past without.
   const agent = url.startsWith('wss:') ? https.globalAgent : undefined
-  const socket = new WebSocket(url, { agent, headers: { 'xi-api-key': apiKey }, handshakeTimeout: 10_000 })
+  const socket = new WebSocket(url, { agent, headers: { ...headers, 'xi-api-key': apiKey }, handshakeTimeout: 10_000 })
   const waiting: string[] = []
   let over = false
-  let heard = true
+  let answeredAt = Date.now()
   let heartbeat: NodeJS.Timeout | undefined
 
   function close() {
@@ -101,17 +108,17 @@ export function connect(
   }
 
   socket.on('open', () => {
+    answeredAt = Date.now()
     for (const text of waiting.splice(0)) socket.send(text)
     // A dead network does not close the socket by itself for many minutes.
     heartbeat = setInterval(() => {
-      if (!heard) return fail(NO_NETWORK)
-      heard = false
+      if (Date.now() - answeredAt > DEAD_AFTER_MS) return fail(NO_NETWORK)
       socket.ping()
-    }, 5000)
+    }, 1000)
   })
-  socket.on('pong', () => (heard = true))
+  socket.on('pong', () => (answeredAt = Date.now()))
   socket.on('message', (data) => {
-    heard = true
+    answeredAt = Date.now()
     if (over) return
     let message
     try {
@@ -140,5 +147,18 @@ export function connect(
     },
     fail,
     close,
+    answers: () => socket.readyState === WebSocket.OPEN && Date.now() - answeredAt < ANSWERS_WITHIN_MS,
   }
+}
+
+const MAX_TERMS = 100
+const MAX_TERM_CHARACTERS = 1000
+
+// The terms to listen for, as ElevenLabs takes them. For sound that is sent whole, each has to be shorter.
+export function fitTerms(keyTerms: string[], longest = { characters: MAX_TERM_CHARACTERS, words: Infinity }): string[] {
+  // It refuses terms with these characters, and C++ names are full of them.
+  const cleaned = keyTerms.map((term) => term.replace(/[<>{}[\]\\]/g, ' ').replace(/\s+/g, ' ').trim())
+  const fits = (term: string) => term && term.length <= longest.characters && term.split(' ').length <= longest.words
+  let characters = 0
+  return [...new Set(cleaned)].filter((term) => fits(term) && (characters += term.length) <= MAX_TERM_CHARACTERS).slice(0, MAX_TERMS)
 }

@@ -76,6 +76,10 @@ export type SessionEvent = { at: number } & (
   | { type: 'ended'; why: 'finished' | 'time' | 'stopped' }
 )
 
+// What was still to be heard when the interview ended, with `from` in milliseconds since the start. `lost`
+// when nothing of it is known. `said` is the event that has the part that is known.
+export type Unheard = { pcm: Uint8Array; from: number; lost: boolean; said: string | null }
+
 // Private to the interviewer. Never shown to the candidate or the grader.
 export type Note = {
   id: string

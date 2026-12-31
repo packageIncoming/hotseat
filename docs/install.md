@@ -412,11 +412,11 @@ If there isn't, run `wsl --install -d Ubuntu`. Docker keeps working.
 - **The date or time may be wrong.** Set both to automatic in your system's settings.
 - **The proxy doesn't let Hotseat through.** Hotseat uses the proxy and the certificates that your system is set to, like a browser does. A proxy that asks for a password or that is set as SOCKS doesn't work. Try another network.
 
-When the connection drops in the middle of an interview, stay where you are. What you say is kept for five minutes and heard once it's back.
+When the connection drops in the middle of an interview, stay where you are. What you say in the next 15 minutes is kept, and heard once it's back. If you end the interview before that, it is heard before the report is written.
 
 ### It says an account is out of credit
 
-Buy more on the [Anthropic billing page](https://platform.claude.com/spending/billing), or on the subscription page at elevenlabs.io. An ElevenLabs key can also have its own credit limit, which runs out even when the account has credits left. An interview is saved as it goes. If the report couldn't be made, add credit and press **Grade it** under **Past sessions**.
+Buy more on the [Anthropic billing page](https://platform.claude.com/spending/billing), or on the subscription page at elevenlabs.io. An ElevenLabs key can also have its own credit limit, which runs out even when the account has credits left. An interview is saved as it goes. If the report couldn't be made, add credit and press **Grade it** under **Past sessions**. If it happens while an interview is being made, add credit and make the same one again: it goes on from where it was.
 
 ### It says my account cannot use the chosen voice
 

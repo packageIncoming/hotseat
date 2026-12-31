@@ -207,7 +207,7 @@ Your operating system encrypts the keys. If it can't, Hotseat refuses to save th
 ## What leaves your computer
 
 - To Anthropic: the interview's files, the interviewer's description, what was said, your code, the output of your builds and tests, what you type to the AI assistant, and what is on the whiteboard, with a picture of it when you draw by hand. For an interview about your projects also the resume, code and other files you add.
-- To ElevenLabs: the sound from your microphone during an interview, a list of terms to listen for, such as the names of your projects, and the words the interviewer speaks.
+- To ElevenLabs: the sound from your microphone during an interview, what it missed without a connection before the report is written, a list of terms to listen for, such as the names of your projects, and the words the interviewer speaks.
 - To LeetCode, only if you connect it: your session, your searches there, and your code. Running the code only tries it. When you say you're done, or the interview ends, it is submitted from your account.
 
 Each company also gets the key you made there. With LeetCode connected, Hotseat also downloads a public table of problem ratings from GitHub. If you add code by a link, it is downloaded from there. Nothing goes anywhere else, recordings included, and there is no Hotseat server.

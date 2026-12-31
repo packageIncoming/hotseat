@@ -8,6 +8,9 @@ import {
   createShell,
   fileTrouble,
   gradeSession,
+  hearRest,
+  hearWhole,
+  keepPaid,
   listModelIds,
   loadPack,
   nameFrom,
@@ -17,17 +20,18 @@ import {
   testLastCode,
   tryVoice,
   type Found,
-  type Models,
   type Pack,
   type Report,
   type Runner,
   type SessionControls,
   type SessionUpdate,
+  type Store,
   type Target,
 } from '@hotseat/core'
 import { cpSync, existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { Api, PastSession } from '../shared/api.ts'
+import type { Unfinished } from './closing.ts'
 import { readKey } from './keys.ts'
 import { judgeFor } from './leetcode.ts'
 import { allowed, allPacks, checkOnce, failedBefore, findPack } from './packs.ts'
@@ -219,6 +223,13 @@ async function prepare(
       if (update.type === 'ended') void close()
       onUpdate(update)
     },
+    onUnheard(sound) {
+      try {
+        sessions.saveUnheard(sessionId, sound)
+      } catch (error) {
+        onUpdate({ type: 'problem', message: `What the interviewer couldn't hear isn't being saved. ${fileTrouble(error)}`, fatal: false })
+      }
+    },
   })
   active = { controls: session, close }
   const { type, statement, assistant = false } = pack.meta
@@ -254,19 +265,31 @@ export function reportFor(sessionId: string): Promise<Report> {
   return report
 }
 
-// What the grader sent before something went wrong, by session, so that trying again doesn't pay for it twice.
-const sent = new Map<string, Map<string, unknown>>()
+export const unfinished = (): Unfinished[] =>
+  grading.size > 0
+    ? [
+        {
+          message: 'A report is still being written.',
+          detail: 'It takes a minute or two. The interview is saved, so you can also close Hotseat and have it graded later, under Past sessions. A part of it is then charged again.',
+          stop: 'Close anyway',
+        },
+      ]
+    : []
 
-function keepSent(sessionId: string, models: Models, grader: string): Models {
-  const before = sent.get(sessionId) ?? new Map<string, unknown>()
-  sent.set(sessionId, before)
-  return {
-    ...models,
-    async json(role, prompt, schema, signal) {
-      const asked = JSON.stringify([grader, prompt])
-      if (!before.has(asked)) before.set(asked, await models.json(role, prompt, schema, signal))
-      return schema.parse(before.get(asked))
-    },
+// Sessions whose last words couldn't be heard after the end either.
+const unheard = new Set<string>()
+
+async function hearLastWords(sessions: Store, sessionId: string, pack: Pack) {
+  try {
+    const hear = async (pcm: Uint8Array) => {
+      const key = await readKey('elevenlabs')
+      if (!key) throw new Error('The ElevenLabs key is missing or can no longer be read. Enter it again in Settings.')
+      return (await hearWhole(key, pcm, { keyTerms: pack.meta.key_terms })).lines
+    }
+    await hearRest(sessions, sessionId, hear, unheard.has(sessionId))
+  } catch (error) {
+    unheard.add(sessionId)
+    throw error
   }
 }
 
@@ -292,7 +315,9 @@ async function grade(sessionId: string): Promise<Report> {
   const done = (await store()).report(sessionId)
   if (done) return done
 
-  const { sessions, events, started, record, pack } = await whatHappened(sessionId)
+  const { pack, sessions, started, record } = await whatHappened(sessionId)
+  await hearLastWords(sessions, sessionId, pack)
+  const events = sessions.events(sessionId)
   const key = await readKey('anthropic')
   if (!key) throw new Error('The Anthropic key is missing or can no longer be read. Enter it again in Settings.')
 
@@ -312,7 +337,7 @@ async function grade(sessionId: string): Promise<Report> {
   }
 
   const choice = (await readSettings()).models
-  const models = keepSent(sessionId, createModels(key, choice), choice.grader)
+  const { models } = keepPaid(createModels(key, choice), choice, sessions.paid(sessionId), (paid) => sessions.savePaid(sessionId, paid))
   const personaName = (await findPersona(started.personaId))?.persona.name ?? nameFrom(started.personaId)
   const report = await gradeSession({ pack, personaName, events, models })
   try {
@@ -320,7 +345,6 @@ async function grade(sessionId: string): Promise<Report> {
   } catch (error) {
     throw new Error(`The report is done, but it couldn't be saved. ${fileTrouble(error)} Then try again, and leave Hotseat open until it worked.`)
   }
-  sent.delete(sessionId)
   // The report stands without it, and the page asks again if it failed.
   await goOver(sessions, sessionId, async () => ({ pack, events })).catch(() => {})
   // Not waited for. It gets the progress page ready, which tries again if this fails.
