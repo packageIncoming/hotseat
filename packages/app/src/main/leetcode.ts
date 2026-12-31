@@ -18,6 +18,7 @@ import {
   standingFrom,
   statusOf,
   topicOf,
+  Unusable,
   type LeetcodeClient,
   type LeetcodeRecord,
   type LeetcodeSession,
@@ -198,7 +199,11 @@ async function choose(leetcode: LeetcodeClient, all: ProblemList, which: Paramet
   for (let i = 0; i < MOST_DRAWS; i++) {
     const drawn = drawFrom({ problems: left, standing, filter: which.filter, premium }, which.draw)
     if (!drawn) break
-    const fetched = await fetchProblem(leetcode, drawn.problem.slug, language)
+    // One that is gone, or that they can't see any more, may not come up every time from now on.
+    const fetched = await fetchProblem(leetcode, drawn.problem.slug, language).catch((error) => {
+      if (error instanceof Unusable) return null
+      throw error
+    })
     if (fetched) return { ...drawn, fetched }
     left = left.filter((one) => one !== drawn.problem)
   }

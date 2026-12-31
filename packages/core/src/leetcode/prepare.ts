@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { Models } from '../models/types.ts'
 import { PackFile, RubricFile, StageFile, type Pack } from '../pack/schema.ts'
-import type { LeetcodeClient } from './client.ts'
+import { Unusable, type LeetcodeClient } from './client.ts'
 import { INPUTS } from './judge.ts'
 import { TARGET_MINUTES } from './standing.ts'
-import { toMarkdown } from './statement.ts'
+import { PICTURE, toMarkdown } from './statement.ts'
 import type { LeetcodeLanguage, LeetcodeRecord, Problem, Setup } from './types.ts'
 
 const LANGUAGES: Record<LeetcodeLanguage, { name: string; file: string }> = {
@@ -26,11 +26,13 @@ export type Fetched = { statement: string; starter: string; inputs: string; inpu
 // Null when LeetCode has no starter code for it in that language, as with its database problems.
 export async function fetchProblem(client: LeetcodeClient, slug: string, language: LeetcodeLanguage): Promise<Fetched | null> {
   const question = await client.question(slug)
-  if (!question.content) throw new Error('LeetCode only shows the text of that problem with Premium.')
+  if (!question.content) throw new Unusable('LeetCode only shows the text of that problem with Premium.')
+  const statement = toMarkdown(question.content)
+  if (!statement.replaceAll(PICTURE, '').trim()) throw new Unusable("That problem is only a picture on LeetCode, so it can't be used here.")
   const starter = question.codeSnippets?.find(({ langSlug }) => langSlug === language)?.code
   if (!starter) return null
   const inputs = question.exampleTestcases || question.sampleTestCase || ''
-  return { statement: toMarkdown(question.content), starter, inputs, inputNames: namesIn(question.metaData) }
+  return { statement, starter, inputs, inputNames: namesIn(question.metaData) }
 }
 
 function namesIn(metaData: string | null | undefined): string[] {

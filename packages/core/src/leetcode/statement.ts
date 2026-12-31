@@ -6,6 +6,7 @@ const ENTITIES: Record<string, string> = {
   larr: '←', infin: '∞', sum: '∑', lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉', oplus: '⊕', pi: 'π', theta: 'θ',
 }
 const UNSEEN = new Set(['script', 'style', 'iframe', 'svg', 'noscript', 'template'])
+export const PICTURE = '(There is a picture here on LeetCode.)'
 const MARKS: Record<string, string> = { strong: '**', b: '**', em: '*', i: '*' }
 
 export function toMarkdown(html: string): string {
@@ -46,7 +47,7 @@ export function toMarkdown(html: string): string {
       out = `${out.trimEnd()}\n${'   '.repeat(Math.max(0, lists.length - 1))}${bullet} `
     } else if (name === 'img') {
       block()
-      out += '(There is a picture here on LeetCode.)'
+      out += PICTURE
       block()
     } else if (/^h\d$/.test(name)) {
       block()

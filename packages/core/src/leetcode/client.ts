@@ -19,6 +19,8 @@ export type LeetcodeSession = { session: string; csrftoken: string }
 // The session ran out, or LeetCode signed the person out.
 export class SignedOut extends Error {}
 export class Unreachable extends Error {}
+// There can't be an interview on this problem, and there can be on another one.
+export class Unusable extends Error {}
 
 const User = z.object({
   userStatus: z.object({ isSignedIn: z.boolean().nullish(), username: z.string().nullish(), isPremium: z.boolean().nullish() }).nullable(),
@@ -196,14 +198,24 @@ export function createLeetcode({ session: { session, csrftoken }, userAgent, fet
   const query = async <T>(text: string, variables: Record<string, unknown>, referer: string, schema: z.ZodType<T>): Promise<T> =>
     (await ask('read', '/graphql/', referer, z.object({ data: schema }), { query: text, variables })).data
 
-  async function judge(what: 'interpret_solution' | 'submit', { slug, questionId, language, code }: Handed, input?: string, signal?: AbortSignal): Promise<Judged> {
+  // Somebody sits there waiting, so however often it asks for patience or says nothing, there is one limit for all of it.
+  async function judge(what: 'interpret_solution' | 'submit', handed: Handed, input?: string, signal?: AbortSignal): Promise<Judged> {
+    const late = AbortSignal.timeout(JUDGE_LIMIT_MS)
+    try {
+      return await handIn(what, handed, input, signal ? AbortSignal.any([signal, late]) : late)
+    } catch (error) {
+      if (!late.aborted || signal?.aborted) throw error
+      throw new Error('LeetCode is taking too long to judge the code. Try again.')
+    }
+  }
+
+  async function handIn(what: 'interpret_solution' | 'submit', { slug, questionId, language, code }: Handed, input: string | undefined, signal: AbortSignal): Promise<Judged> {
     const referer = `/problems/${slug}/`
     const body = { lang: language, question_id: questionId, typed_code: code, data_input: input }
     const started = await ask('judge', `/problems/${slug}/${what}/`, referer, Started, body, signal)
     const id = 'interpret_id' in started ? started.interpret_id : started.submission_id
 
-    const until = Date.now() + JUDGE_LIMIT_MS
-    for (let n = 0; Date.now() < until; n++) {
+    for (let n = 0; ; n++) {
       try {
         const judged = await ask('poll', `/submissions/detail/${id}/check/`, referer, Judged, undefined, signal)
         if (judged.state === 'SUCCESS') return judged
@@ -213,7 +225,6 @@ export function createLeetcode({ session: { session, csrftoken }, userAgent, fet
       }
       await rest(POLLS[n] ?? POLLS.at(-1)!, signal)
     }
-    throw new Error('LeetCode is taking too long to judge the code. Try again.')
   }
 
   return {
@@ -243,7 +254,7 @@ export function createLeetcode({ session: { session, csrftoken }, userAgent, fet
         }
       }`
       const { question } = await query(text, { slug }, `/problems/${slug}/`, Detail)
-      if (!question) throw new Error('LeetCode no longer has that problem.')
+      if (!question) throw new Unusable('LeetCode no longer has that problem.')
       return question
     },
     run: (handed, input, signal) => judge('interpret_solution', handed, input, signal),
