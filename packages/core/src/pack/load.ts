@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import { basename, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseDocument } from 'yaml'
 import type { z } from 'zod'
 import { languagesOf } from '../make/languages.ts'
@@ -30,11 +30,14 @@ export function cardOf(pack: Pack): PackCard {
 async function load(dir: string): Promise<LoadedPack> {
   const found = await stat(dir).catch(() => null)
   if (!found?.isDirectory()) return { ok: false, problems: [`There is no pack folder at ${dir}.`] }
+  // Said before the rest is even read, since then it is most likely something else, or a pack in one folder too many.
+  if (!(await stat(join(dir, 'pack.yaml')).catch(() => null))?.isFile()) {
+    return { ok: false, problems: ['pack.yaml is missing. It has to be right in this folder, not in a folder inside it.'] }
+  }
 
   const problems: string[] = []
-  const tree = await readTree(dir)
   // Dotfiles beside pack.yaml belong to git or an editor, not to the pack.
-  for (const path of tree.keys()) if (path.startsWith('.')) tree.delete(path)
+  const tree = await readTree(dir, (path) => !path.startsWith('.'))
   const top = new Set([...tree.keys()].map((path) => path.split('/')[0]!))
   for (const name of top) if (!TOP_LEVEL.has(name)) problems.push(`${name} does not belong at the top of a pack.`)
 
@@ -262,7 +265,8 @@ function parse<T>(path: string, bytes: Buffer, schema: z.ZodType<T>, problems: s
   // The first line of a YAML error has the reason and the place. The rest is a picture of the text.
   const invalid = (error: Error) => problems.push(`${path} is not valid YAML. ${error.message.split('\n')[0]}`)
   const document = parseDocument(textOf(path, bytes, problems))
-  document.errors.forEach(invalid)
+  // The ones after that mostly come from the first.
+  document.errors.slice(0, 3).forEach(invalid)
   let raw: unknown
   try {
     if (document.errors.length === 0) raw = document.toJS()
