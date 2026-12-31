@@ -1,3 +1,4 @@
+import https from 'node:https'
 import WebSocket from 'ws'
 import { turnedAway, whyUnreachable } from '../network.ts'
 
@@ -80,7 +81,9 @@ export function connect(
   onMessage: (message: any) => void,
   onFail: (failure: Failure) => void,
 ): Link {
-  const socket = new WebSocket(url, { headers: { 'xi-api-key': apiKey }, handshakeTimeout: 10_000 })
+  // The one that knows about a proxy, which it would go past without.
+  const agent = url.startsWith('wss:') ? https.globalAgent : undefined
+  const socket = new WebSocket(url, { agent, headers: { 'xi-api-key': apiKey }, handshakeTimeout: 10_000 })
   const waiting: string[] = []
   let over = false
   let heard = true

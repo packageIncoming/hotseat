@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { KeyName } from '../shared/api.ts'
 import { readJson, writeJson } from './json.ts'
+import { followSystem } from './network.ts'
 
 type Stored = Partial<Record<KeyName | 'leetcode', string>>
 
@@ -38,6 +39,7 @@ export async function saveKey(name: KeyName, value: string) {
   // Sent as a header later, where a stray character gives an error that can repeat the whole key.
   if (!/^[\x21-\x7e]+$/.test(key)) throw new Error('That key has a space or an odd character in it. Copy it again.')
   const encrypted = await encrypt(key)
+  await followSystem()
   await TRY[name](key)
   await keep(name, encrypted)
 }
@@ -54,7 +56,9 @@ async function encrypt(text: string): Promise<string> {
 const keep = async (name: keyof Stored, encrypted: string | undefined) =>
   writeJson(file(), { ...(await readJson<Stored>(file(), {})), [name]: encrypted })
 
+// Whoever asks for a key is about to use it.
 export async function readKey(name: keyof Stored): Promise<string | null> {
+  await followSystem()
   const stored = (await readJson<Stored>(file(), {}))[name]
   if (!stored) return null
   try {

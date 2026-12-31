@@ -408,9 +408,9 @@ If there isn't, run `wsl --install -d Ubuntu`. Docker keeps working.
 
 ### It can't reach Anthropic or ElevenLabs, but the browser works
 
-- **Something on this network answers in its place.** On hotel or airport wifi, open any page in the browser and sign in there first. A company network or a virus scanner that reads along gets the same message, and so does a VPN sometimes. Try another network, such as your phone's.
+- **Something on this network answers in its place.** On hotel or airport wifi, open any page in the browser and sign in there first. If that isn't it, try another network, such as your phone's.
 - **The date or time may be wrong.** Set both to automatic in your system's settings.
-- **It only says it can't reach them.** If your network needs a proxy, Hotseat can't go through it.
+- **The proxy doesn't let Hotseat through.** Hotseat uses the proxy and the certificates that your system is set to, like a browser does. A proxy that asks for a password or that is set as SOCKS doesn't work. Try another network.
 
 When the connection drops in the middle of an interview, stay where you are. What you say is kept for five minutes and heard once it's back.
 
