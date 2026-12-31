@@ -43,6 +43,17 @@ const STALE_QUESTION_MS = 90_000
 // People stop in the middle of an answer all the time, longest while they think at a whiteboard. What
 // sounds like the end only counts as that after this much silence.
 const ROOM_MS: Record<Pack['meta']['type'], number> = { coding: 2_500, repo: 2_500, technical: 2_800, behavioral: 3_500, design: 4_500 }
+// It gets longer for someone whose own pauses are longer, up to this much.
+const MORE_ROOM_MS = 2_500
+// A longer one is somebody thinking, which says nothing about how they talk.
+const LONGEST_PAUSE_MS = 8_000
+const PAUSES_KEPT = 8
+// Whoever goes on this soon after it started wasn't finished. Later, they have something against what it says.
+const CAME_IN_MS = 3_000
+// A yes, a number, "I don't know". Longer than this it can always go on.
+const SMALL_ANSWER_WORDS = 8
+// Not a word after a question. Then it checks on them, twice, before it lets the question go.
+const NO_WORD_MS = 20_000
 // On top of that where it would leave the topic for good.
 const ROOM_AT_THE_END_MS = 1_000
 // After its own last words, or the next question lands on their "yeah".
@@ -188,6 +199,13 @@ class Session implements SessionControls {
   #lately: string[] = []
   // How often the model has been asked whether the silence after it means that they are finished.
   #wondered = 0
+  // It asked something, and nothing they said since was an answer. Nothing new starts on top of that.
+  #owed = false
+  #checkedOnThem = 0
+  // How long they stopped in the middle of an answer, the latest last.
+  #pauses: number[] = []
+  // The one they have just ended.
+  #pause: number | null = null
   #question: Question | null = null
   // There is never more than one.
   #utterance: Utterance | null = null
@@ -346,6 +364,7 @@ class Session implements SessionControls {
       question.typedMs += Math.min(now - Math.max(this.#lastTypedAt, question.askedAt), TYPING_MS)
       if (question.typedMs >= BACK_TO_WORK_MS) {
         this.#question = null
+        this.#owed = false
         if (question.endsStage) {
           this.#check = null
           this.#tellBoth('(They went back to work instead of answering, so the stage is not finished.)')
@@ -381,6 +400,8 @@ class Session implements SessionControls {
     const quit = new AbortController()
     this.#running = quit
     this.#snapshot()
+    // Trying it is an answer too.
+    this.#owed = false
     this.#update({ type: 'run_started' })
     this.#background(async () => {
       let result: RunResult
@@ -489,7 +510,8 @@ class Session implements SessionControls {
       // Not on the heels of something they just added.
       const room = this.#roomMs(!hasCode(this.#pack.meta.type))
       const now = this.#clock.now()
-      if (now - this.#lastWordAt >= room && now - this.#lastSpokeAt >= BREATH_MS) this.#settle(this.#check)
+      if (this.#owed && this.#leftHanging()) this.#background(() => this.#reply(true))
+      else if (!this.#owed && now - this.#lastWordAt >= room && now - this.#lastSpokeAt >= BREATH_MS) this.#settle(this.#check)
     }
     // They may well be talking right now.
     else if (this.#deaf) return
@@ -500,9 +522,11 @@ class Session implements SessionControls {
   // In a conversation, and after the question that ends a stage, it is the interviewer's turn once
   // they stop. If their answer was taken for thinking out loud, both would wait for each other.
   #leftHanging(): boolean {
-    if (!this.#unanswered.length) return false
-    if (hasCode(this.#pack.meta.type) && !this.#question?.endsStage && !this.#extra) return false
     const pause = this.#pauseMs()
+    const code = hasCode(this.#pack.meta.type)
+    // Not a word, or in the middle of their code, where they talk to themselves.
+    if (!this.#unanswered.length || (code && !this.#question?.endsStage && !this.#extra))
+      return this.#owed && !this.#running && this.#idleMs() >= Math.max(NO_WORD_MS, pause * (code ? 4 : 3))
     // Soon, in case that was all, then again for someone who trailed off, and now and then for someone lost in thought.
     const soon = Math.max(4_000, pause / 3)
     const after = [soon, Math.max(soon * 1.5, (pause * 2) / 3)][this.#wondered] ?? pause * 2 * (this.#wondered - 1)
@@ -533,6 +557,7 @@ class Session implements SessionControls {
     this.#checkAnswered = false
     this.#sentBack = 0
     this.#extra = 0
+    this.#checkedOnThem = 0
     this.#tested = null
     this.#sentBackAt = -1
     this.#overdue = 'no'
@@ -675,7 +700,7 @@ class Session implements SessionControls {
     const goesOn = this.#roomForNext()
     const left = goesOn ? this.#stageDueAt - this.#clock.now() : this.#msLeft()
     const most = hasCode(this.#pack.meta.type) && goesOn ? EXTRA.inCode : EXTRA.else
-    return !this.#check?.skipped && this.#extra < most && left >= LAST_MINUTE_MS && this.#notes.some((note) => note.status === 'open' && note.kind !== 'strength')
+    return !this.#check?.skipped && this.#extra < most && this.#checkedOnThem < 2 && left >= LAST_MINUTE_MS && this.#notes.some((note) => note.status === 'open' && note.kind !== 'strength')
   }
 
   // The stage stays open until they have answered, and is settled again then.
@@ -789,6 +814,7 @@ class Session implements SessionControls {
     if (this.#ended) return
     this.#spoken = text.trim() ? hearMore(this.#spoken, this.#clock.now() - this.#startedAt, text) : []
     const words = this.#isEcho(text) ? '' : text.trim()
+    if (words && !this.#partial) this.#learnPause()
     if (words) this.#lastHeardAt = this.#clock.now()
     if (words && words !== this.#partial) this.#lastWordAt = this.#lastHeardAt
     this.#partial = words
@@ -808,6 +834,7 @@ class Session implements SessionControls {
     this.#update({ type: 'hearing', text: '' })
     if (words) {
       this.#steps = this.#steps.filter((step) => step.kind !== 'line' || step.from !== 'rest')
+      this.#checkedOnThem = 0
       this.#makeRoom(words, true)
       this.#news++
       this.#recordCandidate(words, false)
@@ -842,7 +869,12 @@ class Session implements SessionControls {
   #makeRoom(words: string, finished: boolean): void {
     const utterance = this.#utterance
     if (!words || !utterance || utterance.options.uninterruptible) return
-    if (words.split(/\s+/).length >= 2 || (finished && utterance.audioAt === null)) utterance.interrupt()
+    if (words.split(/\s+/).length < 2 && !(finished && utterance.audioAt === null)) return
+    // It came in on them, and they went on. That counts twice, so that they get more time from now on.
+    if (this.#pause && utterance.audioAt !== null && this.#clock.now() - utterance.audioAt < CAME_IN_MS)
+      this.#pauses = [...this.#pauses, this.#pause, this.#pause].slice(-PAUSES_KEPT)
+    this.#pause = null
+    utterance.interrupt()
   }
 
   // ---- Speaking
@@ -899,6 +931,7 @@ class Session implements SessionControls {
       })
       this.#lastSpokeAt = this.#clock.now()
       this.#unanswered = []
+      this.#owed = questionIn(outcome) !== undefined
       this.#brokenOff = null
       this.#readerBacklog.push(`Interviewer: "${outcome.heard}"`)
       this.#lately = [...this.#lately, outcome.heard].slice(-LATELY)
@@ -932,6 +965,8 @@ class Session implements SessionControls {
       if (rest && !this.#gotIt(step, heard, rest) && (step.from === 'opening' || step.from === 'stage'))
         this.#postpone({ ...step, text: step.text.trim().slice(startOfLastSentence(heard)) })
       else this.#finishLater({ heard, rest, cut })
+      // What a program has to do can sound like a question, and isn't one.
+      if (hasCode(this.#pack.meta.type) && (step.from === 'opening' || step.from === 'stage')) this.#owed = false
       if (step.from === 'check') this.#ask(step.text, true)
       else if (step.from === 'stage' && !hasCode(this.#pack.meta.type)) this.#ask(step.text)
       // The rest of the question that ends the stage is still that question.
@@ -956,12 +991,12 @@ class Session implements SessionControls {
     utterance.warmUp()
     // Deciding whether that was meant for it is thinking too, not listening.
     if (!quiet) this.#setState('thinking')
-    let answer = await this.#consult(utterance, { kind: 'heard', lines, quietSeconds, soon: this.#wondered === 0 })
+    let answer = await this.#consult(utterance, { kind: 'heard', lines, quietSeconds, soon: this.#wondered === 0, letGo: this.#checkedOnThem >= 2 })
     const leaves = answer !== null && this.#leavesTopic(answer)
     // They are asked about it again if nothing more comes.
     if (leaves && !quiet && HANGS.test(lines.at(-1)!)) answer = SILENT
     const trailsOff = answer?.kind === 'say' && HANGS.test(lines.at(-1)!) && !lines.at(-1)!.endsWith('?')
-    if (answer && !quiet && (leaves || trailsOff || this.#mayGoOn(answer))) await this.#leaveRoom(utterance, this.#roomMs(leaves))
+    if (answer && !quiet && (leaves || trailsOff || this.#mayGoOn(answer, lines))) await this.#leaveRoom(utterance, this.#roomMs(leaves))
     if (!answer || utterance.signal.aborted) return this.#release(utterance)
 
     if (answer.kind === 'write') this.#startWriting(utterance)
@@ -979,6 +1014,14 @@ class Session implements SessionControls {
       this.#wondered = 0
     } else if (quiet && answer.kind === 'silent') this.#wondered++
     else this.#unanswered = []
+    // With words, it owes what they ask for. See #recordUtterance.
+    if (answer.kind !== 'silent' && answer.kind !== 'failed' && !spoken) this.#owed = false
+    if (quiet && !lines.length) {
+      this.#checkedOnThem++
+      // Until it lets the question go, it checks again after the same time.
+      if (answer.kind === 'say') this.#owed = true
+      this.#lastSpokeAt = this.#clock.now()
+    }
     const said = quiet ? `(They said nothing more for ${quietSeconds} seconds.)` : `They said:\n${lines.map((line) => `"${line}"`).join('\n')}`
     if (answer.kind === 'failed') {
       this.#tellSpeaker(`${said}\n(You did not get to answer.)`)
@@ -997,9 +1040,22 @@ class Session implements SessionControls {
     return answer.kind === 'answered' && Boolean(this.#question?.endsStage)
   }
 
-  // It took what they said for all they had to say. Someone who cuts in doesn't wait and see.
-  #mayGoOn(answer: Answer): boolean {
-    return answer.kind === 'answered' && !answer.now && !this.#persona.cuts_in && !this.#goesOn()
+  // It took what they said for all they had to say.
+  #mayGoOn(answer: Answer, lines: string[]): boolean {
+    if (answer.kind !== 'answered' || this.#goesOn()) return false
+    const small = lines.join(' ').split(/\s+/).length <= SMALL_ANSWER_WORDS && !HANGS.test(lines.at(-1)!)
+    return !(answer.now && small)
+  }
+
+  // Only while they answer something, since people who write code stop all the time.
+  #learnPause(): void {
+    this.#pause = null
+    const { askedAt = Infinity } = this.#question ?? {}
+    if (this.#lastWordAt < askedAt || this.#lastSpokeAt > this.#lastWordAt) return
+    const ms = this.#clock.now() - this.#lastWordAt
+    if (ms > LONGEST_PAUSE_MS) return
+    this.#pause = ms
+    if (!this.#utterance?.audioAt) this.#pauses = [...this.#pauses, ms].slice(-PAUSES_KEPT)
   }
 
   // The reply is thought up and spoken in the meantime, so that this costs less than it is long.
@@ -1441,7 +1497,12 @@ class Session implements SessionControls {
 
   #stage = (): Stage => this.#pack.stages[this.#stageIndex]!
   #minute = () => Math.floor((this.#clock.now() - this.#startedAt) / 60_000)
-  #roomMs = (atTheEnd: boolean) => ROOM_MS[this.#pack.meta.type] + (atTheEnd ? ROOM_AT_THE_END_MS : 0)
+  // The second longest of their pauses, so that one long thought doesn't slow down everything after it.
+  #roomMs(atTheEnd: boolean): number {
+    const usual = ROOM_MS[this.#pack.meta.type]
+    const theirs = this.#pauses.toSorted((a, b) => b - a)[1] ?? 0
+    return Math.min(Math.max(usual, theirs + HOLD_MS * 3), usual + MORE_ROOM_MS) + (atTheEnd ? ROOM_AT_THE_END_MS : 0)
+  }
   #pauseMs = () => this.#persona.pause_seconds * this.#pack.meta.pace * 1000
   #gapMs = () => this.#persona.gap_seconds * this.#pack.meta.pace * 1000
   #changed = () => this.#seenNews !== this.#news

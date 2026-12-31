@@ -466,6 +466,15 @@ test('a stage does not end on a sentence that hangs, and the time left goes to w
   expect(s.of('stage_done')).toHaveLength(1)
 })
 
+test('someone who says nothing after a question is asked how it goes, and then the question is let go', async () => {
+  const s = await begin({ pack: pack({ type: 'behavioral', code: undefined, tests: undefined }) })
+  await s.say('That is how it went.', 'done', 12_000)
+  await s.say('Quick, I think.', ['answered\nAnd how do you know?', 'say\nTake your time.', 'silent', 'answered\nFine, leave it.'], 20_000)
+  expect(s.of('stage_done')).toEqual([])
+  await s.clock.advance(120_000)
+  expect(s.spoken().slice(-4)).toEqual(['And how do you know?', 'Take your time.', 'Fine, leave it.', 'Please build cancelling.'])
+})
+
 test('a noise over the question that ends a stage does not keep the stage from ending', async () => {
   const s = await begin({})
   await s.say('done', 'done', 300)

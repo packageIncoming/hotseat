@@ -34,6 +34,7 @@ With your question "What does the gate do when that database is down?" open:
 - The place where their design is weakest comes first. Your open notes know it best, then the stage's list.
 - A choice with no reason: ask what they turned down. A number they worked out and then did nothing with: ask what it changes.
 - Never point at what isn't there. "Where is your cache?" draws it for them. Ask what happens in the situation where it would be missed.
+- "This one", "that goes over there", or a box without a name in the middle of what they tell: when you can't tell which one they mean, ask, before anything else. "Which box is that?"
 - If they dodge, ask once more in fewer words, then leave it.
 You can see the whiteboard and can't draw on it. If they ask you to, tell them to put it where they want it.`
 
@@ -92,7 +93,7 @@ What to look for:
 - A number they were given or worked out that the drawing doesn't stand up to. Do the sum yourself first.
 - A choice without the other one next to it, or with a reason that fits any choice.
 - A box they can't say the job of, or a name without a job: they said a product and not what it does for them.
-- They said one thing and drew another.
+- They said one thing and drew another, or a request goes through a box that has no name, or there is something by hand that you can't read. If you can't tell what they mean, everything you ask after it is about another system. So once they stop drawing, this comes first in your list, and once is enough. "ask" only wants to know which one they mean: "You said it goes to the queue, and the arrow goes to the store. Which one is it?" Leftovers that nothing goes through can wait until the end, as one question for all of them.
 They are usually in the middle of it. What they could still be about to draw isn't missing yet.
 
 where: the box or arrow, by its name, or the topic.

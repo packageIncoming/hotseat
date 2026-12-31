@@ -294,7 +294,8 @@ export type Situation = {
 export type Occasion =
   // quietSeconds is set when they stopped after saying this, and nothing was said back.
   // It is soon when they may still be in the middle of it, and it is asked again later.
-  | { kind: 'heard'; lines: string[]; quietSeconds: number | null; soon: boolean }
+  // Without lines, they said nothing at all to a question. letGo is when it has checked on them often enough.
+  | { kind: 'heard'; lines: string[]; quietSeconds: number | null; soon: boolean; letGo: boolean }
   // Spare is the time left in a stage that they are through with.
   | { kind: 'chance'; why: 'look' | 'pause' | 'over' | 'spare'; idleSeconds: number }
   | { kind: 'send_back'; how: 'tell' | 'nudge'; built: boolean; tryIt: string; detail: string }
@@ -348,18 +349,29 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
   if (!now.minutesLeft) parts.push('Start on nothing new.')
   if (now.endsWith && occasion.kind === 'heard')
     parts.push(`After done they get asked: "${now.endsWith}" When they have answered that before, at any time today, it is done asked.`)
-  parts.push(describeOccasion(occasion, pack.meta.type, persona))
+  parts.push(describeOccasion(occasion, pack.meta.type, persona, Boolean(now.question?.endsStage)))
   return parts.join('\n\n')
 }
 
 const STUCK_SECONDS = 30
 const NOT_NOW = "If the last thing they told you is that they aren't well or want to stop, do none of this. Ask how they are, once, or use silent."
 
-function describeOccasion(occasion: Occasion, type: Pack['meta']['type'], persona: Persona): string {
+function describeOccasion(occasion: Occasion, type: Pack['meta']['type'], persona: Persona, endsStage: boolean): string {
   const talk = !hasCode(type)
   if (occasion.kind === 'heard') {
     const lines = occasion.lines.map((line) => `"${line}"`).join('\n')
     if (occasion.quietSeconds === null) return `They just said:\n${lines}\n\n${type === 'behavioral' ? 'Is that the end of it?' : type === 'design' ? 'Is it your turn?' : 'Is that for you?'} Reply with the directive line first.`
+    if (!occasion.lines.length)
+      return `You asked them something, and they have not said a word for ${occasion.quietSeconds} seconds.
+
+${
+        occasion.letGo
+          ? `You have checked on them twice already, so let the question go. Use ${endsStage || !talk ? 'answered, with a few words that take the weight off and no question' : 'done'}.`
+          : "Check on them the way a person would who noticed: say, and a few words. Put the question more simply, or ask what they are thinking about. Don't hint at the answer and don't hurry them. Use silent only if they asked for time to think."
+      }
+${NOT_NOW}
+
+Reply with the directive line first.`
     return `They said this, you said nothing back, and they have been quiet for ${occasion.quietSeconds} seconds:
 ${lines}
 
