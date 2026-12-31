@@ -1,6 +1,6 @@
 import type { Report } from '@hotseat/core'
 
-const ENDED = { finished: 'and you finished every part', time: 'and time ran out', stopped: 'and you ended it there' }
+const ENDED = { finished: 'and you finished every part', time: 'and time ran out', stopped: 'and you ended it there', lost: 'and then the app closed' }
 
 // Today, Yesterday, or the date, and who it was with.
 export function dayOf(date: string, personaName?: string) {

@@ -37,11 +37,13 @@ type Reply = {
   areas: Record<string, z.infer<typeof AreaReply>>
   bugs: z.infer<typeof BugReply>[]
   code?: z.infer<typeof CodeReply>[]
+  asked: string[]
   fix: string
   summary: string
 }
 
-type Judged = Pick<Report, 'areas' | 'bugs' | 'code' | 'fix' | 'summary'>
+// `asked` is the keys of answers they asked for and never got. The app only knows which ones were given.
+type Judged = Pick<Report, 'areas' | 'bugs' | 'code' | 'fix' | 'summary'> & { asked: string[] }
 
 export async function gradeSession({ pack, personaName, events: saved, models }: {
   pack: Pack
@@ -54,17 +56,17 @@ export async function gradeSession({ pack, personaName, events: saved, models }:
   const reached = events
     .filter((e) => e.type === 'stage_started')
     .flatMap((e) => pack.stages.filter((s) => s.id === e.stageId))
-  const judged = tookPart(events) ? await judge(pack, reached, events, models) : nothingToJudge(pack)
+  const { asked, ...judged } = tookPart(events) ? await judge(pack, reached, events, models) : nothingToJudge(pack)
 
   const boards = boardsToShow(events, judged.areas.flatMap((area) => area.evidence))
   const ended = events.findLast((e) => e.type === 'ended')
-  const told = new Set(events.filter((e) => e.type === 'told').map((e) => e.key))
+  const told = new Set([...asked, ...events.filter((e) => e.type === 'told').map((e) => e.key)])
   return {
     packTitle: pack.meta.title,
     personaName,
     date: events.find((e) => e.type === 'started')?.date ?? '',
     minutes: oneDecimal((ended ?? events.at(-1))!.at / 60_000),
-    why: ended?.why ?? 'stopped',
+    why: ended?.why ?? 'lost',
     score: totalScore(judged.areas),
     ...(pack.meta.assistant && { written: whoWrote(events) }),
     ...judged,
@@ -101,10 +103,11 @@ function tookPart(events: SessionEvent[]): boolean {
 
 function nothingToJudge(pack: Pack): Judged {
   return {
-    areas: pack.rubric.areas.map((area) => areaGrade(area, 'miss', 'You said nothing and wrote nothing, so there was nothing to judge.', [])),
+    areas: pack.rubric.areas.map((area) => areaGrade(area, 'miss', 'Nothing from you was heard or written, so there was nothing to judge.', [])),
     bugs: [],
-    fix: 'Take part. Say something out loud from the first question on, even if you are not sure of it.',
-    summary: 'The session ended before you said or wrote anything. The score is zero because there is nothing to grade.',
+    asked: [],
+    fix: 'Say something out loud from the first question on, even if you are not sure of it. If you did, the app could not hear you, so check your microphone before the next one.',
+    summary: 'The session ended before anything from you was heard or written. The score is zero because there is nothing to grade.',
   }
 }
 
@@ -113,6 +116,7 @@ async function judge(pack: Pack, reached: Stage[], events: SessionEvent[], model
     areas: z.object(Object.fromEntries(pack.rubric.areas.map((a) => [a.id, AreaReply]))),
     bugs: z.array(BugReply),
     ...(pack.own && { code: z.array(CodeReply) }),
+    asked: z.array(z.string()),
     fix: z.string(),
     summary: z.string(),
   })
@@ -176,7 +180,9 @@ function check(pack: Pack, reached: Stage[], events: SessionEvent[], reply: Repl
       problems.push(`${where}: there is no code event with the id ${bug.appeared}`)
       return []
     }
-    const pointedAt = events.some((e) => e.type === 'sent_back' && e.caseName === bug.case && e.at >= appeared.at)
+    // A later bug that fails the same case is the one they were sent back for.
+    const later = reply.bugs.filter((other) => other.case === bug.case).map((other) => quotable.get(other.appeared)?.at ?? 0).filter((at) => at > appeared.at)
+    const pointedAt = events.some((e) => e.type === 'sent_back' && e.caseName === bug.case && e.at >= appeared.at && e.at < Math.min(...later))
     return [
       {
         what: prose(where, bug.what),
@@ -220,6 +226,7 @@ function check(pack: Pack, reached: Stage[], events: SessionEvent[], reply: Repl
       areas,
       ...(code && { code }),
       bugs: bugs.sort((a, b) => a.at - b.at),
+      asked: reply.asked,
       fix: prose('fix', reply.fix),
       summary: prose('summary', reply.summary),
     },

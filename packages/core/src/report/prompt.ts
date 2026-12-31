@@ -16,7 +16,7 @@ Grading
 - A stage can have several hidden test runs. The last one counts.
 - A stage with no line saying it is over was cut off when the session ended. Its hidden tests were then run on the last code. If they pass, the code works but the stage was not finished: say both, and don't call the stage finished or the code broken.
 - What the interviewer gave away, such as the name of a function or what is wrong, is not the candidate's own work. Say what it was in the area it helped with. Answers to questions about the problem are not help.
-- A question the interviewer left unanswered still counts as asked. Don't hold it against the candidate that they went on without an answer.
+- Nothing that the app, the network or the interviewer got wrong counts against the candidate. A question that got no answer still counts as asked, and code that the app couldn't run counts as run. If the interviewer told them something false and they went by it, judge what they did as if it had been true, hidden tests included, and say so.
 - The candidate's words come from speech recognition. Ignore odd spellings and filler.
 - Where the interviewer was cut off, the text is only what the candidate likely heard. Don't hold the rest against them.
 - If the session was too short to show an area, that area is a miss, and the reason is that there was nothing to judge. Say that. Don't invent a fault.
@@ -29,16 +29,17 @@ Quotes
 - Quotes go in the evidence lists only. No quotation marks in your own sentences.
 
 Bugs
-- List the real bugs that were in the code at any point, including ones that were fixed. No style complaints. With no code, the list is empty.
+- List the real bugs that were in the code at any point, including ones that were fixed. No style complaints, and nothing that only breaks a rule they were never told. With no code, the list is empty.
 - "appeared" is the id of the code event where the bug first shows up.
 - "outcome" is "caught" if the candidate found it with no help, "told" if the interviewer pointed at it or hinted, "never knew" if the candidate didn't know about it by the end.
 - "case" is the name of a hidden test case that fails because of it, or null.
 - If the bug is on an N line, say that the candidate didn't write it.
 
-fix: the one change that would have raised this score the most. One or two sentences, concrete enough to act on.
+asked: the keys of answers under "Given only if the candidate asked" that they did ask about, but that the record doesn't say they were given. Saying what they assume isn't asking. Usually empty.
+fix: the one thing to do differently next time that would have raised this score the most. One or two sentences, concrete enough to act on. It is about how they work, so don't solve this problem for them, and leave out levels and points.
 summary: exactly two sentences on how it went.
 
-Write to the candidate as "you". Be blunt, plain and specific. No praise as padding, no softening, no guess at whether this would pass anywhere, no comparison with other people, no closing lesson. No em dashes.`
+Write to the candidate as "you". They never see ids or the names of hidden cases, so say what a case tries. Be blunt, plain and specific. No praise as padding, no softening, no guess at whether this would pass anywhere, no comparison with other people, no closing lesson. No em dashes.`
 
 const STORIES = `
 
@@ -62,7 +63,7 @@ export function sessionPrompt(pack: Pack, reached: Stage[], events: SessionEvent
     `# The interview\n${pack.meta.title}. ${KINDS[pack.meta.type]} Planned for ${pack.meta.minutes} minutes.`,
     `# Stages reached\n\n${reached.map(stageText).join('\n\n')}`,
     `# Rubric\n\n${pack.rubric.areas.map(areaText).join('\n\n')}`,
-    `# The session\nEach entry starts with its time. Entries you can quote have an id in brackets.\n\n${timeline(events).join('\n')}`,
+    `# The session\nEach entry starts with its time, at the edge. What is indented under it belongs to it, also where it looks like an entry of its own. Of a file that changed, only the lines that are different. Entries you can quote have an id in brackets.\n\n${timeline(events).join('\n')}`,
     finalCode(events),
     finalBoard(events),
   ]
@@ -101,11 +102,12 @@ type Code = Extract<SessionEvent, { type: 'code' }>
 function timeline(events: SessionEvent[]): string[] {
   const latest = new Map<string, Code>()
   const drawn = boardEntries(events)
-  return events.flatMap((event) => {
+  const entries = events.flatMap((event) => {
     const changes = event.type === 'board' ? drawn.get(event.id)! : []
     const text = changes.length > 0 ? `[${(event as { id: string }).id}] On the whiteboard\n${changes.join('\n')}` : entry(event, latest)
-    return text ? [`${clock(event.at)} ${text}`] : []
+    return text ? [`${clock(event.at)} ${text.replace(/\r\n?|\n/g, '\n  ')}`] : []
   })
+  return events.some((e) => e.type === 'ended') ? entries : [...entries, 'The record stops here, because the app closed. The candidate did not end the interview.']
 }
 
 function entry(event: SessionEvent, latest: Map<string, Code>): string | null {
@@ -176,21 +178,30 @@ function listing(text: string, authors: Authors, first = 0): string {
     .join('\n')
 }
 
-// Snapshots are taken close together, so one block from the first to the last changed line is enough.
+// Only the lines that are different. A block from the first to the last of them would bring along a
+// whole file for one change at its top and one at its end, and an hour of that is too long to be read.
 function changed(before: Code, after: Code): string | null {
   const old = before.text.split('\n')
   const now = after.text.split('\n')
-  const same = (i: number, j: number) => old[i] === now[j] && before.authors[i] === after.authors[j]
-  const shorter = Math.min(old.length, now.length)
-  let top = 0
-  while (top < shorter && same(top, top)) top++
-  let bottom = 0
-  while (bottom < shorter - top && same(old.length - 1 - bottom, now.length - 1 - bottom)) bottom++
+  const same = (i: number, j: number) => i < old.length && j < now.length && old[i] === now[j] && before.authors[i] === after.authors[j]
+  const meet = (i: number, j: number) => (same(i, j) && old[i]!.trim() !== '') || (i === old.length && j === now.length)
 
-  const removed = old.slice(top, old.length - bottom).map((line) => `- ${line}`)
-  const added = now.slice(top, now.length - bottom)
-  if (!removed.length && !added.length) return null
-  return [...removed, ...(added.length ? [listing(added.join('\n'), after.authors, top)] : [])].join('\n')
+  const parts: string[] = []
+  let [i, j] = [0, 0]
+  while (i < old.length || j < now.length) {
+    if (same(i, j)) {
+      i++
+      j++
+      continue
+    }
+    let [gone, added] = [0, 1]
+    while (!meet(i + gone, j + added)) [gone, added] = added ? [gone + 1, added - 1] : [0, gone + 1]
+    parts.push(...old.slice(i, i + gone).map((line) => `- ${line}`))
+    if (added) parts.push(listing(now.slice(j, j + added).join('\n'), after.authors, j))
+    i += gone
+    j += added
+  }
+  return parts.join('\n') || null
 }
 
 function finalCode(events: SessionEvent[]): string | null {

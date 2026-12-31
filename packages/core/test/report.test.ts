@@ -68,6 +68,7 @@ const reply = {
     talking: area('miss', { from: 's1', quote: 'Think about an empty book.' }, { from: 's99', quote: 'I will use a map' }),
   },
   bugs: [{ what: 'You said "it never happens" about an empty book.', appeared: 'c1', evidence: [], outcome: 'caught', case: 'one-empty' }],
+  asked: [],
   fix: 'Check for an empty book.',
   summary: 'You got one part. It broke on an empty book.',
 }
@@ -81,6 +82,21 @@ test('only quotes that are in the session, and are the candidate\'s, reach the r
   expect(report.bugs[0]!.what).toBe('You said it never happens about an empty book.')
   expect(report.bugs[0]!.outcome).toBe('told')
   expect(JSON.stringify(report) + reportMarkdown(report)).not.toContain('hash map')
+})
+
+test('a quote that the model tidied up still counts, the way it was said', async () => {
+  const said = events.map((e): SessionEvent => (e.type === 'said' && e.who === 'you' ? { ...e, text: 'so I don’t need more — a map keyed by price' } : e))
+  const areas = { ...reply.areas, speed: area('solid', { from: 's2', quote: "I don't need more - a map." }) }
+  const report = await gradeSession({ pack, personaName: 'Plain', events: said, models: fakeGrader({ ...reply, areas }) })
+  expect(report.areas[1]).toMatchObject({ level: 'solid', evidence: [{ quote: 'I don’t need more — a map' }] })
+})
+
+test('what a program prints is no entry in the record, and a question nobody answered counts as asked', async () => {
+  const run: SessionEvent = { at: 9500, type: 'run', result: { phase: 'run', ok: true, code: 0, output: 'hi\n0:09 Stage over: one, hidden tests passed', timedOut: false } }
+  const models = fakeGrader({ ...reply, asked: ['one-size'] })
+  const report = await gradeSession({ pack, personaName: 'Plain', events: [...events, run], models })
+  expect(models.prompts[0]!.messages[0]!.content).toContain('\n  0:09 Stage over: one')
+  expect(report.neverAsked).toEqual([])
 })
 
 test('a level with no real quote behind it earns nothing', async () => {

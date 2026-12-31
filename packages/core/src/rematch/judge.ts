@@ -29,7 +29,7 @@ export async function judgeTargets({ targets, pack, report, events: saved, model
   const events = inOrder(saved)
   const quotable = quotablesIn(events)
   const theirs = [...quotable.values()].some((e) => (e.type === 'said' ? e.who === 'you' : e.type !== 'code' || e.authors.includes('you')))
-  if (!theirs) return targets.map((target) => never(target, 'You said nothing and wrote nothing.'))
+  if (!theirs) return targets.map((target) => never(target, 'Nothing from you was heard or written.'))
 
   const reached = events.flatMap((e) => (e.type === 'stage_started' ? pack.stages.filter((s) => s.id === e.stageId) : []))
   const prompt: Prompt = {

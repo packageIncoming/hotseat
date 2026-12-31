@@ -245,7 +245,7 @@ const Cases = ({ list }: { list: Case[] }) => (
         <div>
           {one.try}
           {one.status === 'fail' && one.detail && <pre>{one.detail}</pre>}
-          {one.status === 'skipped' && <p className="muted">It depends on something you never asked.</p>}
+          {one.status === 'skipped' && <p className="muted">It depends on an answer you never got.</p>}
         </div>
       </li>
     ))}

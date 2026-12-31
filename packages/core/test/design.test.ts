@@ -69,7 +69,7 @@ test('a quote from the whiteboard brings what was on it at that moment', async (
     async json(_role, prompt, schema) {
       prompts.push(prompt)
       const areas = { drawn: area('b2', '-> "Spots"'), said: area('s1', 'takes a spot'), made_up: area('b1', '"Bills" (queue)') }
-      return schema.parse({ areas, bugs: [], fix: 'Name the queue.', summary: 'You drew three things. One was gone at the end.' })
+      return schema.parse({ areas, bugs: [], asked: [], fix: 'Name the queue.', summary: 'You drew three things. One was gone at the end.' })
     },
   }
   const report = await gradeSession({ pack, personaName: 'Plain', events, models })
@@ -78,5 +78,5 @@ test('a quote from the whiteboard brings what was on it at that moment', async (
   expect(words!.evidence).toMatchObject([{ kind: 'words', board: 'b1' }])
   expect(madeUp).toMatchObject({ level: 'miss', evidence: [] })
   expect(report.boards!.map(({ id }) => id)).toEqual(['b1', 'b2', 'b3'])
-  expect(prompts[0]!.messages[0]!.content).toContain('[b2] On the whiteboard\n+ "Bills" (queue)')
+  expect(prompts[0]!.messages[0]!.content).toContain('[b2] On the whiteboard\n  + "Bills" (queue)')
 })

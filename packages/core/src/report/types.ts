@@ -56,7 +56,8 @@ export type Report = {
   personaName: string
   date: string
   minutes: number
-  why: 'finished' | 'time' | 'stopped'
+  // Lost is when the app was gone before the interview was over.
+  why: 'finished' | 'time' | 'stopped' | 'lost'
   score: number
   summary: string
   areas: AreaGrade[]

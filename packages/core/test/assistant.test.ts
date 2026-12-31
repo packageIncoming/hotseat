@@ -147,6 +147,7 @@ test('the assistant only knows the files and the last run, and what they take fr
             owning: area({ from: code.id, quote: 'void add(int id);' }),
           },
           bugs: [],
+          asked: [],
           fix: '',
           summary: '',
         }),

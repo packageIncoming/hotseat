@@ -32,6 +32,7 @@ const ENDED: Record<Report['why'], string> = {
   finished: 'they finished every part',
   time: 'time ran out',
   stopped: 'it was ended before the end',
+  lost: 'the app closed before the end, which is not their doing',
 }
 
 export type Round = { round: number; kind: string; minutes: number; report: Report }

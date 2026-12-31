@@ -5,7 +5,7 @@ import { inOrder } from './record.ts'
 import { clock } from './time.ts'
 import type { Evidence, Report } from './types.ts'
 
-const ENDED = { finished: 'every stage done', time: 'time ran out', stopped: 'you stopped it' }
+const ENDED = { finished: 'every stage done', time: 'time ran out', stopped: 'you stopped it', lost: 'the app closed before the end' }
 const MOVED: Record<string, string> = {
   passed: 'hidden tests passed',
   broken: 'moved on with hidden tests failing',

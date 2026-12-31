@@ -19,6 +19,7 @@ Bugs
 Outcome
 - slipped: it went wrong, or it went right only after the interviewer pointed at it.
 - handled: it came up, it could have gone wrong, and they got it right with no help. A bug they caught themselves can be handled. Not being faulted for something is not handling it.
+- What the app, the network or the interviewer got wrong, and what never came up because of it, is neither. Leave it out.
 - If it went both ways, the sentence says both. It is a slip if the miss let a bug through, cost time or had to be pointed out, and handled if it did no harm.
 - The list of questions never asked is made by a program and holds every one, also the ones that did no harm. They are all one habit, never one entry each. Enter it when a missing answer cost something or the report faults it.
 
