@@ -685,9 +685,9 @@ class Session implements SessionControls {
     const began = this.#spoken[0]?.[0] ?? this.#clock.now() - this.#startedAt
     if (began < first.at || (over && began > this.#lastSpokeAt - this.#startedAt)) return false
     if (finished && heard.length < (over ? 3 : 2)) return false
-    // The last word may have come through only in part.
-    const run = heard.length > 3 ? heard.slice(0, -1) : heard
-    return ` ${this.#aloud.flatMap(({ words }) => wordsIn(words.text)).join(' ')} `.includes(` ${run.join(' ')} `)
+    // The last word may have come through only in part. Another word there makes it theirs, as in "an
+    // empty book crashes" to "what happens with an empty book?".
+    return ` ${this.#aloud.flatMap(({ words }) => wordsIn(words.text)).join(' ')}`.includes(` ${heard.join(' ')}`)
   }
 
   // Stops talking when they talk. One word on its own is often just "yeah", or a noise that comes to
