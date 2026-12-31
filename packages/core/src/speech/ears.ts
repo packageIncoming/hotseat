@@ -18,6 +18,8 @@ const SILENCE = new Uint8Array((MIC_RATE * 2 * PIECE_MS) / 1000)
 // The limit while talking is 5 minutes, in case a final never comes.
 const QUIET_PIECES = 50
 const TALKING_PIECES = 3000
+// What was sent while a final was on its way isn't in it.
+const ON_ITS_WAY_PIECES = 5
 // Missed audio is sent at 6 times real speed. ElevenLabs drops a session at about 8 times.
 const CATCH_UP_PIECES = 6
 
@@ -92,8 +94,8 @@ function listen(
         talking = hasWords(message.text)
         return events.onPartial(talking ? message.text : '')
       case 'committed_transcript':
-        pieces.splice(0, sent)
-        sent = 0
+        pieces.splice(0, sent - ON_ITS_WAY_PIECES)
+        sent = Math.min(sent, ON_ITS_WAY_PIECES)
         talking = false
         // A cough can start a partial that ends as nothing, and nobody should wait for the rest of it.
         if (hasWords(message.text)) events.onFinal(message.text.trim())
