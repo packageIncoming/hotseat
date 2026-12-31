@@ -4,11 +4,15 @@ import { explain, inOneLine, textOf } from '../pack/load.ts'
 
 const text = z.string().trim().min(1)
 
+// Both are on the wall with everybody else's.
+const LONGEST_NAME = 80
+const LONGEST_BLURB = 500
+
 // What can stand at the top of the file. Every line can be left out.
 const Settings = z.strictObject({
-  name: text,
+  name: text.max(LONGEST_NAME),
   // Empty means the first sentence of the text. See blurbOf.
-  blurb: z.string().trim().default(''),
+  blurb: z.string().trim().max(LONGEST_BLURB).default(''),
   // What they do when the candidate says "done" and the hidden tests fail.
   broken_done: z.enum(['tell', 'nudge', 'accept']).default('tell'),
   // Whether they may talk while the candidate is typing. They never type while the candidate types.
@@ -72,7 +76,7 @@ export function writePersona({ id, manner, ...settings }: Persona, before = ''):
 
 // Like "Grumpy staff engineer", from grumpy-staff-engineer.
 export function nameFrom(id: string): string {
-  const words = id.replace(/[-_\s]+/g, ' ').trim() || id.trim() || 'Interviewer'
+  const words = (id.replace(/[-_\s]+/g, ' ').trim() || id.trim() || 'Interviewer').slice(0, LONGEST_NAME)
   return words[0]!.toUpperCase() + words.slice(1)
 }
 

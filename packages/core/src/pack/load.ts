@@ -333,6 +333,9 @@ export function explain(path: string, issue: z.core.$ZodIssue, raw: unknown): st
     if (issue.origin === 'array') return say(`needs at least ${issue.minimum}.`)
     return say(`must be ${issue.inclusive ? 'at least' : 'more than'} ${issue.minimum}.`)
   }
-  if (issue.code === 'too_big') return say(issue.origin === 'array' ? `has more than ${issue.maximum}.` : `must be at most ${issue.maximum}.`)
+  if (issue.code === 'too_big') {
+    if (issue.origin === 'string') return say(`is longer than ${issue.maximum} characters.`)
+    return say(issue.origin === 'array' ? `has more than ${issue.maximum}.` : `must be at most ${issue.maximum}.`)
+  }
   return say(`is not right: ${issue.message}.`)
 }
