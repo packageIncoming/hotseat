@@ -339,8 +339,14 @@ Two graders reading the same transcript must pick the same level. To get there:
 - **Each level adds one fact to the one below it.** Then the grader can go up the list and stop.
 - **Leave no gap and no overlap.** For any transcript exactly one level fits. Try it on three: someone
   who did nothing, someone average, someone great.
-- **`miss` covers "it never came up".** Someone who ran out of time has to land somewhere.
-- **`strong` must be possible in the time**, by a person, without knowing it is on the list.
+- **`miss` covers "it never came up".** Someone who ran out of time has to land somewhere. What the app, the
+  network or the interviewer kept from coming up is left out of the score, and the rubric needn't say so.
+- **One judgment moves one level.** With two questions, "fewer than half" is none of them, so `thin` can't
+  happen, and one answer more or less jumps from `miss` to `solid`. Say what half an answer is worth.
+- **`strong` must be possible in the time**, by a person, without knowing it is on the list. It is for what an
+  interviewer hires on the spot. In every rubric the grader takes these as given: what came only after a hint
+  or a second question, or in the middle of a ramble that the interviewer had to stop, is worth `solid` at
+  most, and what is false is worth nothing. So a level needn't repeat them.
 - **Say how much the hidden tests count.** "Every case of the first two stages passed" is easy to
   agree on.
 - **Judge one thing once.** The same bug shouldn't cost points in three areas.
@@ -513,7 +519,7 @@ that it was answered, and which follow-up goes with which gap.
   Medium: they have to pick a story and bend it. Hard: few people have one ready, or the follow-ups stay on
   one story until there is nothing left to say about it.
 - In the rubric, count over the questions that were reached: none, fewer than half, at least half, every
-  one. The grader knows two terms. The first telling is what they say to the question of a stage until the
+  one. Questions they never got to because they took too long count as reached. The grader knows two terms. The first telling is what they say to the question of a stage until the
   interviewer asks something else. A follow-up is every question after that, and an answer to one counts
   when it has something new in it. A level is about how a thing
   was told, never about whether what they did was right or impressive. Make sure that every fact a level needs

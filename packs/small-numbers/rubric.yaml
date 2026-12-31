@@ -7,10 +7,10 @@ areas:
         Asked about at most one of these: how fast it has to be, in what bursts the orders come, what has to be checked, how the exchange is
         connected and what it sends back, which programs send orders and on what machine. Saying a value for one out loud as an assumption counts
         as asking. What the interviewer brought up first doesn't. Both hold in the levels below too.
-      thin: Asked about two of those.
+      thin: Asked about two of those, but not the two that solid names, or not both before the first box was drawn.
       solid: >-
         Asked about three or more of those, but at least one of how fast it has to be and in what bursts the orders come was missing, or came
-        only after the first box was drawn.
+        only after the first box was drawn. Or asked about exactly these two, both before it was drawn.
       strong: >-
         Asked about three or more of those, with how fast it has to be and in what bursts the orders come among them, both before the first box
         was drawn.

@@ -13,11 +13,11 @@ export const NOT_THEIRS = 'never came up, which was not their doing'
 // say nothing about theirs. The levels were worth 0, 3.3, 6.7 and 10 then.
 export const SCALE = 2
 
-// Null when less than half of it could be judged. One good answer before the network was gone is no 10.
+// Null when less than two thirds of it could be judged. Two good answers before the network was gone are no 10.
 export function totalScore(areas: Pick<AreaGrade, 'level' | 'weight'>[]): number | null {
   const judged = areas.filter(({ level }) => level !== null)
   const weight = weightOf(judged)
-  if (!weight || 2 * weight < weightOf(areas)) return null
+  if (!weight || 3 * weight < 2 * weightOf(areas)) return null
   return Math.round((10 * judged.reduce((sum, { level, weight }) => sum + worth(level)! * weight, 0)) / weight) / 10
 }
 

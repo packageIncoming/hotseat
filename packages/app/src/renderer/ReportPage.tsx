@@ -119,7 +119,7 @@ function Top({ report, named }: { report: Report; named: boolean }) {
       </p>
       {report.score === null ? (
         <p className="lead">
-          <b>No score.</b> Less than half of it could be judged.
+          <b>No score.</b> Too little of it could be judged.
         </p>
       ) : (
         <p className="report-score">

@@ -60,7 +60,7 @@ export type Report = {
   minutes: number
   // Lost is when the app was gone before the interview was over.
   why: 'finished' | 'time' | 'stopped' | 'lost'
-  // Null when less than half of it could be judged, because of the app, the network or the interviewer.
+  // Null when too little of it could be judged, because of the app, the network or the interviewer.
   score: number | null
   // See SCALE. Without it, the levels were given more easily too.
   scale?: number
