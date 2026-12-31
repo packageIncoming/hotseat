@@ -604,6 +604,13 @@ test('what they draw while they talk is known by name, and drawing keeps the int
   await s.clock.advance(20_000)
   expect(s.spoken().at(-1)).toBe('What if it is full?')
   expect(s.prompts.at(-1)).toContain('"Gate" -> "Spots"')
+
+  // A box without a name is asked about once.
+  s.session.draw({ board: [...board, box('d', ''), { id: 'e', is: 'arrow' as const, from: 'b', to: 'd', both: false, bend: 0, text: '' }], picture: null })
+  await s.say('and it goes in there, does that make sense?', 'say\nWhich box is that, the one after the spots?')
+  expect(s.prompts.at(-1)).toContain('at a box without a name')
+  await s.say('Oh, the billing.', 'silent')
+  expect(s.prompts.at(-1)).not.toContain('at a box without a name')
 })
 
 test('saying "done" again skips nothing they have not heard yet', async () => {

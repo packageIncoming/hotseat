@@ -8,7 +8,7 @@ import type { Files, Runner, RunResult, TestResult } from '../run/types.ts'
 import type { Ears, LateLine, Mouth } from '../speech/types.ts'
 import { Assistant } from './assistant.ts'
 import { usablePath } from './changes.ts'
-import { type Board, changeOf, changesIn, describeBoard, type Drawing, strokesOf } from './board.ts'
+import { type Board, changeOf, changesIn, describeBoard, type Drawing, strokesOf, throughNameless } from './board.ts'
 import { applyEdit, type CodeFile, textOf, toFile } from './code.ts'
 import type { SeenBoard } from './design.ts'
 import { type Kind, readReply } from './directive.ts'
@@ -145,6 +145,7 @@ type Answer =
   | { kind: Kind; words: boolean; line: string; told: string[]; note: string | null; now: boolean; asked: boolean }
   | { kind: 'failed'; words: false; reason: string }
 
+const ASKS_FOR_A_NAME = /\b(names?|named|call(ed)?|which (box|one|store|service|queue)|what('s| is) (that|this|the)\b.*\b(box|one|store|service|queue))\b/i
 const SILENT: Answer = { kind: 'silent', words: false, line: 'silent', told: [], note: null, now: false, asked: false }
 
 // The computer can set its clock in the middle, when it checks the time online. This one can't be set, or an
@@ -265,6 +266,8 @@ class Session implements SessionControls {
   #spokenBoard: Board = []
   #picture: string | null = null
   // What the drawing by hand shows, and the strokes that this was said about.
+  // Boxes without a name that they were asked about.
+  #askedToName = new Set<string>()
   #sketch = { text: '', of: '[]' }
 
   // The half that reads and thinks
@@ -932,6 +935,7 @@ class Session implements SessionControls {
       this.#lastSpokeAt = this.#clock.now()
       this.#unanswered = []
       this.#owed = questionIn(outcome) !== undefined
+      if (this.#owed && ASKS_FOR_A_NAME.test(outcome.heard)) for (const id of throughNameless(this.#board, this.#askedToName).boxes) this.#askedToName.add(id)
       this.#brokenOff = null
       this.#readerBacklog.push(`Interviewer: "${outcome.heard}"`)
       this.#lately = [...this.#lately, outcome.heard].slice(-LATELY)
@@ -1461,7 +1465,7 @@ class Session implements SessionControls {
   #seenBoard(): SeenBoard | null {
     if (this.#pack.meta.type !== 'design') return null
     const strokes = JSON.stringify(strokesOf(this.#board))
-    return { lines: describeBoard(this.#board), sketch: strokes === '[]' ? '' : this.#sketch.text, sketchIsOld: strokes !== '[]' && strokes !== this.#sketch.of }
+    return { lines: describeBoard(this.#board), nameless: throughNameless(this.#board, this.#askedToName).lines, sketch: strokes === '[]' ? '' : this.#sketch.text, sketchIsOld: strokes !== '[]' && strokes !== this.#sketch.of }
   }
 
   #tellSpeaker(text: string): void {

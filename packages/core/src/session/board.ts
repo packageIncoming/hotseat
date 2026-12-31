@@ -119,6 +119,16 @@ const LONGEST_TEXT = 500
 const oneLine = (text: string) => text.trim().slice(0, LONGEST_TEXT).replace(/\s*\n\s*/g, ' / ').replaceAll('"', "'")
 const quoted = (text: string) => `"${oneLine(text)}"`
 
+// What goes to or comes from a box that has no name, unless they were asked about that box.
+export function throughNameless(board: Board, asked: ReadonlySet<string>): { boxes: string[]; lines: string[] } {
+  const boxes = board.filter(isBox).filter((box) => !oneLine(box.text) && !asked.has(box.id)).map(({ id }) => id)
+  const arrows = board.flatMap((item) => (item.is === 'arrow' && (boxes.includes(item.from) || boxes.includes(item.to)) ? [item] : []))
+  return {
+    boxes: boxes.filter((id) => arrows.some((arrow) => arrow.from === id || arrow.to === id)),
+    lines: linesOf(board).filter(({ ids }) => arrows.some(({ id }) => id === ids[0])).map(({ text }) => text),
+  }
+}
+
 // Two things with the same name are told apart by a number.
 function namesOf(board: Board): Map<string, string> {
   const named = board.filter(isPlaced).map((item) => ({ id: item.id, name: oneLine(item.text) ? quoted(item.text) : `unnamed ${item.is}` }))

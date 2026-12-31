@@ -50,15 +50,19 @@ export type SeenBoard = {
   sketch: string
   // They have drawn more by hand since.
   sketchIsOld: boolean
+  // Arrows at boxes without a name that nobody has asked about yet.
+  nameless: string[]
 }
 
 const EMPTY = 'Nothing yet.'
 const HOW_TO_READ = 'An arrow goes from the first to the second. A box can be inside a bigger one.'
 
-export function boardForSpeaker({ lines, sketch, sketchIsOld }: SeenBoard, changes: string[], secondsSinceDrawing: number | null): string {
+export function boardForSpeaker({ lines, sketch, sketchIsOld, nameless }: SeenBoard, changes: string[], secondsSinceDrawing: number | null): string {
   return [
     secondsSinceDrawing === null ? 'They have not drawn anything yet.' : `They last drew ${secondsSinceDrawing} seconds ago.`,
     `The whiteboard right now. ${HOW_TO_READ}\n${lines || EMPTY}`,
+    nameless.length &&
+      `These arrows are at a box without a name, so you don't know what it is:\n${nameless.join('\n')}\nWhen it is your turn to speak, ask that first, by what it hangs on, in a few words: "Which box is that, the one behind the gate?" Your other questions come after the answer.`,
     changes.length && `What changed on it since you last spoke, with + for new, - for gone and ~ for changed:\n${changes.join('\n')}`,
     sketch && `What is drawn by hand${sketchIsOld ? ', before they added to it' : ''}: ${sketch}`,
     !sketch && sketchIsOld && "You haven't looked at the drawing by hand yet, so don't say what it is.",
