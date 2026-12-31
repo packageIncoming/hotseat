@@ -45,13 +45,13 @@ test('no two heavy ones in a row, and only something light on the day before', (
   expect(full.filter(({ day }) => day === '2027-01-19')).toEqual([])
 })
 
-test('too many says how many fit, and one that is too long for every day says that', () => {
+test('too many says how many fit', () => {
   const { counts } = add(empty, { date: '2027-01-08', counts: { coding: 6, behavioral: 6 } })
   const all = counts.interview1!
   expect(all.reduce((sum, one) => sum + one.planned, 0)).toBe(4)
   expect(all.every((one) => one.planned + one.out === 6)).toBe(true)
   const short = add(empty, { minutes: Array(7).fill(45), counts: { coding: 1, behavioral: 1 } }).counts.interview1!
-  expect(short.map(({ kind, planned, tooLong }) => [kind, planned, tooLong])).toEqual([['coding', 0, true], ['behavioral', 1, false]])
+  expect(short.map(({ kind, planned, out }) => [kind, planned, out])).toEqual([['coding', 0, 1], ['behavioral', 1, 0]])
 })
 
 test('with only a date it picks the numbers, more of what goes badly, and leaves room for a missed day', () => {
@@ -60,7 +60,7 @@ test('with only a date it picks the numbers, more of what goes badly, and leaves
   const [coding, behavioral] = counts.interview1!
   expect(counts.interview1!.map(({ kind }) => kind)).toEqual(['coding', 'behavioral'])
   expect(behavioral!.planned).toBeGreaterThan(coding!.planned)
-  expect(behavioral!.why).toBe('Your last two were your lowest')
+  expect(behavioral!.why).toBe('These went worst lately')
   expect(planned(plan).reduce((sum, { minutes }) => sum + minutes, 0)).toBeLessThan(700)
 })
 
@@ -99,6 +99,31 @@ test('two interviews share the days', () => {
   const { plan, counts } = add(add(empty, { date: '2027-01-09', counts: { coding: 3 } }).plan, { date: '2027-01-23', counts: { behavioral: 6 } })
   expect(Object.values(counts).flat().map(({ planned, out }) => [planned, out])).toEqual([[3, 0], [6, 0]])
   for (const { day } of planned(plan)) expect(minutesOn(planned(plan), day)).toBeLessThanOrEqual(draft().minutes[weekdayOf(day)]!)
+})
+
+test('nothing moves for someone who does what is due, also with two interviews coming up', () => {
+  const first = add(empty, { date: '2027-01-14', counts: { coding: 2, technical: 2 } }).plan
+  let { plan } = add(first, { date: '2027-01-23', counts: { behavioral: 5, coding: 2 } })
+  const from = (day: string) => planned(plan).filter((item) => item.day >= day).map(({ id, day }) => [id, day])
+  const sessions: Practised[] = []
+  for (let today = TODAY; today < '2027-01-23'; today = addDays(today, 1)) {
+    const tomorrow = addDays(today, 1)
+    const rest = from(tomorrow)
+    for (const { kind } of planned(plan).filter(({ day }) => day === today)) {
+      sessions.push(session(kind, today, null, `18:0${sessions.length % 10}`))
+      plan = followPlan(plan, factsOn(today, sessions)).plan
+    }
+    plan = followPlan(plan, factsOn(tomorrow, sessions)).plan
+    expect(from(TODAY)).toEqual(rest)
+  }
+})
+
+test('asking for fewer, or an earlier date, also goes for what was moved', () => {
+  const { plan } = add(empty, { counts: { coding: 3 } })
+  const moved = planned(plan).reduce((now, { id }) => changePlan(now, { type: 'move', itemId: id, day: '2027-01-16' }, factsOn()).plan, plan)
+  const { plan: after, counts } = add(moved, { id: 'interview1', date: '2027-01-13', counts: { coding: 2 } })
+  expect(counts.interview1).toMatchObject([{ planned: 2, out: 0 }])
+  expect(planned(after).every(({ day }) => day < '2027-01-13')).toBe(true)
 })
 
 test('days are days, also when the clock changes', () => {

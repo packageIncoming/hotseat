@@ -1,6 +1,6 @@
 import { followPlan, spreadAgain } from './plan.ts'
-import type { Day } from './days.ts'
-import type { InterviewDraft, Item, Facts, Plan } from './types.ts'
+import { daysTo, FURTHEST_DAYS, type Day } from './days.ts'
+import type { InterviewDraft, Item, Facts, Plan, Upcoming } from './types.ts'
 
 // An hour on weekdays, more on Saturday, and Sunday off.
 export const emptyPlan = (now: Date): Plan => ({
@@ -36,6 +36,7 @@ export function changePlan(before: Plan, change: Change, facts: Facts): ReturnTy
     if (!found) throw new Error('That is no longer in your plan.')
     return found
   }
+  let again = false
   const notPast = (day: Day) => {
     if (day < today) throw new Error('That day is over. Pick today or a later one.')
   }
@@ -43,26 +44,32 @@ export function changePlan(before: Plan, change: Change, facts: Facts): ReturnTy
   if (change.type === 'interview') {
     const { id: old, minutes, ...rest } = change.draft
     if (rest.date <= today) throw new Error('Pick a date after today.')
+    if (daysTo(today, rest.date) > FURTHEST_DAYS) throw new Error('Pick a date in the next two years.')
     const id = old ?? freeId('interview', [...plan.interviews, ...plan.items.map((one) => ({ id: one.interviewId ?? '' }))])
-    const interview = { id, ...rest, name: rest.name.trim() || 'Interview', from: today }
+    const interview = { id, ...rest, name: rest.name.trim() || 'Interview', from: today, picked: null }
     plan.interviews = [...plan.interviews.filter((one) => one.id !== id), interview]
     plan.minutes = minutes
     for (const one of plan.interviews) if (one.date > today) spreadAgain(plan, one, today)
+    letGo(plan, interview)
+    again = true
   } else if (change.type === 'remove') {
     plan.interviews = plan.interviews.filter(({ id }) => id !== change.interviewId)
     plan.items = plan.items.filter(({ interviewId, state }) => interviewId !== change.interviewId || state === 'done' || state === 'missed')
     for (const one of plan.items) if (one.interviewId === change.interviewId) one.interviewId = null
+    again = true
   } else if (change.type === 'move') {
     notPast(change.day)
-    if (item().state === 'planned') Object.assign(item(), { day: change.day, kept: true, ...(item().interviewId === null && { slot: change.day }) })
+    again = item().interviewId === null
+    if (item().state === 'planned') Object.assign(item(), { day: change.day, kept: true, ...(again && { slot: change.day }) })
   } else if (change.type === 'skip') {
-    if (item().interviewId === null) plan.items = plan.items.filter((one) => one !== item())
-    else item().state = 'skipped'
+    again = item().interviewId === null
+    if (again) plan.items = plan.items.filter((one) => one !== item())
+    else if (item().state === 'planned') item().state = 'skipped'
   } else if (change.type === 'put_back') {
     notPast(item().day)
-    Object.assign(item(), { state: 'planned', kept: true })
+    if (item().state === 'skipped') Object.assign(item(), { state: 'planned', kept: true })
   } else if (change.type === 'choose') {
-    Object.assign(item(), { packId: change.packId, minutes: change.minutes, kept: true })
+    if (item().state === 'planned') Object.assign(item(), { packId: change.packId, minutes: change.minutes, kept: true })
   } else {
     notPast(change.day)
     const added: Item = {
@@ -79,6 +86,18 @@ export function changePlan(before: Plan, change: Change, facts: Facts): ReturnTy
       sessionId: null,
     }
     plan.items.push(added)
+    again = true
   }
-  return followPlan(plan, facts)
+  return followPlan(plan, facts, again)
+}
+
+// What they moved or picked stays, but not on or after the day of the interview, and not more of a
+// kind than they ask for now.
+function letGo(plan: Plan, { id, date, counts }: Upcoming) {
+  const settled = plan.items.filter(({ interviewId, state, kept }) => interviewId === id && (kept || state !== 'planned') && state !== 'missed')
+  for (const item of settled.toReversed()) {
+    const asked = counts ? (counts[item.kind] ?? 0) : Infinity
+    const have = settled.filter((one) => one.kind === item.kind && (one.kept || one.state !== 'planned')).length
+    if (item.state === 'planned' && (item.day >= date || have > asked)) item.kept = false
+  }
 }

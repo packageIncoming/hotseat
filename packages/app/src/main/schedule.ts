@@ -1,4 +1,5 @@
 import {
+  addDays,
   changePlan,
   dayFrom,
   emptyPlan,
@@ -20,7 +21,7 @@ import { app } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Schedule, ScheduleApi } from '../shared/schedule.ts'
-import { pickedPack, surprisePack, type Problems, type Room } from './interview.ts'
+import { controls, pickedPack, surprisePack, type Problems, type Room } from './interview.ts'
 import { writeJson } from './json.ts'
 import { readKey } from './keys.ts'
 import { allPacks } from './packs.ts'
@@ -55,8 +56,13 @@ async function lookAround(): Promise<Facts> {
     const meta = record?.pack.meta ?? packs.get(started?.packId ?? '')
     if (!started || !meta) return []
     if (!ended.has(id)) {
-      const last = store.events(id).findLast(({ type }) => type === 'ended')
-      if (last?.type === 'ended') ended.set(id, { why: last.why, minutes: last.at / 60_000 })
+      const report = store.report(id)
+      const events = report ? [] : store.events(id)
+      const last = events.findLast(({ type }) => type === 'ended') ?? events.at(-1)
+      if (report) ended.set(id, { why: report.why, minutes: report.minutes })
+      else if (last?.type === 'ended') ended.set(id, { why: last.why, minutes: last.at / 60_000 })
+      // Cut off by a crash or a power cut.
+      else if (last && !controls()) ended.set(id, { why: 'stopped', minutes: last.at / 60_000 })
     }
     const end = ended.get(id)
     return [
@@ -111,10 +117,13 @@ const follow = (change: (plan: Plan, facts: Facts) => ReturnType<typeof followPl
     return { ...facts, plan, counts }
   })
 
-// The interview for one that is planned: the one they chose, or any of its kind that fits the day.
-async function roomFor({ kind, packId, minutes, day }: Item, plan: Plan): Promise<Room | Problems> {
+// The interview for one that is planned: the one they chose, or any of its kind that fits the day
+// next to what else there is. The day before an interview stays as light as it was planned.
+async function roomFor({ id, kind, packId, minutes, day }: Item, plan: Plan): Promise<Room | Problems> {
   if (packId) return pickedPack(packId)
-  const most = Math.max(minutes, plan.minutes[weekdayOf(day)]!)
+  const others = plan.items.filter((one) => one.day === day && one.id !== id && (one.state === 'planned' || one.state === 'done'))
+  const eve = plan.interviews.some(({ date }) => date === addDays(day, 1))
+  const most = eve ? minutes : Math.max(minutes, others.reduce((left, one) => left - one.minutes, plan.minutes[weekdayOf(day)]!))
   const packs = (await allPacks()).flatMap(({ loaded }) => (loaded.ok && kindOf(loaded.pack.meta) === kind ? loaded.pack : []))
   const fits = packs.filter(({ meta }) => meta.minutes <= most)
   return surprisePack((fits.length > 0 ? fits : packs).map(({ id }) => id))

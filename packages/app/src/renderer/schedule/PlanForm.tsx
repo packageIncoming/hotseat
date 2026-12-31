@@ -1,4 +1,4 @@
-import { addDays } from '@hotseat/core/days'
+import { addDays, FURTHEST_DAYS } from '@hotseat/core/days'
 import type { Count, InterviewDraft, Upcoming } from '@hotseat/core'
 import { useEffect, useState } from 'react'
 import type { Schedule } from '../../shared/schedule.ts'
@@ -30,12 +30,13 @@ export function PlanForm({ schedule, interview, onChange, problem, onClose }: Pr
   })
   const [removing, setRemoving] = useState(false)
   const edit = (part: Partial<InterviewDraft>) => setDraft({ ...draft, ...part })
-  const dated = /^\d{4}-\d\d-\d\d$/.test(draft.date) && draft.date > today
+  const last = addDays(today, FURTHEST_DAYS)
+  const dated = /^\d{4}-\d\d-\d\d$/.test(draft.date) && draft.date > today && draft.date <= last
   const { counts, failure } = usePreview(draft, dated)
 
   const asked = draft.counts
   // What it picked is where the person starts from.
-  const own = () => edit({ counts: Object.fromEntries((counts ?? []).map(({ kind, done, planned }) => [kind, done + planned])) })
+  const own = () => edit({ counts: Object.fromEntries((counts ?? []).map((one) => [one.kind, inPlan(one)])) })
   const nothing = asked !== null && Object.values(asked).every((count) => count === 0)
 
   function save() {
@@ -51,7 +52,7 @@ export function PlanForm({ schedule, interview, onChange, problem, onClose }: Pr
             <h2>{asked ? 'What you asked for' : 'What you would do'}</h2>
             {!dated && <p className="muted">Pick a date, and this shows how many of each kind there are until then, and why.</p>}
             {failure && <Problems list={[failure]} />}
-            {counts && <Outcome counts={counts} schedule={schedule} draft={draft} onOwn={asked ? null : own} onFit={() => edit({ counts: Object.fromEntries(counts.map(({ kind, done, planned }) => [kind, done + planned])) })} />}
+            {counts && <Outcome counts={counts} schedule={schedule} draft={draft} onOwn={asked ? null : own} onFit={own} />}
             {problem && <Problems list={[problem]} />}
           </div>
           {!dated ? (
@@ -85,8 +86,8 @@ export function PlanForm({ schedule, interview, onChange, problem, onClose }: Pr
           <Field label="What is it?">
             {(props) => <input {...props} value={draft.name} maxLength={60} placeholder="Final round" onChange={({ target }) => edit({ name: target.value })} />}
           </Field>
-          <Field label="When is it?" problem={draft.date && !dated ? 'Pick a day after today.' : null}>
-            {(props) => <input {...props} type="date" min={addDays(today, 1)} value={draft.date} onChange={({ target }) => edit({ date: target.value })} />}
+          <Field label="When is it?" problem={!draft.date || dated ? null : draft.date > last ? 'Pick a day in the next two years.' : 'Pick a day after today.'}>
+            {(props) => <input {...props} type="date" min={addDays(today, 1)} max={last} value={draft.date} onChange={({ target }) => edit({ date: target.value })} />}
           </Field>
         </div>
         <fieldset>
@@ -192,41 +193,49 @@ function usePreview(draft: InterviewDraft, on: boolean) {
   return { counts, failure }
 }
 
+// How many of a kind are in the plan, also the ones that were skipped.
+const inPlan = ({ done, planned, skipped }: Count) => done + planned + skipped
+
 type OutcomeProps = { counts: Count[]; schedule: Schedule; draft: InterviewDraft; onOwn: (() => void) | null; onFit(): void }
 
 function Outcome({ counts, schedule, draft, onOwn, onFit }: OutcomeProps) {
   const about = (kind: string) => schedule.kinds.find(({ id }) => id === kind)!
-  const all = counts.reduce((sum, { done, planned, out }) => sum + done + planned + out, 0)
+  const all = counts.reduce((sum, one) => sum + inPlan(one) + one.out, 0)
   const out = counts.reduce((sum, one) => sum + one.out, 0)
   const longest = Math.max(...draft.minutes)
-  const tooLong = counts.filter((one) => one.tooLong && one.out > 0)
-  if (all === 0) return <p>{draft.counts ? 'Nothing yet.' : "There's no room before then. Give it more time on some days, or say how many you want."}</p>
+  const tooLong = schedule.kinds.filter(({ id, minutes }) => longest > 0 && minutes > longest && (draft.counts ? counts.some((one) => one.kind === id && one.out > 0) : draft.rounds.includes(id)))
+  const eve = addDays(schedule.today, 1) === draft.date
+  const light = eve && <p>The day before an interview stays light, so there's room for one short, light thing at most.</p>
+  if (all === 0) return draft.counts ? <p>Nothing yet.</p> : light || <p>There's no room before then. Give it more time on some days.</p>
   return (
     <>
       <ul className="plan-counts">
-        {counts.map(({ kind, done, planned, out, why }) => (
-          <li key={kind}>
-            <b>{draft.counts ? done + planned + out : done + planned}</b>
+        {counts.map((one) => (
+          <li key={one.kind}>
+            <b>{inPlan(one) + one.out}</b>
             <div>
-              <h3>{about(kind).name}</h3>
+              <h3>{about(one.kind).name}</h3>
               <p className="muted">
-                {why}
-                {done > 0 && `. ${done} done`}
-                {out > 0 && `. Room for ${done + planned}`}
+                {one.why}
+                {one.done > 0 && `. ${one.done} done`}
+                {one.skipped > 0 && `. ${one.skipped} skipped`}
+                {one.out > 0 && `. Room for ${inPlan(one)}`}
               </p>
             </div>
           </li>
         ))}
       </ul>
-      {tooLong.map(({ kind }) => (
-        <p key={kind}>
-          {about(kind).name} takes about {about(kind).minutes} minutes, and your longest day has {longest}.
+      {tooLong.map(({ id, name, minutes }) => (
+        <p key={id}>
+          {name} takes about {minutes} minutes, and your longest day has {longest}.
         </p>
       ))}
+      {light}
       {out > 0 && (
         <>
           <p>
-            {all - out} of these {all} fit before {shortDay(draft.date)}. Give it more time on some days, or take what fits.
+            {all === out ? 'None of this fits' : `${all - out} of these ${all} fit`} before {shortDay(draft.date)}.
+            {!eve && ` Give it more time on some days${all === out ? '' : ', or take what fits'}.`}
           </p>
           {all - out > 0 && (
             <button className="btn" onClick={onFit}>

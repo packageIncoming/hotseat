@@ -67,7 +67,7 @@ export function CalendarPage() {
             )}
           </div>
           {moving ? (
-            <Slab is="wait" title={`Move ${nameOf(schedule, moving.item.kind)} to ${longDay(day)}?`} note="Click a day, or use the arrow keys and press Enter. Escape leaves it where it was.">
+            <Slab is="wait" title={day < today ? 'That day is over' : `Move ${nameOf(schedule, moving.item.kind)} to ${longDay(day)}?`} note="Click a day, or use the arrow keys and press Enter. Escape leaves it where it was.">
               <button
                 className="btn"
                 onClick={() => {
@@ -138,7 +138,10 @@ function OneDay({ schedule, day, onChange, onMove }: OneDayProps) {
             return (
               <li key={entry.id}>
                 <h3>{entry.name}</h3>
-                <p className="muted">{day === today ? 'Today. Nothing else is planned.' : 'The real one. Nothing else is planned on this day.'}</p>
+                <p className="muted">
+                  {day === today ? 'Today.' : 'The real one.'}
+                  {!entries.some((one) => one.is === 'item' && one.item.state === 'planned') && ' Nothing else is planned.'}
+                </p>
               </li>
             )
           }
@@ -154,12 +157,13 @@ function OneDay({ schedule, day, onChange, onMove }: OneDayProps) {
           }
           const { item } = entry
           const { id, state, minutes, why, kind, packId } = item
+          const again = plan.interviews.some((one) => one.id === item.interviewId && one.date > today)
           const own = cards.filter((card) => (card.projects ? 'projects' : card.type) === kind)
           return (
             <li key={id}>
               <h3>{name}</h3>
               <p className="muted">
-                {state === 'planned' ? `About ${minutes} min. ${why}.` : state === 'done' ? graded : state === 'missed' ? "Didn't happen. It's back in the days after." : 'Skipped'}
+                {state === 'planned' ? `About ${minutes} min. ${why}.` : state === 'done' ? graded : state === 'missed' ? `Didn't happen.${again ? ' The days after it were planned again.' : ''}` : 'Skipped'}
               </p>
               {state === 'planned' && own.length > 1 && (
                 <select

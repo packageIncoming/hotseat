@@ -1,4 +1,4 @@
-import { addDays, daysUntil, weekdayOf, type Day } from './days.ts'
+import { addDays, daysTo, daysUntil, FURTHEST_DAYS, weekdayOf, type Day } from './days.ts'
 import type { Count, Item, Kind, Facts, Plan, Practised, Upcoming } from './types.ts'
 
 const EVE_MINUTES = 45
@@ -9,26 +9,44 @@ const EACH_MINUTES = 60
 // Kinds the interview will have come later than an even spread would put them, and the rest earlier.
 const PULL = 1.6
 
-// Ticks off what was done, spreads what was missed over the days that are left, and plans the rest.
+// Ticks off what was done and plans again what was missed. Everything else stays where it is, unless
+// the planner's own numbers come out differently by now or `again` says that something was changed.
+// A new score changes those numbers by one or two, and only as many are planned anew.
 // Plain counting: the same plan and the same facts always give the same result.
-export function followPlan(before: Plan, facts: Facts): { plan: Plan; counts: Record<string, Count[]> } {
+export function followPlan(before: Plan, facts: Facts, again = false): { plan: Plan; counts: Record<string, Count[]> } {
+  const { today, kinds } = facts
   const plan = structuredClone(before)
   tickOff(plan, facts.sessions)
-  const late = new Set<string | null>()
+  const moved = new Set<string | null>()
   for (const item of plan.items) {
-    if (item.state !== 'planned' || item.day >= facts.today) continue
-    item.state = 'missed'
-    late.add(item.interviewId)
+    if (item.state === 'planned' && item.day < today) item.state = 'missed'
+    // It was already that day somewhere else, or the clock was wrong.
+    else if (item.state === 'missed' && item.day >= today) item.state = 'planned'
+    else continue
+    moved.add(item.interviewId)
   }
-  for (const interview of plan.interviews) if (late.has(interview.id)) spreadAgain(plan, interview, facts.today)
+  const upcoming = plan.interviews.filter(({ date }) => date > today && daysTo(today, date) <= FURTHEST_DAYS).sort((a, b) => a.date.localeCompare(b.date))
+  const late = upcoming.filter(({ id }) => moved.has(id))
+  for (const interview of late) spreadAgain(plan, interview, today)
 
+  const minutes = new Map(kinds.map((kind) => [kind.id, kind.minutes]))
+  const stale = plan.items.some((item) => item.state === 'planned' && !item.kept && item.minutes !== minutes.get(item.kind))
+  const afresh = again || late.length > 0 || stale
   // What the planner put there itself is planned from scratch.
-  plan.items = plan.items.filter(({ state, kept }) => state !== 'planned' || kept)
-  const counts: Record<string, Count[]> = {}
-  const upcoming = plan.interviews.filter(({ date }) => date > facts.today)
-  for (const interview of upcoming.sort((a, b) => a.date.localeCompare(b.date))) counts[interview.id] = place(plan, interview, facts)
+  if (afresh) plan.items = plan.items.filter(({ state, kept }) => state !== 'planned' || kept)
+  for (const interview of upcoming) {
+    const picked = interview.counts ? null : pickNumbers(plan, interview, facts)
+    if (!afresh && JSON.stringify(picked) === JSON.stringify(interview.picked)) continue
+    interview.picked = picked
+    if (picked) dropExtra(plan, interview)
+    place(plan, interview, facts)
+  }
+  for (const item of plan.items) {
+    const interview = item.state === 'planned' && upcoming.find(({ id }) => id === item.interviewId)
+    if (interview) item.why = whyThen(item, interview, facts)
+  }
   plan.items.sort((a, b) => a.day.localeCompare(b.day))
-  return { plan, counts }
+  return { plan, counts: Object.fromEntries(upcoming.map((interview) => [interview.id, countUp(plan, interview, facts)])) }
 }
 
 export function spreadAgain(plan: Plan, interview: Upcoming, today: Day) {
@@ -51,61 +69,104 @@ function tickOff(plan: Plan, sessions: Practised[]) {
 
 const sum = (items: { minutes: number }[]) => items.reduce((all, { minutes }) => all + minutes, 0)
 
-function place(plan: Plan, interview: Upcoming, facts: Facts): Count[] {
+function bySlot(items: Item[]) {
+  const days = new Map<Day, Item[]>()
+  for (const item of items) days.set(item.slot, [...(days.get(item.slot) ?? []), item])
+  return days
+}
+
+const isEve = (plan: Plan, day: Day) => plan.interviews.some(({ date }) => date === addDays(day, 1))
+
+function roomOn(plan: Plan, day: Day, there: Item[] = []) {
+  if (plan.interviews.some(({ date }) => date === day)) return 0
+  const minutes = plan.minutes[weekdayOf(day)]!
+  // One light thing on the day before, and nothing else.
+  if (isEve(plan, day)) return there.length > 0 ? 0 : Math.min(minutes, EVE_MINUTES)
+  return Math.max(0, minutes - sum(there))
+}
+
+const fits = (plan: Plan, kind: Kind, day: Day, space: number) => kind.minutes <= space && !(isEve(plan, day) && kind.heavy)
+
+// How many of each kind there are from `from` on when the person gave no numbers. Finishing, moving
+// or skipping one doesn't change it, and neither does anything planned for a later interview.
+function pickNumbers(plan: Plan, interview: Upcoming, facts: Facts): Record<string, number> {
+  const { id, date, from, rounds } = interview
+  const at = plan.interviews.indexOf(interview)
+  const later = new Set<string | null>(plan.interviews.filter((one, i) => one.date > date || (one.date === date && i > at)).map((one) => one.id))
+  const using = plan.items.filter(({ state, slot }) => state !== 'missed' && slot >= from)
+  const others = bySlot(using.filter(({ interviewId }) => interviewId !== id && !later.has(interviewId)))
+  const open = new Map(daysUntil(from, date).map((day) => [day, roomOn(plan, day, others.get(day))]))
+
+  const settled = using.filter(({ interviewId, state, kept }) => interviewId === id && (kept || state !== 'planned'))
+  const had = new Map(facts.kinds.map((kind) => [kind.id, settled.filter((item) => item.kind === kind.id).length]))
+  const weights = new Map(facts.kinds.map((kind) => [kind.id, weightOf(kind, rounds, facts)]))
+  const able = facts.kinds.filter((kind) => weights.get(kind.id)! > 0 && [...open].some(([day, space]) => fits(plan, kind, day, space)))
+  const budget = FILLS * [...open.values()].reduce((all, minutes) => all + minutes, 0)
+  const most = [...open.values()].reduce((all, minutes) => all + Math.ceil(minutes / EACH_MINUTES), 0)
+  let spent = facts.kinds.reduce((all, kind) => all + had.get(kind.id)! * kind.minutes, 0)
+  let picked = settled.length
+  while (able.length > 0) {
+    const claim = (kind: Kind) => weights.get(kind.id)! / (had.get(kind.id)! + 0.5)
+    const next = able.reduce((best, kind) => (claim(kind) > claim(best) ? kind : best))
+    if (picked > 0 && (picked === most || spent + next.minutes > budget)) break
+    had.set(next.id, had.get(next.id)! + 1)
+    spent += next.minutes
+    picked++
+  }
+  return Object.fromEntries([...had].filter(([, count]) => count > 0))
+}
+
+// The latest ones go first.
+function dropExtra(plan: Plan, { id, from, picked }: Upcoming) {
+  const mine = plan.items.filter(({ interviewId, state, slot }) => interviewId === id && state !== 'missed' && slot >= from)
+  const extra = new Set<Item>()
+  for (const item of mine.toSorted((a, b) => b.slot.localeCompare(a.slot))) {
+    const have = mine.filter((one) => one.kind === item.kind && !extra.has(one)).length
+    if (item.state === 'planned' && !item.kept && have > (picked![item.kind] ?? 0)) extra.add(item)
+  }
+  plan.items = plan.items.filter((item) => !extra.has(item))
+}
+
+function place(plan: Plan, interview: Upcoming, facts: Facts) {
   const { id, date, from, rounds } = interview
   const { today, kinds } = facts
   const kindBy = new Map(kinds.map((kind) => [kind.id, kind]))
   const isHeavy = (item: Item) => kindBy.get(item.kind)?.heavy ?? false
-  const isEve = (day: Day) => plan.interviews.some((one) => one.date === addDays(day, 1))
-  const using = () => plan.items.filter(({ state }) => state !== 'missed')
-  const mine = using().filter(({ interviewId }) => interviewId === id)
-  const others = using().filter(({ interviewId }) => interviewId !== id)
-
-  function room(day: Day, items: Item[]) {
-    const there = items.filter(({ slot }) => slot === day)
-    if (plan.interviews.some((one) => one.date === day)) return 0
-    const minutes = plan.minutes[weekdayOf(day)]!
-    // One light thing on the day before, and nothing else.
-    if (isEve(day)) return there.length > 0 ? 0 : Math.min(minutes, EVE_MINUTES)
-    return Math.max(0, minutes - sum(there))
-  }
-  const fits = (kind: Kind, day: Day, space: number) => kind.minutes <= space && !(isEve(day) && kind.heavy)
+  // Everything that uses up time, in the order of the days.
+  const line = plan.items.filter(({ state }) => state !== 'missed').sort((a, b) => (a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : 0))
+  const mine = line.filter(({ interviewId }) => interviewId === id)
+  const since = mine.filter(({ slot }) => slot >= from)
+  const others = bySlot(line.filter(({ interviewId }) => interviewId !== id))
+  const there = bySlot(line)
+  const room = (day: Day) => roomOn(plan, day, there.get(day))
 
   const span = daysUntil(from, date)
-  const open = new Map(span.map((day) => [day, room(day, others)]))
-  const since = mine.filter(({ slot }) => slot >= from)
+  const open = new Map(span.map((day) => [day, roomOn(plan, day, others.get(day))]))
   const left = new Map(
-    kinds.map((kind) => [kind.id, Math.max(0, (interview.counts?.[kind.id] ?? 0) - mine.filter((item) => item.kind === kind.id).length)]),
+    kinds.map((kind) => {
+      const [all, have] = interview.counts ? [interview.counts, mine] : [interview.picked!, since]
+      return [kind.id, Math.max(0, (all[kind.id] ?? 0) - have.filter((item) => item.kind === kind.id).length)]
+    }),
   )
-  const weights = new Map(kinds.map((kind) => [kind.id, weightOf(kind, rounds, facts)]))
-  if (!interview.counts) {
-    const able = kinds.filter((kind) => weights.get(kind.id)! > 0 && span.some((day) => day >= today && fits(kind, day, open.get(day)!)))
-    const had = (kind: Kind) => since.filter((item) => item.kind === kind.id).length + left.get(kind.id)!
-    const budget = FILLS * [...open.values()].reduce((all, minutes) => all + minutes, 0)
-    const most = [...open.values()].reduce((all, minutes) => all + Math.ceil(minutes / EACH_MINUTES), 0)
-    let spent = sum(since)
-    let picked = since.length
-    while (able.length > 0) {
-      const claim = (kind: Kind) => weights.get(kind.id)! / (had(kind) + 0.5)
-      const next = able.reduce((best, kind) => (claim(kind) > claim(best) ? kind : best))
-      if (picked > 0 && (picked === most || spent + next.minutes > budget)) break
-      left.set(next.id, left.get(next.id)! + 1)
-      spent += next.minutes
-      picked++
-    }
-  }
 
   const wanted = kinds.filter((kind) => left.get(kind.id)! > 0 || since.some((item) => item.kind === kind.id))
   const total = new Map(wanted.map((kind) => [kind.id, left.get(kind.id)! + since.filter((item) => item.kind === kind.id).length]))
-  const usable = new Map(span.map((day) => [day, wanted.some((kind) => fits(kind, day, open.get(day)!)) ? open.get(day)! : 0]))
+  const usable = new Map(span.map((day) => [day, wanted.some((kind) => fits(plan, kind, day, open.get(day)!)) ? open.get(day)! : 0]))
   const allRoom = [...usable.values()].reduce((all, minutes) => all + minutes, 0)
   const allMinutes = sum(since) + wanted.reduce((all, kind) => all + left.get(kind.id)! * kind.minutes, 0)
   const added: Item[] = []
 
+  // Where the ones after this day begin.
+  function after(day: Day) {
+    const next = line.findIndex(({ slot }) => slot > day)
+    return next === -1 ? line.length : next
+  }
+
+  const ids = new Set(plan.items.map((item) => item.id))
   function put(kind: Kind, day: Day) {
     let n = 1
-    while (plan.items.some((item) => item.id === `${id}-${kind.id}-${n}`)) n++
-    const why = isEve(day) && addDays(day, 1) === date ? `Something light, the day before ${interview.name}` : whyOf(kind, interview, facts)
+    while (ids.has(`${id}-${kind.id}-${n}`)) n++
+    ids.add(`${id}-${kind.id}-${n}`)
     const item: Item = {
       id: `${id}-${kind.id}-${n}`,
       kind: kind.id,
@@ -114,19 +175,21 @@ function place(plan: Plan, interview: Upcoming, facts: Facts): Count[] {
       slot: day,
       interviewId: id,
       packId: null,
-      why,
+      why: '',
       state: 'planned',
       kept: false,
       sessionId: null,
     }
     plan.items.push(item)
     added.push(item)
+    line.splice(after(day), 0, item)
+    there.set(day, [...(there.get(day) ?? []), item])
     left.set(kind.id, left.get(kind.id)! - 1)
   }
 
   const besideHeavy = (day: Day) => {
-    const line = using().sort((a, b) => a.slot.localeCompare(b.slot))
-    return [line.findLast(({ slot }) => slot <= day), line.find(({ slot }) => slot > day)].some((item) => item && isHeavy(item))
+    const next = after(day)
+    return [line[next - 1], line[next]].some((item) => item && isHeavy(item))
   }
 
   // Where this kind's next turn would be if all of them were spread evenly, from 0 to 1.
@@ -136,96 +199,107 @@ function place(plan: Plan, interview: Upcoming, facts: Facts): Count[] {
     return rounds.length === 0 ? even : even ** (rounds.includes(kind.id) ? 1 / PULL : PULL)
   }
 
+  const lowest = wanted.find((kind) => isLowest(kind, facts))
   function choose(day: Day): Kind | undefined {
-    const able = wanted.filter((kind) => left.get(kind.id)! > 0 && fits(kind, day, room(day, using())))
+    const able = wanted.filter((kind) => left.get(kind.id)! > 0 && fits(plan, kind, day, room(day)))
     const count = (heavy: boolean) => wanted.filter((kind) => kind.heavy === heavy).reduce((all, kind) => all + left.get(kind.id)!, 0)
     // One light one is saved for the day before.
     const eve = addDays(date, -1)
     const light = count(false) - (day < eve && usable.get(eve)! > 0 ? 1 : 0)
     const beside = besideHeavy(day)
     const better = able.filter(({ heavy }) => (beside ? !heavy && light > 0 : count(true) > light ? heavy : true))
-    const last = using().sort((a, b) => a.slot.localeCompare(b.slot)).findLast(({ slot }) => slot <= day)?.kind
+    const last = line.findLast(({ slot }) => slot <= day)?.kind
     const again = ({ id }: Kind) => Number(id === last)
-    const weak = (kind: Kind) => Number(isLowest(kind, facts))
+    const weak = (kind: Kind) => Number(kind === lowest)
     return (better.length > 0 ? better : able).toSorted(
       (a, b) => again(a) - again(b) || turn(a, day) - turn(b, day) || weak(b) - weak(a),
     )[0]
   }
 
+  const before = bySlot(since)
   let passed = 0
+  let placed = 0
   for (const day of span) {
     passed += usable.get(day)!
+    placed += sum(before.get(day) ?? [])
     if (day < today) continue
-    const placed = () => sum([...since.filter(({ slot }) => slot <= day), ...added])
-    while (placed() / allMinutes < passed / allRoom - 1e-9) {
+    while (placed / allMinutes < passed / allRoom - 1e-9) {
       const kind = choose(day)
       if (!kind) break
       put(kind, day)
+      placed += kind.minutes
     }
   }
 
   // Whatever found no place in its turn goes where there is still the most room.
-  const out = new Map<string, number>()
   for (const kind of wanted) {
+    const worse = (day: Day) => Number(kind.heavy && besideHeavy(day))
     while (left.get(kind.id)! > 0) {
-      const free = (day: Day) => room(day, using())
       const [day] = span
-        .filter((day) => day >= today && fits(kind, day, free(day)))
-        .sort((a, b) => Number(kind.heavy && besideHeavy(a)) - Number(kind.heavy && besideHeavy(b)) || free(b) - free(a) || a.localeCompare(b))
+        .filter((day) => day >= today && fits(plan, kind, day, room(day)))
+        .map((day) => ({ day, worse: worse(day), free: room(day) }))
+        .sort((a, b) => a.worse - b.worse || b.free - a.free)
+        .map(({ day }) => day)
       if (!day) break
       put(kind, day)
     }
-    // The planner's own numbers are only what fits.
-    out.set(kind.id, interview.counts ? left.get(kind.id)! : 0)
   }
+}
 
-  const now = plan.items.filter(({ interviewId }) => interviewId === id)
-  return kinds
+function countUp(plan: Plan, interview: Upcoming, facts: Facts): Count[] {
+  return facts.kinds
     .map((kind): Count => {
-      const times = (state: Item['state']) => now.filter((item) => item.kind === kind.id && item.state === state).length
+      const times = (state: Item['state']) => plan.items.filter((item) => item.interviewId === interview.id && item.kind === kind.id && item.state === state).length
+      const [done, planned, skipped] = [times('done'), times('planned'), times('skipped')]
       return {
         kind: kind.id,
-        done: times('done'),
-        planned: times('planned'),
-        out: out.get(kind.id) ?? 0,
-        tooLong: !plan.minutes.some((minutes) => minutes >= kind.minutes),
+        done,
+        planned,
+        skipped,
+        // The planner's own numbers are only what fits.
+        out: Math.max(0, (interview.counts?.[kind.id] ?? 0) - done - planned - skipped),
         why: whyOf(kind, interview, facts),
       }
     })
-    .filter(({ done, planned, out }) => done + planned + out > 0)
+    .filter(({ done, planned, skipped, out }) => done + planned + skipped + out > 0)
 }
 
-// The last two that were graded.
+// The average of the last two that were graded.
 function lately(kind: string, sessions: Practised[]) {
   const scores = sessions
     .filter((one) => one.kind === kind && one.score !== null)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .slice(0, 2)
     .map(({ score }) => score!)
-  return scores.length > 0 ? { count: scores.length, average: scores.reduce((all, score) => all + score, 0) / scores.length } : null
+  return scores.length > 0 ? scores.reduce((all, score) => all + score, 0) / scores.length : null
 }
 
 // Lower than every other kind that has a score.
 function isLowest(kind: Kind, { kinds, sessions }: Facts) {
   const own = lately(kind.id, sessions)
   const rest = kinds.filter(({ id }) => id !== kind.id).flatMap(({ id }) => lately(id, sessions) ?? [])
-  return own !== null && rest.length > 0 && rest.every(({ average }) => own.average < average)
+  return own !== null && rest.length > 0 && rest.every((average) => own < average)
 }
 
 // How big a share a kind gets when the planner decides.
 function weightOf(kind: Kind, rounds: string[], facts: Facts) {
   if (rounds.length > 0 ? !rounds.includes(kind.id) : kind.id === 'leetcode' && !kind.ready) return 0
   const last = lately(kind.id, facts.sessions)
-  const need = 1 + (last ? (10 - last.average) / 10 : 0.5) + (isLowest(kind, facts) ? 0.5 : 0) + (facts.slips[kind.id] ? 0.5 : 0)
+  const need = 1 + (last === null ? 0.5 : (10 - last) / 10) + (isLowest(kind, facts) ? 0.5 : 0) + (facts.slips[kind.id] ? 0.5 : 0)
   return (rounds.length > 0 ? 1 : kind.common) * need
 }
 
+function whyThen({ kind: id, day, why }: Item, interview: Upcoming, facts: Facts): string {
+  const kind = facts.kinds.find((one) => one.id === id)
+  if (!kind) return why
+  return addDays(day, 1) === interview.date && !kind.heavy ? `Something light, the day before ${interview.name}` : whyOf(kind, interview, facts)
+}
+
 function whyOf(kind: Kind, interview: Upcoming, facts: Facts): string {
-  const last = lately(kind.id, facts.sessions)
-  if (isLowest(kind, facts)) return last!.count === 1 ? 'Your last one was your lowest' : 'Your last two were your lowest'
+  if (isLowest(kind, facts)) return 'These went worst lately'
   if (facts.slips[kind.id]) return `“${facts.slips[kind.id]}” keeps slipping in these`
   if (interview.rounds.includes(kind.id)) return `${interview.name} has one`
   if (interview.counts) return `You asked for ${interview.counts[kind.id] ?? 0}`
-  if (!last && facts.sessions.some(({ score }) => score !== null)) return "You haven't been graded on one yet"
+  if (lately(kind.id, facts.sessions) === null && facts.sessions.some(({ score }) => score !== null)) return "You haven't been graded on one yet"
   return kind.common > 1 ? 'Most interviews have one' : 'Some interviews have one'
 }

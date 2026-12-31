@@ -16,6 +16,8 @@ export const PlanFile = z.object({
       rounds: z.array(z.string()),
       // How many of each kind until then. Null lets the planner decide.
       counts: z.record(z.string(), z.number().int().min(0)).nullable(),
+      // What the planner decided on, to tell when it would decide something else. Older plans don't have it.
+      picked: z.record(z.string(), z.number().int().min(0)).nullable().default(null),
       // Its practice is spread evenly from this day to the date. It moves up to today when a day was
       // missed. If it moved every day, the next session would always be tomorrow's.
       from: day,
@@ -91,10 +93,9 @@ export type Count = {
   kind: string
   done: number
   planned: number
+  skipped: number
   // Asked for, but there is no room.
   out: number
-  // None of the person's days is long enough for even one.
-  tooLong: boolean
   why: string
 }
 

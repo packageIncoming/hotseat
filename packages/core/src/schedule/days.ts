@@ -17,5 +17,8 @@ export const weekdayOf = (day: Day): number => new Date(at(day)).getUTCDay()
 // How many days later the second one is.
 export const daysTo = (from: Day, to: Day): number => (at(to) - at(from)) / DAY_MS
 
+// Nobody plans for longer, and a year typed wrong would keep the computer busy for minutes.
+export const FURTHEST_DAYS = 730
+
 // Without the last one.
 export const daysUntil = (from: Day, to: Day): Day[] => Array.from({ length: Math.max(0, daysTo(from, to)) }, (_, i) => addDays(from, i))
