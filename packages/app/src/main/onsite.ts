@@ -19,6 +19,7 @@ import {
 import { basename } from 'node:path'
 import type { PastSession } from '../shared/api.ts'
 import type { OnsiteApi, OnsiteCard, OnsitePlan } from '../shared/onsite.ts'
+import { letSleep, stayAwake } from './awake.ts'
 import { hadBefore, openInterview, pastSessions, reportFor, setUp, surprises, whatsWrong, type Problems } from './interview.ts'
 import { readKey } from './keys.ts'
 import { allowed, allPacks, findPack } from './packs.ts'
@@ -121,7 +122,11 @@ async function openRound(day: () => Promise<Onsite | Problems>, { personaId, dra
 // The round is graded while the person has a break or sits in the next one. If that fails, the
 // scorecard tries again.
 async function afterRound(sessions: Store, onsite: Onsite, sessionId: string) {
-  if (nextRound(onsite)) sessions.saveOnsite({ ...onsite, nextAt: Date.now() + onsite.breakMinutes * MINUTE })
+  if (nextRound(onsite)) {
+    const nextAt = Date.now() + onsite.breakMinutes * MINUTE
+    stayAwake(nextAt)
+    sessions.saveOnsite({ ...onsite, nextAt })
+  }
   await reportFor(sessionId)
 }
 
@@ -167,6 +172,8 @@ async function change(id: string, how: (onsite: Onsite) => Partial<Onsite>): Pro
   const onsite = find(sessions, id)
   const changed = { ...onsite, ...how(onsite) }
   sessions.saveOnsite(changed)
+  if (changed.stopped || changed.nextAt === null) letSleep()
+  else stayAwake(changed.nextAt)
   return cardOf(changed)
 }
 

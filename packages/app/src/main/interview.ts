@@ -32,6 +32,7 @@ import {
 import { cpSync, existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { Api, PastSession } from '../shared/api.ts'
+import { letSleep, stayAwake } from './awake.ts'
 import type { Unfinished } from './closing.ts'
 import { readKey } from './keys.ts'
 import { judgeFor } from './leetcode.ts'
@@ -198,6 +199,7 @@ async function prepare(
   const close = () =>
     (closed ??= (async () => {
       active = null
+      letSleep()
       await runner?.dispose()
     })())
 
@@ -241,6 +243,7 @@ async function prepare(
 export async function startInterview() {
   if (!active) throw new Error('There is no interview to start.')
   const { controls, close } = active
+  stayAwake('told otherwise')
   try {
     await controls.start()
   } catch (error) {
