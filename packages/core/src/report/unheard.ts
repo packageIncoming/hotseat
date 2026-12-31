@@ -14,8 +14,8 @@ export async function hearRest(sessions: Store, id: string, hear: (pcm: Uint8Arr
     lines = await hear(sound.pcm)
   } catch (error) {
     if (!sound.lost || (without && !(error instanceof PassingError))) return
-    const later = error instanceof PassingError ? '' : ' If you try again and it still can\'t, the report is made without it.'
-    throw new Error(`Some of what you said when the connection was gone hasn't been heard yet, and it should count. ${messageOf(error)}${later}`)
+    const later = error instanceof PassingError ? '' : " If you try again and it still can't be heard, the report is made without it."
+    throw new Error(`Some of what you said when the connection was gone hasn't been heard yet, and it should count. ${messageOf(error)}${later}`, { cause: error })
   }
   let last = sessions.events(id).reduce((most, e) => (e.type === 'said' ? Math.max(most, Number(e.id.slice(1))) : most), 0)
   sessions.saveHeard(

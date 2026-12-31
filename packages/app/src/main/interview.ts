@@ -15,6 +15,7 @@ import {
   loadPack,
   nameFrom,
   openStore,
+  PassingError,
   readRecord,
   surpriseOrder,
   testLastCode,
@@ -276,7 +277,7 @@ export const unfinished = (): Unfinished[] =>
       ]
     : []
 
-// Sessions whose last words couldn't be heard after the end either.
+// Sessions whose last words ElevenLabs refused to listen to after the end. They have been told.
 const unheard = new Set<string>()
 
 async function hearLastWords(sessions: Store, sessionId: string, pack: Pack) {
@@ -288,7 +289,7 @@ async function hearLastWords(sessions: Store, sessionId: string, pack: Pack) {
     }
     await hearRest(sessions, sessionId, hear, unheard.has(sessionId))
   } catch (error) {
-    unheard.add(sessionId)
+    if (!((error as Error).cause instanceof PassingError)) unheard.add(sessionId)
     throw error
   }
 }
