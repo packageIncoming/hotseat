@@ -4,7 +4,8 @@ import { steady, Words } from './stream.ts'
 import type { Clock, SessionUpdate } from './types.ts'
 
 const VOICE_STALL_MS = 15_000
-const PLAYBACK_SLACK_MS = 1_500
+// How late the end of the sound may be. Past that, nothing is playing it.
+const PLAYBACK_SLACK_MS = 3_000
 const HOLD_STEP_MS = 100
 const BYTES_PER_MS = (VOICE_RATE * 2) / 1000
 // About how long a character takes to say, for when only part of the sound is here.
@@ -46,7 +47,9 @@ export class Utterance {
   stopped: Promise<null>
   #abort = new AbortController()
   #outside: Outside
-  #bytes = 0
+  #soundMs = 0
+  // When the sound so far will have played. It stops and waits when the rest is late.
+  #playedAt = 0
   #allSound = false
   #shown = ''
   #onPlayed = () => {}
@@ -122,7 +125,9 @@ export class Utterance {
             onSound()
             void this.words.finished.then(() => this.#show(this.words.text.trim()))
           }
-          this.#bytes += pcm.byteLength
+          const ms = pcm.byteLength / BYTES_PER_MS
+          this.#soundMs += ms
+          this.#playedAt = Math.max(this.#playedAt, clock.now()) + ms
           update({ type: 'audio', utteranceId: this.id, pcm })
         }
         if (this.signal.aborted) return
@@ -140,9 +145,12 @@ export class Utterance {
     await this.words.finished
     if (this.audioAt === null || this.signal.aborted) return
     update({ type: 'audio_end', utteranceId: this.id })
-    const left = this.audioAt + this.#bytes / BYTES_PER_MS - clock.now()
     await new Promise<void>((resolve) => {
-      const cancel = clock.after(Math.max(0, left) + PLAYBACK_SLACK_MS, resolve)
+      const cancel = clock.after(Math.max(0, this.#playedAt - clock.now()) + PLAYBACK_SLACK_MS, () => {
+        // Speakers that come back later would still play it, over whatever is going on by then.
+        if (!this.outcome) update({ type: 'audio_stop' })
+        resolve()
+      })
       this.#onPlayed = () => {
         cancel()
         resolve()
@@ -158,17 +166,16 @@ export class Utterance {
 
   // Puts the words in the transcript on screen.
   #show(text: string): void {
-    if (this.outcome || !text || text === this.#shown) return
+    if (this.outcome || text === this.#shown) return
     this.#shown = text
     this.#outside.update({ type: 'said', id: this.id, who: 'interviewer', text, at: this.at })
   }
 
-  // An estimate, from how long the sound had been playing.
+  // An estimate, from how much of the sound had been played.
   #heardSoFar(text: string): string {
-    if (this.audioAt === null || !this.#bytes) return ''
-    const soundMs = this.#bytes / BYTES_PER_MS
-    const totalMs = this.#allSound ? soundMs : Math.max(soundMs, text.length * MS_PER_CHARACTER)
-    const share = (this.#outside.clock.now() - this.audioAt) / totalMs
+    if (this.audioAt === null || !this.#soundMs) return ''
+    const totalMs = this.#allSound ? this.#soundMs : Math.max(this.#soundMs, text.length * MS_PER_CHARACTER)
+    const share = (this.#soundMs - Math.max(0, this.#playedAt - this.#outside.clock.now())) / totalMs
     if (share >= 1) return text
     return text.slice(0, Math.ceil(text.length * share)).replace(/\S*$/, '').trim()
   }

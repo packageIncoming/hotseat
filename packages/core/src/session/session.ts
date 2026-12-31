@@ -66,7 +66,8 @@ type Parts = {
 
 // Things the app has decided to do next, in order.
 type Step =
-  | { kind: 'line'; text: string; from: 'opening' | 'stage' | 'check' | 'goodbye' }
+  // A rest is what they missed of something, because of a sound that came to nothing.
+  | { kind: 'line'; text: string; from: 'opening' | 'stage' | 'check' | 'goodbye' | 'rest' }
   | { kind: 'stage'; index: number }
   | { kind: 'send_back'; how: 'tell' | 'nudge'; built: boolean; tryIt: string; detail: string }
   | { kind: 'end'; why: 'finished' | 'time' }
@@ -634,6 +635,7 @@ class Session implements SessionControls {
     this.#partial = ''
     this.#update({ type: 'hearing', text: '' })
     if (words) {
+      this.#steps = this.#steps.filter((step) => step.kind !== 'line' || step.from !== 'rest')
       this.#makeRoom(words, true)
       this.#news++
       this.#recordCandidate(words, false)
@@ -728,11 +730,12 @@ class Session implements SessionControls {
     const { heard, rest, cut } = await this.#speak(utterance)
     if (!heard) this.#postpone(step)
     else {
-      this.#remember('(You say this next, word for word.)', 'say', heard)
+      this.#remember(step.from === 'rest' ? '(It was only a noise, so you go on, word for word.)' : '(You say this next, word for word.)', 'say', heard)
       if (cut) this.#tellSpeaker('(They spoke over you there, so you stopped.)')
       // What they missed of an introduction still gets said, from the start of the broken sentence.
       if (rest && (step.from === 'opening' || step.from === 'stage'))
         this.#postpone({ ...step, text: step.text.trim().slice(startOfLastSentence(heard)) })
+      else this.#finishLater({ heard, rest, cut })
       if (step.from === 'check') this.#ask(step.text, true)
       else if (step.from === 'stage' && !hasCode(this.#pack.meta.type)) this.#ask(step.text)
       else this.#askIfQuestion({ heard, rest, cut })
@@ -1153,8 +1156,17 @@ class Session implements SessionControls {
     this.#speakerHistory.push({ role: 'assistant', content: spoken ? `${line}\n${spoken}` : line })
   }
 
-  #rememberCut({ cut, rest }: Outcome): void {
+  #rememberCut(spoken: Outcome): void {
+    const { cut, rest } = spoken
     if (cut) this.#tellSpeaker(`(They spoke over you there, so you stopped.${rest ? ` You had not got to: "${rest}"` : ''})`)
+    this.#finishLater(spoken)
+  }
+
+  // From the start of the broken sentence, up to the last whole one, in case it was still being written.
+  // It is dropped as soon as they turn out to have said something.
+  #finishLater({ heard, rest }: Outcome): void {
+    const text = /^.*[.!?]/s.exec(`${heard.slice(startOfLastSentence(heard))} ${rest}`)?.[0].trim()
+    if (rest && text && !this.#waiting.length) this.#postpone({ kind: 'line', text, from: 'rest' })
   }
 
   // ---- Small things

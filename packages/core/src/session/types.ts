@@ -119,7 +119,7 @@ export type SessionUpdate =
   // One for each stage as it starts. What a stage is called comes with the report.
   | { type: 'statement'; markdown: string }
   | { type: 'hearing'; text: string }
-  // Can come again with the same id and shorter text, when the interviewer was cut off.
+  // Can come again with the same id and shorter text, or none, when the interviewer was cut off.
   | { type: 'said'; id: string; who: Who; text: string; at: number }
   | { type: 'state'; state: 'listening' | 'thinking' | 'speaking' }
   | { type: 'audio'; utteranceId: string; pcm: Uint8Array }

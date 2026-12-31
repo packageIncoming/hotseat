@@ -102,6 +102,7 @@ const withoutTitle = (markdown: string) => markdown.replace(/^\s*#{1,6} .*\n*/, 
 
 // A line comes again, shorter, when the interviewer was cut off partway through it.
 function withLine(said: State['said'], line: State['said'][number]) {
+  if (!line.text) return said.filter(({ id }) => id !== line.id)
   const known = said.some(({ id }) => id === line.id)
   return known ? said.map((old) => (old.id === line.id ? line : old)) : [...said, line]
 }
