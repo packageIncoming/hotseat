@@ -10,6 +10,7 @@ const PIECE = (VOICE_RATE * PIECE_MS) / 1000
 // Sound this close to what came before it goes right after it.
 const JOINED = PIECE
 const LONGEST_GAP = (60 * 60 * 1000) / PIECE_MS
+const SETTLED_MS = 1000
 
 type Heard = { from: number; samples: Int16Array }
 
@@ -20,7 +21,9 @@ export function createRecorder(startedAt: number, save: (sound: Uint8Array) => v
   const packets: Uint8Array[] = []
   let theirs: Heard[] = []
   let pieces = 0
-  let lags: number[] = []
+  // The least that sound was missing, since when.
+  let missingMs = Infinity
+  let since = 0
   let last = 0
 
   function write() {
@@ -78,15 +81,14 @@ export function createRecorder(startedAt: number, save: (sound: Uint8Array) => v
     you(pcm: Uint8Array) {
       if (!working()) return
       encode(new Int16Array(pcm.buffer, pcm.byteOffset, pcm.byteLength >> 1))
-      // Sound goes missing while the computer sleeps or is too busy. A piece can also just be handled
-      // late, and then the next ones catch up, so only what stays missing for a second counts.
-      lags.push(Date.now() - startedAt - pieces * PIECE_MS)
-      if (lags.length < 10) return
-      const missing = Math.floor(Math.min(...lags) / PIECE_MS)
-      lags.shift()
-      if (missing < 1) return
-      for (let i = 0; i < Math.min(missing, LONGEST_GAP); i++) encode(null)
-      lags = []
+      // Sound goes missing while the computer sleeps or is too busy. Pieces can also just be handled
+      // late, many at once, so only what stays missing for a second counts.
+      const now = Date.now()
+      if (missingMs === Infinity) since = now
+      missingMs = Math.min(missingMs, now - startedAt - pieces * PIECE_MS)
+      if (now - since < SETTLED_MS) return
+      for (let left = Math.min(Math.floor(missingMs / PIECE_MS), LONGEST_GAP); left > 0; left--) encode(null)
+      missingMs = Infinity
     },
     // Their voice, which starts to play in so many seconds.
     them(samples: Int16Array, startsIn: number) {
