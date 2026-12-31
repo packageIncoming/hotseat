@@ -15,8 +15,9 @@ export function quotablesIn(events: SessionEvent[]): Map<string, Quotable> {
   return new Map([...quotable, ...drawn].map((one) => [one.id, one]))
 }
 
-// Finds a quote in the event it names and returns it as the session has it. Only whitespace may
-// differ, and it has to be the candidate's: their words, or code on lines they wrote.
+// Finds a quote in the event it names and returns it as the session has it. Only whitespace, capitals,
+// the shape of a mark and the stop at the end may differ, since models tidy those up without noticing.
+// It has to be the candidate's: their words, or code on lines they wrote.
 export function findQuote(
   events: ReadonlyMap<string, Quotable>,
   from: string,
@@ -24,10 +25,11 @@ export function findQuote(
 ): { evidence: Evidence } | { problem: string } {
   const event = events.get(from)
   if (!event) return { problem: `nothing that can be quoted has the id ${from}` }
-  const wanted = flatten(quote).flat
+  const { flat, at } = flatten(event.text)
+  const whole = flatten(quote).flat
+  const wanted = flat.includes(whole) ? whole : whole.replace(/[.,!?]+$/, '')
   if (!wanted) return { problem: 'the quote is empty' }
 
-  const { flat, at } = flatten(event.text)
   if (event.type === 'board') return fromBoard(event, flat.indexOf(wanted), wanted.length, at)
   let found = false
   for (let i = flat.indexOf(wanted); i !== -1; i = flat.indexOf(wanted, i + 1)) {
@@ -85,6 +87,8 @@ function said(quote: string, session: readonly string[]): boolean {
   return session.some((text) => flatten(text).flat.includes(wanted))
 }
 
+const PLAIN: Record<string, string> = { '‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', '…': '...' }
+
 // `at[i]` is where character i of the flattened text sits in the original.
 function flatten(text: string): { flat: string; at: number[] } {
   let flat = ''
@@ -94,8 +98,11 @@ function flatten(text: string): { flat: string; at: number[] } {
       flat += ' '
       at.push(index - 1)
     }
-    flat += word
-    for (let i = 0; i < word.length; i++) at.push(index + i)
+    for (const [i, char] of word.split('').entries()) {
+      const plain = PLAIN[char] ?? char.toLowerCase()
+      flat += plain
+      for (const _ of plain) at.push(index + i)
+    }
   }
   return { flat, at }
 }
