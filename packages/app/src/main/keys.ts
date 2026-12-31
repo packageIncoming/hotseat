@@ -53,8 +53,13 @@ async function encrypt(text: string): Promise<string> {
   return encrypted.toString('base64')
 }
 
-const keep = async (name: keyof Stored, encrypted: string | undefined) =>
-  writeJson(file(), { ...(await readJson<Stored>(file(), {})), [name]: encrypted })
+// One after the other, or of two that are saved at the same moment one would be lost.
+let last: Promise<unknown> = Promise.resolve()
+function keep(name: keyof Stored, encrypted: string | undefined): Promise<void> {
+  const kept = last.then(async () => writeJson(file(), { ...(await readJson<Stored>(file(), {})), [name]: encrypted }))
+  last = kept.catch(() => {})
+  return kept
+}
 
 // Whoever asks for a key is about to use it.
 export async function readKey(name: keyof Stored): Promise<string | null> {
