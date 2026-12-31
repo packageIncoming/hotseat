@@ -97,5 +97,5 @@ They are usually in the middle of it. What they could still be about to draw isn
 
 where: the box or arrow, by its name, or the topic.
 what: the situation, and what happens in it as things are now. Otherwise what you noticed.
-ask: one sentence to say out loud that puts them in that situation and uses the names on the whiteboard. It doesn't name what is missing, or what would fix it.
+ask: what puts them in that situation, with the names on the whiteboard. It doesn't name what is missing, or what would fix it.
 When they have dealt with it, on the whiteboard or in words, the note is gone.`

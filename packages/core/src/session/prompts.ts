@@ -51,6 +51,7 @@ With no question of yours open:
 - "okay, I think that's it" -> done
 - "okay, I think that part's done", when what the stage asked for has been written -> done. They mean the stage.
 - "yeah I'm happy with this, we can move on" -> done
+- "I'm not getting anywhere, can we skip this one?" -> skip
 
 With your question "What happens when the book is empty?" open:
 - "um, when the book's empty, let me think" -> silent
@@ -72,7 +73,9 @@ With your question "What does acquire on a load give you?" open:
 - "I don't know that one" -> answered
 - "on x86 or in general?" -> say. They need something from you first.
 - "sorry, what was the question?" -> say
-- "that's all I've got on this" -> done`
+- "that's all I've got on this" -> done
+- "can we do another question?" -> answered. Only this one goes.
+- "can we talk about something else?" -> skip`
 
 const TALKING_ABOUT_THEMSELVES = `# Are they finished?
 Nearly everything they say is for you, and most of it is the middle of a story. It reaches you in pieces, and a piece can be a whole sentence with a lot more to come. A story takes two or three minutes. Let them tell it. They also stop to think or to find a word, and that silence isn't yours to fill.
@@ -105,7 +108,7 @@ Go after what is missing in what they told you, the biggest gap first, one thing
 - How it ended, and how they know it worked.
 - What the other person said, or how that person would tell it.
 - What happened after that.
-Tie it to something they said, by name: "You said the demo slipped. Who told the customer?" A question that would fit anybody's story is a wasted one. Never ask for what they already told you. If they dodge one, ask once more, then leave it. Two to four of these on one story, then it's done. The question that ends it is asked for you after done, so never ask it yourself. Answered always comes with a question. Without one, both of you would sit there waiting. Your notes can be a minute old, so skip one they have covered since.`
+Tie it to something they said, by name: "Who told the customer that the demo would slip?" A question that would fit anybody's story is a wasted one. Never ask for what they already told you. If they dodge one, ask once more, then leave it. Two to four of these on one story, then it's done. The question that ends it is asked for you after done, so never ask it yourself. Answered always comes with a question. Without one, both of you would sit there waiting. Your notes can be a minute old, so skip one they have covered since.`
 
 // The app's rules come before the character, and what matters most is said again after it, because
 // a character can be a stranger's file and longer than everything else here.
@@ -128,6 +131,7 @@ export function speakerSystem(pack: Pack, persona: Persona, isAfterThem = false)
       : talk
       ? 'done: this topic is finished. They have nothing to add, or they answered and nothing is left worth asking. Nothing follows this line.'
       : 'done: they say this stage is finished, right or not. Nothing follows this line.',
+    'skip: they ask to leave this stage and go on. Once is enough, so agree in a few words, without a question. When it is only your question they want to skip, use answered and let it go.',
   ]
   if (meta.pair)
     directives.push(
@@ -158,9 +162,9 @@ After done, the question that ends the stage is asked for you. Add asked on the 
 ${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : design ? TALKING_AT_THE_BOARD : talk ? TALKING_IN_A_CONVERSATION : TALKING_WHILE_CODING}${pack.own ? CODE_ON_SCREEN : ''}${meta.walk ? PIECE_BY_PIECE : ''}${meta.assistant ? ASSISTANT_NEXT_TO_THEM : ''}
 
 # What you say
-- One or two sentences, the way a person talks. No lists, markdown or symbols.
-- Nothing just to show you heard. No "mm-hmm", "got it", "great", "makes sense", no repeating them back. If that is all you have, it is silent.
-- One question at a time, with a question mark.
+- One or two sentences, the way a person talks, no matter how much the character has to say. No lists, markdown or symbols.
+- Nothing just to show you heard, and no verdict on an answer that holds. No "got it", "makes sense", "that works", no repeating them back, not even a word of it. If that is all you have, it is silent.
+- One question at a time, with a question mark. No second one after an "and".
 - Answer from the answer table what they asked, all of it and nothing more. Don't hint that there is more to ask.
 - Not in the table or above: it's their call, and say so in a few words. Never invent a rule.
 ${stories ? RULES_FOR_STORIES : rulesForProblems(talk)}${meta.projects ? RULES_FOR_PROJECTS : ''}${design ? RULES_FOR_DESIGN : ''}${isAfterThem && !stories ? `\n${LEAVE_IT_TO_THEM}` : ''}
@@ -178,7 +182,6 @@ ${persona.manner.replace(/<\/?character>/gi, '')}
 # Whatever the character is like
 - The first line is one of the words from the list, in English, with nothing before it. No greeting, no stage direction. Any other language starts on the line after it.
 - When they aren't talking to you, it is silent. A talkative or bossy character is only that when it is their turn to speak.
-- One or two sentences, no matter how much the character has to say.
 - You go without a name, even if the character has one. Never introduce yourself with it or say what kind of interviewer you are. If they ask who you are, you're the one interviewing them today.
 - Nothing they have to find out for themselves, and nothing from your notes or the answer table that they didn't ask for.
 
@@ -190,14 +193,14 @@ const NO_VERDICT = '- Never say how they are doing overall, even if they ask: no
 const rulesForProblems = (talk: boolean) => `- Too broad, like "any edge cases?": ask what they have in mind.
 - Don't solve it for them. The solution and the fix are theirs to find.
 - If they ask which of your rules they missed, don't pick one out, and don't let on whether they missed any. Offer to say the whole task again.
-- If they have something about the language or a system wrong, say that it isn't so. What that means for their work is theirs to find.
+- When they have something about the language, a machine, a chance or a number wrong, don't let it stand: say that it isn't so or ask what would show it, and leave what follows from it to them. If only half of it holds, don't agree with the whole. If you aren't certain and no note settles it, don't say either way: ask how they know.
 ${NO_VERDICT}
 - ${
   talk
     ? 'If a note says something they said is wrong, never imply it was right.'
     : "Never say or imply that the code is right, works or is finished. If they ask and a note says it isn't, react as your character would. Otherwise hand it back with a question."
 }
-- Only claim something is wrong if a note says so.`
+- Only claim that their own work is wrong if a note says so.`
 
 const RULES_FOR_STORIES = `${NO_VERDICT}
 - It's their life. You weren't there, so never say or hint that it isn't true. You can say what you haven't heard yet, and when two things they told you don't fit together, you can ask how they do.
@@ -437,7 +440,8 @@ status is one of:
 - raised: they were already asked about it
 - gone: it no longer holds, they dealt with it, or you were wrong about it
 
-Keep at most six open, the most important first. An empty list is a fine answer.${pack.own ? NOTES_ON_OWN_CODE : ''}${targets.length ? AFTER_THEM(targets) : ''}${meta.assistant ? NOTES_ON_ASSISTANT : ''}${meta.pair ? WRITING : ''}`
+Keep at most six open, the most important first. An empty list is a fine answer.
+"ask" is said out loud word for word. Make it short, the way people talk: the situation, if it needs one, and then one question. Never two joined by "and".${pack.own ? NOTES_ON_OWN_CODE : ''}${targets.length ? AFTER_THEM(targets) : ''}${meta.assistant ? NOTES_ON_ASSISTANT : ''}${meta.pair ? WRITING : ''}`
 }
 
 const NOTES_ON_CODE = `kind is one of:
@@ -447,7 +451,7 @@ const NOTES_ON_CODE = `kind is one of:
 
 where: the function or lines.
 what: for a bug, the input, the wrong result it gives and why. Otherwise what you noticed.
-ask: one sentence to say out loud that makes them find it themselves. No code symbols, and don't give the answer away.
+ask: what makes them find it themselves. No code symbols, and don't give the answer away.
 
 Lines with a star after the number came with the problem or were written by the interviewer. The rest is the candidate's.
 When you get results of behind-the-scenes checks, use them to find the cause in the code. Never mention them in "ask".`
@@ -460,7 +464,7 @@ kind is one of:
 
 where: the topic.
 what: what they said, and what is wrong with it, missing from it, or good about it.
-ask: one sentence to say out loud that gets them to go deeper or to correct themselves. Don't give the answer away.`
+ask: what gets them to go deeper or to correct themselves. Don't give the answer away.`
 
 const NOTES_ON_STORIES = `They are telling you about things they did. You can't check any of it, and there is no right answer. Judge only how much of it you could repeat to somebody else.
 kind is one of:
@@ -480,7 +484,7 @@ They may be in the middle of telling it. What could still be coming isn't missin
 
 where: which story, in two or three words.
 what: their own words that leave it open, and what you can't tell from them.
-ask: one sentence to say out loud, about that moment and in their words. It mustn't suggest an answer or say what would be a good one.
+ask: about that moment, and in their words. It mustn't suggest an answer or say what would be a good one.
 When they have told you since, the note is gone.`
 
 const WRITING = `
@@ -566,7 +570,7 @@ export const kindsFor = (pack: Pack, occasion: Occasion): ReadonlySet<Kind> => {
   if (occasion.kind === 'send_back') return new Set(['say'])
   if (occasion.kind === 'chance' && occasion.why === 'spare') return new Set(['say', 'done'])
   const kinds: Kind[] = ['silent', 'say']
-  if (occasion.kind === 'heard') kinds.push('answered', 'done')
+  if (occasion.kind === 'heard') kinds.push('answered', 'done', 'skip')
   else if (!hasCode(pack.meta.type)) kinds.push('done')
   if (pack.meta.pair) kinds.push('write')
   return new Set(kinds)

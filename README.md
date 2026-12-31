@@ -25,7 +25,7 @@ A desktop app that runs mock interviews out loud. The interviewer hears you, rea
 - You talk, and the interviewer talks back. You type only code, the words on a whiteboard, and what you ask an AI assistant where there is one.
 - Think out loud as much as you like. It listens, and it answers when you ask it something.
 - You can build and run your code at any time. Output, compile errors and crashes show under the editor.
-- When you say you're done with a part, hidden tests run and the interviewer asks a question about your code. Then the next part starts.
+- When you say you're done with a part, hidden tests run and the interviewer asks a question about your code. Then the next part starts. You can also ask to skip a part, and the report counts that.
 - In some interviews the interviewer can also type in your file. Its lines are marked, and you get no credit for them.
 - It tests you. It doesn't teach, and it won't give you the answer.
 - What the problem is called stays hidden until the report, so the name can't give it away.

@@ -102,7 +102,7 @@ type Step =
 type Question = { text: string; askedAt: number; typedMs: number; endsStage: boolean; again: boolean }
 
 // From "I'm done" until the stage is settled.
-type Check = { answered: boolean; tests: TestResult | 'none' | null; version: number; rerun: boolean }
+type Check = { answered: boolean; tests: TestResult | 'none' | null; version: number; rerun: boolean; skipped: boolean }
 
 type Writing = {
   abort: AbortController
@@ -542,9 +542,19 @@ class Session implements SessionControls {
     if (asked) this.#checkAnswered = true
     // Nobody gets asked the same thing again, after being sent back or when it came up before.
     if (!this.#checkAnswered) this.#steps.unshift({ kind: 'line', text: this.#stage().check.ask, from: 'check' })
-    this.#check = { answered: this.#checkAnswered, tests: null, version: this.#version, rerun: false }
+    this.#check = { answered: this.#checkAnswered, tests: null, version: this.#version, rerun: false, skipped: false }
     if (this.#tested?.version === this.#version) this.#check.tests = this.#tested.tests
     else this.#test(this.#check)
+  }
+
+  // They asked to leave the rest of it out. Asking once is enough, so nothing more is asked about it and it
+  // isn't sent back. Its hidden cases still run, because the report counts it.
+  #skip(): void {
+    if (!this.#stageOpen || this.#closing) return
+    this.#steps = []
+    this.#checkAnswered = true
+    this.#startCheck()
+    this.#check!.skipped = true
   }
 
   #test(check: Check): void {
@@ -592,7 +602,7 @@ class Session implements SessionControls {
       return this.#moreToAsk() ? this.#background(() => this.#askMore(check)) : this.#completeStage(counted.length ? 'passed' : 'untested')
 
     const how = this.#persona.broken_done
-    if (how === 'accept') {
+    if (how === 'accept' || check.skipped) {
       this.#letGo.push({ stage: this.#stage().title, failures: tests.built ? failed.map((c) => c.try) : ['It does not compile.'] })
       // It was accepted without a word, so nothing already known about it may slip out later.
       // The next look gets told, and only writes it down again if it shows by itself.
@@ -637,7 +647,7 @@ class Session implements SessionControls {
     const goesOn = this.#roomForNext()
     const left = goesOn ? this.#stageDueAt - this.#clock.now() : this.#msLeft()
     const most = hasCode(this.#pack.meta.type) && goesOn ? EXTRA.inCode : EXTRA.else
-    return this.#extra < most && left >= LAST_MINUTE_MS && this.#notes.some((note) => note.status === 'open' && note.kind !== 'strength')
+    return !this.#check?.skipped && this.#extra < most && left >= LAST_MINUTE_MS && this.#notes.some((note) => note.status === 'open' && note.kind !== 'strength')
   }
 
   // The stage stays open until they have answered, and is settled again then.
@@ -657,7 +667,7 @@ class Session implements SessionControls {
 
   #completeStage(moved: 'passed' | 'broken' | 'untested'): void {
     const { id, title } = this.#stage()
-    this.#event({ type: 'stage_done', stageId: id, moved })
+    this.#event({ type: 'stage_done', stageId: id, moved: this.#check?.skipped && moved !== 'passed' ? 'skipped' : moved })
     this.#tellBoth(`(The stage "${title}" is over.)`)
     this.#check = null
     this.#question = null
@@ -1056,6 +1066,7 @@ class Session implements SessionControls {
     }
     if (spoken) this.#rememberCut(spoken)
 
+    if (answer.kind === 'skip') return this.#skip()
     if (answer.kind === 'done') return this.#startCheck(answer.asked)
     if (answer.kind === 'answered' && this.#question) {
       if (this.#question.endsStage && this.#check) {

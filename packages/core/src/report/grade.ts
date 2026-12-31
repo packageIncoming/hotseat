@@ -248,7 +248,7 @@ function stageResult(pack: Pack, stage: Stage, reached: Stage[], events: Session
     startedAt: events.find((e) => e.type === 'stage_started' && e.stageId === stage.id)!.at,
     doneAt: done?.at ?? null,
     // With no code there never were any hidden tests to say something about.
-    moved: done?.type !== 'stage_done' ? null : hasCode(pack.meta.type) ? done.moved : 'talked',
+    moved: done?.type !== 'stage_done' ? null : hasCode(pack.meta.type) || done.moved === 'skipped' ? done.moved : 'talked',
     tests: tests?.type === 'tests' && counts ? { ...tests.result, cases: tests.result.cases.filter((c) => known.has(c.stage)) } : null,
   }
 }

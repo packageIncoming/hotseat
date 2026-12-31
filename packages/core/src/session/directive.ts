@@ -1,4 +1,4 @@
-const KINDS = ['silent', 'say', 'answered', 'done', 'write'] as const
+const KINDS = ['silent', 'say', 'answered', 'done', 'skip', 'write'] as const
 export type Kind = (typeof KINDS)[number]
 
 export type Reply = {

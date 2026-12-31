@@ -208,6 +208,7 @@ function howItEnded(stage: Stage, why: Report['why'], tested: boolean) {
     if (tests && !tests.built) return `${how} Your last code didn't build, so no hidden test ran.`
     return ran.length > 0 ? `${how} Your last code passes ${ran.length - failed} of ${ran.length} hidden tests.` : how
   }
+  if (moved === 'skipped') return 'You skipped the rest of it.'
   if (tests && !tests.built) return "You moved on with code that didn't build."
   if (moved === 'broken') return `You moved on with ${failed === 1 ? 'a hidden test' : 'hidden tests'} failing.`
   if (moved === 'passed') return 'Hidden tests passed.'

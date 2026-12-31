@@ -285,6 +285,15 @@ test('someone who gives up on a stage is sent back once, not until the chances r
   expect(s.of('stage_done')).toMatchObject([{ moved: 'broken' }])
 })
 
+test('asked once to skip a stage, it goes on, and the report knows', async () => {
+  const s = await begin({ broken: true })
+  await s.say('can we skip this one?', "skip\nSure, let's leave it.", 14_000)
+  expect(s.of('sent_back')).toEqual([])
+  expect(s.of('stage_done')).toMatchObject([{ stageId: 'adding', moved: 'skipped' }])
+  expect(s.of('tests')).toHaveLength(1)
+  expect(s.spoken().slice(-2)).toEqual(["Sure, let's leave it.", 'Please build cancelling.'])
+})
+
 test('typing instead of answering the last question goes back to work', async () => {
   const s = await begin({})
   await s.say('done', 'done')

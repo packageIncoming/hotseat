@@ -53,7 +53,7 @@ export type SessionEvent = { at: number } & (
       spoken?: Spoken
     }
   | { type: 'stage_started'; stageId: string }
-  | { type: 'stage_done'; stageId: string; moved: 'passed' | 'broken' | 'untested' }
+  | { type: 'stage_done'; stageId: string; moved: 'passed' | 'broken' | 'untested' | 'skipped' }
   | { type: 'sent_back'; stageId: string; how: 'tell' | 'nudge'; caseName: string }
   | { type: 'code'; id: string; path: string; text: string; authors: Authors }
   // Lines of their own code that the interviewer put on their screen.

@@ -11,6 +11,7 @@ const MOVED: Record<string, string> = {
   broken: 'moved on with hidden tests failing',
   untested: 'no hidden tests ran',
   talked: 'finished',
+  skipped: 'you skipped the rest of it',
 }
 const OUTCOME = { caught: 'You caught it.', told: 'You had to be told.', 'never knew': 'You never knew.' }
 
