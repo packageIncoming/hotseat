@@ -63,6 +63,8 @@ export function checkedLink(text: string): { url: string; name: string } {
   let parts = link.pathname.split('/').filter(Boolean)
   // Somebody may be looking at one of its files.
   if (link.hostname === 'github.com') parts = parts.slice(0, 2)
+  // GitLab has a folder named - between the two.
+  else if (parts.includes('-')) parts = parts.slice(0, parts.indexOf('-'))
   const name = parts.at(-1)?.replace(/\.git$/, '')
   if (!name || parts.length < 2) throw new Error("That link doesn't lead to a repo.")
   return { url: `https://${link.host}/${parts.join('/')}`, name: decodeURIComponent(name) }
