@@ -253,7 +253,7 @@ export async function startInterview() {
 export async function abandonInterview() {
   const leaving = active
   if (!leaving) return
-  leaving.controls.end()
+  leaving.controls.leave()
   await leaving.close()
 }
 

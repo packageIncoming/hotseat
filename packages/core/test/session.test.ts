@@ -659,17 +659,25 @@ test('whoever starts to answer over the last words of a question is not asked ag
   expect(asked[0]!.length).toBeLessThan(stories.stages[0]!.say.length)
 })
 
-test('half a line of the interviewer is not in the code that gets graded', async () => {
+test.each([true, false])('half a line of the interviewer is not in the code that gets graded, with the window gone: %s', async (gone) => {
   const s = await begin({
     pack: pack({ pair: true }),
     background: () => ({ notes: [], path: 'book.hpp', first_line: 2, last_line: 1, replaces: '', text: '  void add(int id);' }),
   })
   s.type('// mine\n')
   await s.say('can you put the signature in?', 'write\nSure, a signature for add.')
-  expect(s.updates.some((u) => u.type === 'typing')).toBe(true)
-  s.session.edit({ path: 'book.hpp', who: 'interviewer', startLine: 2, startColumn: 1, endLine: 2, endColumn: 1, text: '  void a' })
-  s.session.end()
-  expect(s.of('code').at(-1)!.text).toBe('// mine\nstruct Book {\n};\n')
+  const typing = s.updates.find((u) => u.type === 'typing')!.typing
+  const theirs = (startColumn: number, text: string) =>
+    s.session.edit({ path: 'book.hpp', who: 'interviewer', startLine: 2, startColumn, endLine: 2, endColumn: startColumn, text })
+  theirs(1, '  void a')
+  if (gone) s.session.leave()
+  else {
+    s.session.end()
+    theirs(9, 'dd(int id);\n')
+    s.session.typed({ id: typing.id, got: 'all' })
+  }
+  expect(s.of('code').at(-1)!.text).toBe(`// mine\n${gone ? '' : '  void add(int id);\n'}struct Book {\n};\n`)
+  expect(s.of('ended')).toHaveLength(1)
 })
 
 test('of a log they paste in, only the parts that matter go along with what they say', async () => {

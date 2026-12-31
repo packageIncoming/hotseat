@@ -167,4 +167,6 @@ export type SessionControls = {
   // The screen has already changed the file, and reported that with `edit`.
   decide(about: { id: string; how: Decision; text: string }): void
   end(): void
+  // Ends it too, when there is no window anymore to finish anything.
+  leave(): void
 }

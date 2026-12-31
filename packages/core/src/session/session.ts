@@ -81,6 +81,7 @@ const MOST_LOOKED_UP = 1_000_000
 // Lines around a piece of their code that come with it, to make sense of it.
 const AROUND = 15
 const TYPING_LIMIT_MS = 120_000
+const LEAVE_MS = 500
 const REPEAT_PROBLEM_MS = 60_000
 // Characters of code that a request gets at most. Only what somebody pastes in is longer than that. What goes
 // along once stays cached, the rest is paid for each time.
@@ -256,6 +257,7 @@ class Session implements SessionControls {
   #writing: Writing | null = null
   // What the screen was given to type and hasn't answered for yet.
   #typing: Typing | null = null
+  #leaving = false
   #assistant: Assistant | null = null
 
   // The whiteboard
@@ -440,6 +442,7 @@ class Session implements SessionControls {
     const typing = this.#typing
     if (typing?.id !== id) return
     this.#typing = null
+    if (this.#leaving) return this.leave()
     const writing = this.#writing?.typing === typing ? this.#writing : null
     if (got === 'nothing' && writing) {
       writing.typing = null
@@ -471,7 +474,15 @@ class Session implements SessionControls {
     this.#snapshot()
   }
 
+  // Half of what the interviewer is typing wouldn't build, so there is a moment for the rest to go in.
   end(): void {
+    if (this.#leaving || !this.#typing) return this.leave()
+    this.#leaving = true
+    this.#stopWriting()
+    this.#clock.after(LEAVE_MS, () => this.leave())
+  }
+
+  leave(): void {
     this.#finish('stopped')
   }
 
@@ -771,7 +782,7 @@ class Session implements SessionControls {
       this.#recordUtterance(this.#utterance)
     }
     const said = this.#partial ? this.#recordCandidate(this.#partial, true) : null
-    // Half a line of the interviewer's would fail their hidden tests, and the rest of it comes too late now.
+    // When the window is gone, nobody types the rest of a line, and half of it would fail their hidden tests.
     const { typing, before, since } = this.#writing ?? {}
     if (typing && before && this.#lastTypedAt < since!) Object.assign(this.#files.get(typing.path)!, before)
     this.#stopWriting()
@@ -807,7 +818,12 @@ class Session implements SessionControls {
     if (this.#ended) return
     const now = this.#clock.now() - this.#startedAt
     this.#tellSpeaker('(The connection was gone for a while. What they said in that time comes now, all at once.)')
-    for (const { text, ago, spoken } of lines.filter(({ text, ago }) => !this.#isEcho(text, true, now - ago))) {
+    // Its own voice is only in there from while it was still talking.
+    const isEcho = ({ text, ago, spoken }: LateLine) => {
+      const began = now - (spoken[0]?.[0] ?? ago)
+      return this.#aloud.some(({ at, words }) => began >= at && began < at + words.text.length * 100) && this.#isEcho(text, true, began)
+    }
+    for (const { text, ago, spoken } of lines.filter((line) => !isEcho(line))) {
       this.#recordCandidate(text, false, now - ago, spoken.map(([was, letters]) => [now - was, letters]))
       this.#waiting.push(text)
     }

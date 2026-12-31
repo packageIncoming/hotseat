@@ -134,7 +134,7 @@ export type Api = {
   ): Promise<{ ok: true; sessionId: string; card: SessionCard } | { ok: false; problems: string[] }>
   // Stops one from opening. The next one waits until what was being got ready is put away.
   cancelOpening(): Promise<void>
-  session: SessionControls
+  session: Omit<SessionControls, 'leave'>
   onUpdate(listener: (update: SessionUpdate) => void): () => void
   // Resolves when grading is finished.
   report(sessionId: string): Promise<Report>
