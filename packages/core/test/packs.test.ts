@@ -163,6 +163,16 @@ test('a program that writes over its own files does not change what the next run
   expect(outputs).toEqual(['fine\n', 'fine\n'])
 })
 
+// The address sanitizer can't start under the limit that the other languages get.
+test('C++ gets no memory limit, also in a repo that opens on its README and has a build script', async () => {
+  const pack = await loaded({ ...good(), 'files/README.md': 'Read me.\n', 'files/src/a.cpp': 'int main() {}\n' })
+  const code = { open: 'README.md', build: 'true', run: 'ulimit -d' }
+  const runner = await createRunner({ ...pack, meta: { ...pack.meta, code } }, createShell())
+  const { output } = await runner.run({}, () => {})
+  await runner.dispose()
+  expect(output).toBe('unlimited\n')
+})
+
 // Only Linux can be asked which processes belong to a run.
 test.runIf(process.platform === 'linux')('nothing a program started is left, also when the interview ends during a test', async () => {
   const runner = await createRunner(await loaded(good()), createShell())

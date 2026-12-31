@@ -95,7 +95,7 @@ export async function whatsWrong(pack: Pack): Promise<Problems> {
   if (!pack.meta.code) return []
   if ((await allowed([pack])).length === 0) return [SAID_NO]
   const shell = createShell()
-  const missing = await checkShell(shell, pack.meta)
+  const missing = await checkShell(shell, pack)
   return missing.length > 0 ? missing : checkOnce(pack, shell)
 }
 

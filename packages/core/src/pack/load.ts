@@ -37,7 +37,7 @@ export const inOneLine = (problem: string) => problem.replace(/\s*[\r\n]\s*/g, '
 
 export function cardOf(pack: Pack): PackCard {
   const { type, projects = false, statement, pair, assistant = false, difficulty, minutes } = pack.meta
-  return { id: pack.id, type, projects, own: Boolean(pack.own), language: languagesOf(pack.meta)[0] ?? null, statement, pair, assistant, difficulty, minutes }
+  return { id: pack.id, type, projects, own: Boolean(pack.own), language: languagesOf(pack)[0] ?? null, statement, pair, assistant, difficulty, minutes }
 }
 
 async function load(dir: string): Promise<LoadedPack> {

@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { LANGUAGES, languagesOf, NO_COMPILER } from '../make/languages.ts'
-import type { PackMeta } from '../pack/schema.ts'
+import type { Pack } from '../pack/schema.ts'
 import type { ExecOptions, ExecResult, Shell } from './types.ts'
 
 const OUTPUT_CAP = 200 * 1024
@@ -229,9 +229,9 @@ rm -rf "$dir"
 `
 
 // Only asks for what this pack is built and run with.
-export async function checkShell(shell: Shell, meta: PackMeta): Promise<string[]> {
+export async function checkShell(shell: Shell, pack: Pick<Pack, 'meta' | 'files'>): Promise<string[]> {
   const problems: string[] = []
-  for (const language of languagesOf(meta)) {
+  for (const language of languagesOf(pack)) {
     const { name, version } = LANGUAGES[language]
     if (language === 'cpp') problems.push(...(await checkCompiler(shell)))
     else if ((await shell.exec(version, { timeoutSeconds: 60 })).code !== 0) {

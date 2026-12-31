@@ -13,7 +13,7 @@ async function main(dir: string | undefined): Promise<string[]> {
   const lines: string[] = []
   if (pack.meta.code) {
     const shell = createShell()
-    const missing = await checkShell(shell, pack.meta)
+    const missing = await checkShell(shell, pack)
     if (missing.length > 0) return missing
     const { problems, ran } = await runReferences(pack, shell)
     for (const { id } of pack.stages) console.log(`${id}: ${ran[id] ?? 0} cases ran`)

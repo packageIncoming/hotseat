@@ -47,7 +47,7 @@ const PACK: Pack = {
 
 // Builds, runs, stops and tests a few lines of C++ the way an interview does. Fails with what is wrong.
 export async function tryCode(shell: Shell, signal: AbortSignal): Promise<void> {
-  const missing = await checkShell(shell, PACK.meta)
+  const missing = await checkShell(shell, PACK)
   if (missing.length > 0) throw new Error(missing.join('\n'))
 
   const runner = await createRunner(PACK, shell)

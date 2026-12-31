@@ -1,4 +1,4 @@
-import type { PackMeta } from '../pack/schema.ts'
+import type { Pack } from '../pack/schema.ts'
 import type { Shell } from '../run/types.ts'
 import type { Language } from './types.ts'
 
@@ -21,13 +21,16 @@ export const NO_COMPILER =
       : "The C++ compiler, g++, isn't installed. Open a terminal, run this and try again. If your system has no apt, install g++ its own way.\n$ sudo apt update && sudo apt install -y g++"
 
 // What a pack's code is written in and run with. The language of the file it opens on comes first.
-export function languagesOf({ code, tests }: Pick<PackMeta, 'code' | 'tests'>): Language[] {
+export function languagesOf({ meta: { code, tests }, files }: Pick<Pack, 'meta' | 'files'>): Language[] {
   if (!code) return []
   const words = [code.build, code.run, tests?.build, tests?.run].join(' ').split(/[\s;&|()]+/)
   const all = Object.keys(LANGUAGES) as Language[]
   // A build through make or cmake doesn't name the compiler, so the commands alone aren't enough.
   const opens = all.filter((one) => LANGUAGES[one].files.test(code.open))
-  return [...new Set([...opens, ...all.filter((one) => words.includes(LANGUAGES[one].version.split(' ')[0]!))])]
+  const found = [...new Set([...opens, ...all.filter((one) => words.includes(LANGUAGES[one].version.split(' ')[0]!))])]
+  if (found.length > 0) return found
+  // A repo can open on its README and build through a script of its own.
+  return all.filter((one) => Object.keys(files).some((path) => LANGUAGES[one].files.test(path)))
 }
 
 // Asked for its version instead of looked up by name, because macOS has stand-ins for tools that

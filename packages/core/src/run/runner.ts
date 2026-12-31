@@ -71,7 +71,7 @@ export async function createRunner(pack: Pack, shell: Shell): Promise<Runner> {
     MallocNanoZone: '0',
   }
 
-  const limits = `ulimit -f ${FILE_KB}${languagesOf(pack.meta).includes('cpp') ? '' : `; ulimit -d ${MEMORY_MB * 1024}`}`
+  const limits = `ulimit -f ${FILE_KB}${languagesOf(pack).includes('cpp') ? '' : `; ulimit -d ${MEMORY_MB * 1024}`}`
   const exec: Shell['exec'] = (command, options) => {
     const signal = options?.signal ? AbortSignal.any([options.signal, closing.signal]) : closing.signal
     const one = shell.exec(`mkdir -p "$TMPDIR"; { ${limits}; } 2> /dev/null\n${command}`, { ...options, env, signal }).finally(() => going.delete(one))
