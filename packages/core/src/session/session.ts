@@ -1078,7 +1078,10 @@ class Session implements SessionControls {
   // Takes the place of the stage's last question, so that the stage waits for the answer.
   #askOn(spoken: Outcome): void {
     const asked = questionIn(spoken)
-    if (asked && this.#question?.endsStage) this.#ask(asked, true, true)
+    // Also when they had answered and only added something while the hidden cases were running.
+    if (!asked || !(this.#question?.endsStage || this.#check?.answered)) return
+    if (this.#check) this.#check.answered = false
+    this.#ask(asked, true, true)
   }
 
   // ---- Looking at the work
