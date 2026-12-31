@@ -215,6 +215,28 @@ test('a noise right after a question does not cost them the answer', async () =>
   expect(s.of('said').at(-1)!.waitedMs).toBeLessThan(4000)
 })
 
+test('it finishes a sentence that only a noise cut off', async () => {
+  const s = await begin({})
+  await s.say('how big does it get?', 'say\nIt depends on the size. After that comes the question of who gets what.', 3000)
+  s.ears.onPartial('uh the')
+  await s.clock.advance(300)
+  s.ears.onPartial('')
+  await s.clock.advance(8000)
+  expect(s.spoken().at(-2)).toMatch(/^It depends on the size\. After/)
+  expect(s.spoken().at(-1)).toBe('After that comes the question of who gets what.')
+})
+
+test('its own voice coming out of the speakers is not taken for theirs', async () => {
+  const s = await begin({})
+  await s.say('how big does it get?', 'say\nDo you want the small one or the big one?', 1500)
+  s.ears.onPartial('do you want')
+  s.ears.onFinal('Do you want')
+  await s.clock.advance(8000)
+  expect(s.spoken()).toEqual([...INTRO, 'Do you want the small one or the big one?'])
+  await s.say('the big one', 'answered')
+  expect(s.of('said').flatMap((e) => (e.who === 'you' ? [e.text] : []))).toEqual(['how big does it get?', 'the big one'])
+})
+
 test.each([
   ['tell', 'sent_back'],
   ['nudge', 'sent_back'],

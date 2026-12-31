@@ -149,6 +149,8 @@ class Session implements SessionControls {
   #question: Question | null = null
   // There is never more than one.
   #utterance: Utterance | null = null
+  // The last two that made a sound.
+  #aloud: Utterance[] = []
   #speakerSystem: string
   #speakerHistory: Prompt['messages'] = []
 
@@ -644,18 +646,19 @@ class Session implements SessionControls {
 
   #hearing(text: string): void {
     if (this.#ended) return
-    const words = text.trim()
+    this.#spoken = text.trim() ? hearMore(this.#spoken, this.#clock.now() - this.#startedAt, text) : []
+    const words = this.#isEcho(text) ? '' : text.trim()
     if (words) this.#lastHeardAt = this.#clock.now()
     if (words && words !== this.#partial) this.#lastWordAt = this.#lastHeardAt
     this.#partial = words
-    if (words) this.#spoken = hearMore(this.#spoken, this.#lastHeardAt - this.#startedAt, words)
-    this.#update({ type: 'hearing', text })
+    this.#update({ type: 'hearing', text: words })
     this.#makeRoom(this.#partial, false)
   }
 
   #heard(text: string): void {
     if (this.#ended) return
-    const words = text.trim()
+    const words = this.#isEcho(text, true) ? '' : text.trim()
+    if (!words) this.#spoken = []
     if (words) {
       this.#lastHeardAt = this.#clock.now()
       if (!this.#partial) this.#lastWordAt = this.#lastHeardAt
@@ -674,6 +677,23 @@ class Session implements SessionControls {
     this.#pump()
   }
 
+  // Its own voice can come back through the speakers, most of all at the start of a line. That is a run
+  // of the words it was saying, that began while it said them. Two words that are only finished after
+  // it stopped can just as well be the answer, as in "a vector" to "a map or a vector?".
+  #isEcho(text: string, finished = false): boolean {
+    const heard = wordsIn(text)
+    // Speech recognition can hear two lines as one.
+    const [first, last = first] = this.#aloud
+    if (!first || !last || !heard.length) return false
+    const over = last.outcome !== null
+    const began = this.#spoken[0]?.[0] ?? this.#clock.now() - this.#startedAt
+    if (began < first.at || (over && began > this.#lastSpokeAt - this.#startedAt)) return false
+    if (finished && heard.length < (over ? 3 : 2)) return false
+    // The last word may have come through only in part.
+    const run = heard.length > 3 ? heard.slice(0, -1) : heard
+    return ` ${this.#aloud.flatMap(({ words }) => wordsIn(words.text)).join(' ')} `.includes(` ${run.join(' ')} `)
+  }
+
   // Stops talking when they talk. One word on its own is often just "yeah", or a noise that comes to
   // nothing. Before the first sound it only holds the reply back, and the reply is worked out again
   // if it turns out to be something they said.
@@ -686,7 +706,7 @@ class Session implements SessionControls {
   // ---- Speaking
 
   #begin({ unprompted = false, uninterruptible = false, answers = null as number | null } = {}): Utterance {
-    this.#utterance = new Utterance(
+    const utterance = new Utterance(
       `s${++this.#ids.said}`,
       { unprompted, uninterruptible, answers },
       {
@@ -696,11 +716,15 @@ class Session implements SessionControls {
         update: (update) => this.#update(update),
         // Every time, since what they would have heard is now only on screen.
         problem: (message) => this.#problem(message, true),
-        onSound: () => this.#setState('speaking'),
+        onSound: () => {
+          this.#aloud = [...this.#aloud.slice(-1), utterance]
+          this.#setState('speaking')
+        },
         talking: () => this.#talking(),
       },
     )
-    return this.#utterance
+    this.#utterance = utterance
+    return utterance
   }
 
   async #speak(utterance: Utterance): Promise<Outcome> {
@@ -1330,6 +1354,8 @@ class Session implements SessionControls {
 }
 
 type WithoutAt<T> = T extends unknown ? Omit<T, 'at'> : never
+
+const wordsIn = (text: string) => text.toLowerCase().replace(/['’]/g, '').match(/[\p{L}\p{N}]+/gu) ?? []
 
 const startOfLastSentence = (text: string) => (/^.*[.!?]\s+/s.exec(text)?.[0].length ?? 0)
 
