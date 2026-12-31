@@ -380,8 +380,43 @@ test('a story gets room, and is cut in on when it goes on for too long', async (
   expect(s.spoken()).toEqual([...INTRO, 'Let me stop you there. How did it end?'])
 
   // With nothing left to ask, the question that ends it comes next, and nobody waits.
-  await s.say('it shipped on Friday', 'answered\nOkay.')
+  await s.say('it shipped on Friday', 'answered\nOkay.', 12_000)
   expect(s.spoken().slice(-2)).toEqual(['Okay.', 'How fast is adding?'])
+})
+
+test('someone who only stopped for breath gets to finish, and a small answer gets its reply at once', async () => {
+  const s = await begin({ pack: pack({ type: 'behavioral', code: undefined, tests: undefined }) })
+  await s.say('I was sixteen and my aunt had a bakery.', 'answered\nAnd then?', 2200)
+  expect(s.spoken()).toEqual(INTRO)
+  await s.say('So I wrote her a list of the orders.', 'answered\nWhat was on it?')
+  expect(s.spoken()).toEqual([...INTRO, 'What was on it?'])
+  await s.say('Only names.', 'answered now\nWhy only names?')
+  expect(s.spoken().at(-1)).toBe('Why only names?')
+  const [held, atOnce] = s.of('said').filter((e) => e.waitedMs !== undefined).map((e) => e.waitedMs!)
+  expect(held).toBeGreaterThanOrEqual(2500)
+  expect(atOnce).toBeLessThan(1000)
+})
+
+test('the question that ends a stage is asked again when they dodge it, and not at all when it was answered before', async () => {
+  const s = await begin({})
+  await s.say('done', 'done')
+  await s.say('it just works', 'say\nBut how fast?')
+  expect(s.of('stage_done')).toEqual([])
+  await s.say('constant time', 'answered\nOkay.', 12_000)
+  expect(s.spoken().slice(-4)).toEqual(['How fast is adding?', 'But how fast?', 'Okay.', 'Please build cancelling.'])
+  await s.say('done, and it is as fast as I said', 'done asked')
+  expect(s.of('stage_done')).toHaveLength(2)
+  expect(s.spoken().at(-1)).toBe('Thanks, goodbye.')
+})
+
+test('a noise over the question that ends a stage does not keep the stage from ending', async () => {
+  const s = await begin({})
+  await s.say('done', 'done', 300)
+  s.ears.onPartial('mm mm')
+  await s.clock.advance(12_000)
+  expect(s.spoken().at(-1)).toBe('How fast is adding?')
+  await s.say('constant time', 'answered')
+  expect(s.of('stage_done')).toMatchObject([{ stageId: 'adding' }])
 })
 
 test('it stops talking when they talk', async () => {
@@ -403,7 +438,7 @@ test('a failing model costs an answer, not the session', async () => {
   await s.say('how big does it get?', 'say\nSmall.')
   expect(s.spoken().at(-1)).toBe('Small.')
   await s.clock.advance(30 * 60_000)
-  expect(s.spoken().at(-1)).toBe("We're at time, let's stop there.")
+  expect(s.spoken().at(-1)).toContain("We're at time")
   expect(s.events.at(-1)).toMatchObject({ type: 'ended', why: 'time' })
 })
 

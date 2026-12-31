@@ -151,6 +151,9 @@ On the first line, add told=key1,key2 when your words give answers from the answ
 say told=quantity
 No, it's always at least one.
 
+After answered, you wait for a moment before your words are spoken, in case they go on. Add now on the first line when nothing more can come, because they said that's it, or it was a whole small answer: a yes, a number, that they don't know.
+After done, the question that ends the stage is asked for you. Add asked on the first line when they have already answered it, in whatever words, and it is left out.
+
 ${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : design ? TALKING_AT_THE_BOARD : talk ? TALKING_IN_A_CONVERSATION : TALKING_WHILE_CODING}${pack.own ? CODE_ON_SCREEN : ''}${meta.walk ? PIECE_BY_PIECE : ''}${meta.assistant ? ASSISTANT_NEXT_TO_THEM : ''}
 
 # What you say
@@ -223,7 +226,7 @@ ${shown ? `They can read this on their screen:\n${stage.statement}` : 'Nothing i
 Answer table, only for when they ask:
 ${answers || '- nothing'}
 
-At the end of the stage they get asked: "${stage.check.ask}"
+At the end of the stage they get asked this, so don't ask it before: "${stage.check.ask}"
 ${pack.meta.type === 'behavioral' ? 'What you should have heard by the end of it' : 'A good answer'}: ${stage.check.expect}
 
 Worth asking about when it fits:
@@ -255,7 +258,8 @@ export type Situation = {
   pastTarget: boolean
   secondsSinceTyping: number | null
   // goesOn is set when they have been answering for longer than anyone should.
-  question: { text: string; secondsAgo: number; endsStage: boolean; goesOn: boolean } | null
+  // again when it is the second and last try at the question that ends the stage.
+  question: { text: string; secondsAgo: number; endsStage: boolean; again: boolean; goesOn: boolean } | null
   // The app reads the rest of the stage's opening line after this reply.
   stillToSay: string | null
   letGo: string[]
@@ -274,7 +278,8 @@ export type Situation = {
 
 export type Occasion =
   // quietSeconds is set when they stopped after saying this, and nothing was said back.
-  | { kind: 'heard'; lines: string[]; quietSeconds: number | null }
+  // It is soon when they may still be in the middle of it, and it is asked again later.
+  | { kind: 'heard'; lines: string[]; quietSeconds: number | null; soon: boolean }
   | { kind: 'chance'; why: 'look' | 'pause' | 'over'; idleSeconds: number }
   | { kind: 'send_back'; how: 'tell' | 'nudge'; built: boolean; tryIt: string; detail: string }
 
@@ -306,7 +311,11 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
     parts.push(`Your open question, asked ${now.question.secondsAgo} seconds ago: "${now.question.text}"`)
     if (now.question.endsStage)
       parts.push(
-        'It is the question that ends this stage. When they answer it, use answered with at most a few words after it, and no new question. Say nothing about whether the stage is right or finished.',
+        'It is the question that ends this stage. When they answer it, use answered with at most a few words after it, and no new question. Say nothing about whether the stage is right or finished. If they say that they have told you already, and they have, that is answered too: admit it in a few words.',
+      )
+    if (now.question.endsStage && !now.question.again && !now.pastTarget)
+      parts.push(
+        `There is time to ask once more. When they come to the end and haven't answered it, because it is vague, leaves out half of what you asked${talk ? '' : ', or only says who wrote it'}, use say and ask for the part that is missing, in one short question.`,
       )
     if (now.question.goesOn)
       parts.push(
@@ -315,6 +324,7 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
   } else parts.push('You have no question open, so nothing they say is an answer to you.')
   if (now.stillToSay)
     parts.push(`You were in the middle of saying something and will go on with it right after this reply, so don't repeat it: "${now.stillToSay}"`)
+  if (now.minute >= now.minutes - 1) parts.push('Less than a minute is left, so start on nothing new.')
   parts.push(describeOccasion(occasion, pack.meta.type, persona))
   return parts.join('\n\n')
 }
@@ -329,7 +339,11 @@ function describeOccasion(occasion: Occasion, type: Pack['meta']['type'], person
     return `They said this, you said nothing back, and they have been quiet for ${occasion.quietSeconds} seconds:
 ${lines}
 
-They are probably finished and waiting for you. Use silent only if they asked for time to think. Reply with the directive line first.`
+${
+      occasion.soon
+        ? 'If that was the end of it, or they are waiting for you, it is your turn. If they broke off in the middle of something or are still thinking, use silent, and you are asked again when it goes on.'
+        : 'They are probably finished and waiting for you. Use silent only if they asked for time to think.'
+    } Reply with the directive line first.`
   }
 
   if (occasion.kind === 'send_back') {
