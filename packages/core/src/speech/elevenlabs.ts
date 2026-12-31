@@ -13,15 +13,20 @@ export const NO_NETWORK: Failure = {
   retry: true,
 }
 
+// These have a clearer wording where a key is being entered.
+export const SAID = {
+  voice:
+    'This ElevenLabs account cannot use the chosen voice. Pick another one in Settings, or add this one to My Voices at elevenlabs.io. Free accounts cannot use library voices.',
+  permission: 'The ElevenLabs key is missing a permission. At elevenlabs.io, let it use Text to Speech, Speech to Text and Voices.',
+  key: 'ElevenLabs refused the API key. Put in another one in Settings.',
+}
+
 const REFUSALS: [RegExp, string][] = [
   [
     /insufficient_credits|quota_exceeded|payment_required/,
     'The ElevenLabs account is out of credit. Add credit at elevenlabs.io, then start again.',
   ],
-  [
-    /voice/,
-    'This ElevenLabs account cannot use the chosen voice. Pick another one in Settings, or add this one to My Voices at elevenlabs.io. Free accounts cannot use library voices.',
-  ],
+  [/voice/, SAID.voice],
   [
     /unaccepted_terms/,
     'ElevenLabs wants its Speech to Text terms accepted first. Sign in at elevenlabs.io and accept them.',
@@ -30,10 +35,8 @@ const REFUSALS: [RegExp, string][] = [
     /subscription_required|feature_not_available|model_access_denied/,
     'Your ElevenLabs plan does not include the voice models Hotseat needs. Check your plan at elevenlabs.io.',
   ],
-  [
-    /auth|api_key|permission|forbidden|sign_in/,
-    'ElevenLabs refused the API key. Check it in Settings, and check at elevenlabs.io that the key may use Speech to Text, Text to Speech and Voices.',
-  ],
+  [/permission|forbidden/, SAID.permission],
+  [/auth|api_key|sign_in/, SAID.key],
 ]
 
 const PERMANENT = /invalid|input_error|chunk_size_exceeded|not_found/

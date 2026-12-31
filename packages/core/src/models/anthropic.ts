@@ -1,7 +1,7 @@
 import Anthropic, { APIConnectionError, APIError, APIUserAbortError } from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import type { ZodType } from 'zod'
-import type { ModelChoice, Models, Prompt, Role } from './types.ts'
+import { DEFAULT_MODELS, type ModelChoice, type Models, type Prompt, type Role } from './types.ts'
 
 type Message = Anthropic.Messages.MessageParam
 type Options = Pick<Anthropic.Messages.MessageCreateParams, 'thinking'> & {
@@ -13,12 +13,20 @@ const CACHE = { type: 'ephemeral', ttl: '1h' } as const
 
 // Thinking counts toward these limits, so they leave room for more than the reply.
 const STREAM_TOKENS = 8_000
-const JSON_TOKENS = 64_000
+const JSON_LIMITS = {
+  speaker: { effort: 'low', tokens: 64_000 },
+  background: { effort: 'medium', tokens: 64_000 },
+  grader: { effort: 'high', tokens: 64_000 },
+  // Whole folders of files, so all that the API allows in one reply.
+  writer: { effort: 'high', tokens: 128_000 },
+} as const
 
-const JSON_EFFORT = { speaker: 'low', background: 'medium', grader: 'high' } as const
+// Without an address, the SDK takes one from ANTHROPIC_BASE_URL and sends the key there. People set
+// that for other tools.
+const connect = (apiKey: string) => new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com' })
 
 export function createModels(apiKey: string, choice: ModelChoice): Models {
-  const client = new Anthropic({ apiKey })
+  const client = connect(apiKey)
   const lookups = new Map<string, Promise<Anthropic.ModelInfo>>()
 
   // Models differ in which thinking and effort settings they reject. The API says which.
@@ -69,13 +77,14 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
 
     async function ask(messages: Prompt['messages']): Promise<{ value: T } | { problem: string }> {
       const info = await lookUp(model)
-      const { thinking, effort } = thorough(info, JSON_EFFORT[role])
+      const limits = JSON_LIMITS[role]
+      const { thinking, effort } = thorough(info, prompt.effort ?? limits.effort)
       // Streamed because the SDK refuses to wait on a reply this long any other way.
       const reply = await client.messages
         .stream(
           {
             model,
-            max_tokens: Math.min(JSON_TOKENS, info.max_tokens ?? JSON_TOKENS),
+            max_tokens: Math.min(limits.tokens, info.max_tokens ?? limits.tokens),
             system: [{ type: 'text', text: prompt.system, cache_control: CACHE }],
             messages: cached(messages),
             thinking,
@@ -86,6 +95,7 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
         .finalMessage()
 
       if (reply.stop_reason === 'refusal') throw new Error(refused(model))
+      if (reply.stop_reason === 'max_tokens') return { problem: 'it was too long and got cut off, so send less this time' }
       if (reply.stop_reason !== 'end_turn') return { problem: `it stopped early (${reply.stop_reason})` }
       // An earlier text block can hold JSON that was started and dropped.
       const text = reply.content.findLast((block) => block.type === 'text')?.text ?? ''
@@ -111,11 +121,31 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
 export async function listModelIds(apiKey: string): Promise<string[]> {
   try {
     const ids: string[] = []
-    for await (const model of new Anthropic({ apiKey }).models.list({ limit: 1000 })) ids.push(model.id)
+    for await (const model of connect(apiKey).models.list({ limit: 1000 })) ids.push(model.id)
     return ids
   } catch (error) {
     throw explain(error)
   }
+}
+
+// Listing the models is free and finds a wrong key. Only a real reply, of one token, finds an account
+// that can't pay for any.
+export async function tryAnthropicKey(apiKey: string): Promise<void> {
+  try {
+    await connect(apiKey).models.list({ limit: 1 })
+  } catch (error) {
+    if (error instanceof APIError && error.type === 'authentication_error') {
+      throw new Error("Anthropic didn't accept this key. Copy all of it again, or make a new one.")
+    }
+    throw explain(error)
+  }
+  const model = DEFAULT_MODELS.speaker
+  await connect(apiKey)
+    .messages.create({ model, max_tokens: 1, messages: [{ role: 'user', content: 'Hello.' }] })
+    .catch((error) => {
+      // Anything else isn't about the key, and may well be over by the time an interview starts.
+      if (error instanceof APIError && cantPay(error)) throw explain(error)
+    })
 }
 
 // The last message differs on every call, so the part worth caching ends one message earlier.
@@ -165,15 +195,17 @@ function explain(error: unknown, model = 'that model'): unknown {
   return new Error(reason(error, model), { cause: error })
 }
 
+// The docs list 402 for billing trouble. The wording is checked too, in case it comes back as a plain 400.
+const outOfCredit = (error: APIError) => error.type === 'billing_error' || /credit balance/i.test(error.apiMessage ?? error.message)
+const overLimit = (error: APIError) => error.errorCode === 'enforced_spend_limit_reached'
+const cantPay = (error: APIError) => outOfCredit(error) || overLimit(error)
+
 function reason(error: APIError, model: string): string {
   const said = error.apiMessage ?? error.message
   if (error instanceof APIConnectionError) return 'Could not reach Anthropic. Check your internet connection.'
   if (error.type === 'authentication_error') return 'Anthropic did not accept the API key. Check it in Settings.'
-  // The docs list 402 for billing trouble. The wording is checked too, in case it comes back as a plain 400.
-  if (error.type === 'billing_error' || /credit balance/i.test(said))
-    return 'Your Anthropic account is out of credit. Add some at platform.claude.com, then try again.'
-  if (error.errorCode === 'enforced_spend_limit_reached')
-    return 'Your Anthropic account hit its spend limit. Raise it at platform.claude.com, then try again.'
+  if (outOfCredit(error)) return 'Your Anthropic account is out of credit. Add some at platform.claude.com, then try again.'
+  if (overLimit(error)) return 'Your Anthropic account hit its spend limit. Raise it at platform.claude.com, then try again.'
   if (error.type === 'not_found_error') return `Your API key can't use ${model}. Pick another model in Settings.`
   if (error.type === 'permission_error') return `Anthropic refused this API key for ${model}: ${said}`
   if (error.type === 'rate_limit_error') return 'Anthropic is limiting how fast this key can send requests. Wait a minute, then try again.'

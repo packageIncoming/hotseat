@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile, stat } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { basename, resolve } from 'node:path'
 import { parseDocument } from 'yaml'
 import type { z } from 'zod'
-import { PackFile, RubricFile, StageFile, StyleFile } from './schema.ts'
-import type { Pack, PackCard, Style } from './schema.ts'
+import { languagesOf } from '../make/languages.ts'
+import { PackFile, RubricFile, StageFile } from './schema.ts'
+import type { Pack, PackCard } from './schema.ts'
 import { readTree } from './tree.ts'
 
 const FILES_CAP = 600 * 1024
@@ -21,20 +22,8 @@ export async function loadPack(dir: string): Promise<LoadedPack> {
 }
 
 export function cardOf(pack: Pack): PackCard {
-  const { title, type, statement, pair, difficulty, minutes } = pack.meta
-  return { id: pack.id, title, type, statement, pair, difficulty, minutes }
-}
-
-export async function loadStyles(dir: string): Promise<Style[]> {
-  const names = (await readdir(dir)).filter((name) => name.endsWith('.yaml')).sort()
-  const problems: string[] = []
-  const styles: Style[] = []
-  for (const name of names) {
-    const style = parse(name, await readFile(join(dir, name)), StyleFile, problems).value
-    if (style) styles.push({ ...style, id: name.slice(0, -'.yaml'.length) })
-  }
-  if (problems.length > 0) throw new Error(problems.join('\n'))
-  return styles
+  const { type, statement, pair, difficulty, minutes } = pack.meta
+  return { id: pack.id, type, language: languagesOf(pack.meta)[0] ?? null, statement, pair, difficulty, minutes }
 }
 
 async function load(dir: string): Promise<LoadedPack> {
@@ -164,15 +153,18 @@ function checkCode(
   const reference = under('reference')
   const cases = stages.flatMap((stage, at) => casesOf(stage).map((one) => ({ ...one, at })))
 
-  if (type === 'technical') {
+  if (type === 'technical' || type === 'behavioral') {
     for (const field of ['code', 'tests']) {
-      if (get(meta, field) !== undefined) problems.push(`pack.yaml: a technical pack has no ${field}. Remove it.`)
+      if (get(meta, field) !== undefined) problems.push(`pack.yaml: a ${type} pack has no ${field}. Remove it.`)
     }
     for (const [folder, inside] of Object.entries({ files, tests, reference })) {
-      if (inside.size > 0) problems.push(`A technical pack has no ${folder}/ folder. Remove it.`)
+      if (inside.size > 0) problems.push(`A ${type} pack has no ${folder}/ folder. Remove it.`)
     }
-    if (cases.length > 0) problems.push('A technical pack has no test cases. Remove cases from its stages.')
-    if (get(meta, 'pair') === true) problems.push('pack.yaml: pair must be false in a technical pack, since there is no code.')
+    if (cases.length > 0) problems.push(`A ${type} pack has no test cases. Remove cases from its stages.`)
+    if (get(meta, 'pair') === true) problems.push(`pack.yaml: pair must be false in a ${type} pack, since there is no code.`)
+    if (type === 'behavioral' && get(meta, 'statement') === 'shown') {
+      problems.push('pack.yaml: statement must be spoken in a behavioral pack. Its questions are only ever asked out loud.')
+    }
     return {}
   }
 
@@ -272,7 +264,7 @@ const KINDS: Record<string, string> = {
   object: 'a set of fields',
 }
 
-function explain(path: string, issue: z.core.$ZodIssue, raw: unknown): string[] {
+export function explain(path: string, issue: z.core.$ZodIssue, raw: unknown): string[] {
   const where = issue.path.reduce<string>(
     (name, part) => (typeof part === 'number' ? `${name}[${part}]` : name ? `${name}.${String(part)}` : String(part)),
     '',

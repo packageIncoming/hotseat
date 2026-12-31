@@ -1,4 +1,3 @@
-import type { Style } from '../pack/schema.ts'
 import type { RunResult, TestResult } from '../run/types.ts'
 
 export type Who = 'you' | 'interviewer'
@@ -15,11 +14,22 @@ export type Clock = {
 // The whole session is this list, saved as it grows. The transcript, the timeline, the code
 // history and the report are all read from it. `at` is milliseconds since the start.
 export type SessionEvent = { at: number } & (
-  | { type: 'started'; packId: string; packHash: string; styleId: string; date: string }
+  | { type: 'started'; packId: string; packHash: string; personaId: string; date: string }
   // An interviewer's line is added when it ends, with `at` set to when it began, so the list is
   // not strictly in time order. When cutShort is true, `text` is the part that was likely heard.
-  // waitedMs is on replies only: from the end of the candidate's words to the first sound.
-  | { type: 'said'; id: string; who: Who; text: string; unprompted: boolean; cutShort: boolean; waitedMs?: number }
+  // waitedMs is on replies only: from the end of the candidate's words to the first sound. `waits`
+  // counts from the same moment, to tell which part was slow: the model being asked (the last time,
+  // if a try failed), its first word, and the first sound being ready to play.
+  | {
+      type: 'said'
+      id: string
+      who: Who
+      text: string
+      unprompted: boolean
+      cutShort: boolean
+      waitedMs?: number
+      waits?: { asked: number; worded: number; voiced: number }
+    }
   | { type: 'stage_started'; stageId: string }
   | { type: 'stage_done'; stageId: string; moved: 'passed' | 'broken' | 'untested' }
   | { type: 'sent_back'; stageId: string; how: 'tell' | 'nudge'; caseName: string }
@@ -67,7 +77,8 @@ export type Typing = {
 // What the screen is told.
 export type SessionUpdate =
   | { type: 'started'; startedAt: number; minutes: number; files: Record<string, string>; open: string | null }
-  | { type: 'statement'; stageId: string; title: string; markdown: string }
+  // One for each stage as it starts. What a stage is called comes with the report.
+  | { type: 'statement'; markdown: string }
   | { type: 'hearing'; text: string }
   // Can come again with the same id and shorter text, when the interviewer was cut off.
   | { type: 'said'; id: string; who: Who; text: string; at: number }
@@ -97,5 +108,3 @@ export type SessionControls = {
   typed(typingId: string): void
   end(): void
 }
-
-export type { Style }

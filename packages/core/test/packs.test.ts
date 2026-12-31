@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { readdirSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { stringify } from 'yaml'
-import { checkReferences, createRunner, createShell, loadPack } from '../src/index.ts'
+import { blurbOf, checkReferences, createRunner, createShell, loadPack, loadPersonas, savePersona } from '../src/index.ts'
 
 let root: string
 beforeAll(async () => void (root = await mkdtemp(join(tmpdir(), 'hotseat-packs-'))))
@@ -74,8 +75,10 @@ async function loaded(folder: Folder) {
   return result.pack
 }
 
-test('the warm-up pack loads and its own solutions pass every hidden case', { timeout: 60_000 }, async () => {
-  const result = await loadPack(join(import.meta.dirname, '../../../packs/warm-up'))
+const shipped = join(import.meta.dirname, '../../../packs')
+
+test.for(readdirSync(shipped))('the pack %s loads and its own solutions pass every hidden case', { timeout: 60_000 }, async (name) => {
+  const result = await loadPack(join(shipped, name))
   if (!result.ok) throw new Error(result.problems.join('\n'))
   expect(await checkReferences(result.pack, createShell())).toEqual([])
 })
@@ -89,6 +92,7 @@ const broken: [reason: string, change: (pack: Folder) => void][] = [
   ['stages/second.yaml: target_minute is 30, past the end of the interview (20 minutes).', (p) => (p['stages/second.yaml'].target_minute = 30)],
   ['stages/first.yaml: statement is missing, and pack.yaml says the statement is shown.', (p) => (p['pack.yaml'].statement = 'shown')],
   ['A technical pack has no test cases. Remove cases from its stages.', (p) => (p['pack.yaml'].type = 'technical')],
+  ['pack.yaml: a behavioral pack has no code. Remove it.', (p) => (p['pack.yaml'].type = 'behavioral')],
   ['pack.yaml: code.open is main.cpp, which is not in files/.', (p) => (p['pack.yaml'].code.open = 'main.cpp')],
   ['files/logo is not a text file. Only UTF-8 text is allowed there.', (p) => (p['files/logo'] = Buffer.from([1, 0, 2]))],
   ['notes.txt does not belong at the top of a pack.', (p) => (p['notes.txt'] = 'x')],
@@ -131,4 +135,36 @@ test('the candidate cannot replace the hidden tests', async () => {
   const { cases } = await runner.test({ 'tests/run.sh': 'exit 0\n', './tests/run.sh': 'exit 0\n' }, 'first', new Set())
   await runner.dispose()
   expect(cases.find((c) => c.name === 'word')?.status).toBe('fail')
+})
+
+const builtIn = join(import.meta.dirname, '../../../personas')
+
+test('any markdown file is an interviewer, and a broken one says why without stopping the rest', async () => {
+  const own = await write({
+    'grumpy-staff-engineer.md': '# Who\n\nYou have *no* time. You sigh a lot.\n',
+    'b.md': '---\nname: Ana\npause_seconds: soon\n---\nYou are Ana.\n',
+    'nudge.md': '---\nname: My nudge\nbroken_done: accept\n---\nYou are nicer.\n',
+  })
+  const found = await loadPersonas({ builtIn, own })
+  expect(found.map(({ persona }) => persona.name)).toEqual(['Direct', 'Rude', 'Ana', 'Grumpy staff engineer', 'My nudge'])
+  expect(found[2]!.problems).toEqual(['b.md: pause_seconds must be a number.'])
+  expect(found[3]).toMatchObject({ own: true, problems: [], persona: { broken_done: 'tell', cuts_in: false } })
+  expect(blurbOf(found[3]!.persona)).toBe('You have no time.')
+})
+
+test('saving an interviewer never touches another one, and keeps what was set by hand', async () => {
+  const own = await write({ 'mine.md': '---\n# not too often\ngap_seconds: 45\n---\nYou are calm.\n' })
+  const folders = { builtIn, own }
+  const { id: _, ...draft } = (await loadPersonas(folders)).find(({ persona }) => persona.id === 'mine')!.persona
+
+  await savePersona(folders, 'mine', { ...draft, name: 'Calm', cuts_in: true })
+  expect(await readFile(join(own, 'mine.md'), 'utf8')).toMatch(/# not too often\ngap_seconds: 45\n[^]*You are calm\./)
+  await expect(savePersona(folders, null, { ...draft, name: 'calm' })).rejects.toThrow('already an interviewer called calm')
+  await expect(savePersona(folders, 'direct', { ...draft, name: 'New' })).rejects.toThrow("came with Hotseat")
+  await expect(savePersona(folders, '../mine', { ...draft, name: 'New' })).rejects.toThrow()
+
+  expect(await savePersona(folders, null, { ...draft, name: 'C++ guru' })).toBe('c-guru')
+  expect(await savePersona(folders, null, { ...draft, name: 'C# guru' })).toBe('c-guru-2')
+  const names = (await loadPersonas(folders)).filter((one) => one.own).map(({ persona }) => persona.name)
+  expect(names.sort()).toEqual(['C# guru', 'C++ guru', 'Calm'])
 })

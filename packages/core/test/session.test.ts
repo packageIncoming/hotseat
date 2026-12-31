@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Models } from '../src/models/types.ts'
-import type { Pack, Style } from '../src/pack/schema.ts'
+import type { Pack } from '../src/pack/schema.ts'
+import type { Persona } from '../src/persona/persona.ts'
 import type { Runner, TestResult } from '../src/run/types.ts'
 import { applyEdit, textOf, toFile } from '../src/session/code.ts'
 import { mayInterject } from '../src/session/gate.ts'
@@ -49,7 +50,7 @@ function pack(meta: Partial<Pack['meta']> = {}): Pack {
   }
 }
 
-function style(changes: Partial<Style> = {}): Style {
+function persona(changes: Partial<Persona> = {}): Persona {
   return {
     id: 'plain',
     name: 'Plain',
@@ -97,7 +98,7 @@ function fakeClock(): Clock & { advance(ms: number): Promise<void> } {
 // A session past its introduction, with the candidate looking at stage one.
 async function begin(options: {
   pack?: Pack
-  style?: Style
+  persona?: Persona
   broken?: boolean
   // What the speaker model says. Asked again on every call.
   speaker?: () => string | Error
@@ -132,7 +133,7 @@ async function begin(options: {
   }
   const session = createSession({
     pack: options.pack ?? pack(),
-    style: options.style ?? style(),
+    persona: options.persona ?? persona(),
     runner,
     models,
     clock,
@@ -195,12 +196,21 @@ test('words that arrive before the reply starts are answered together', async ()
   expect(s.prompts.at(-1)).toContain('ever be empty?')
 })
 
+test('a noise right after a question does not cost them the answer', async () => {
+  const s = await begin({ speaker: () => 'say\nPretty small.' })
+  s.ears.onFinal('how big does it get?')
+  s.ears.onPartial('mm')
+  await s.clock.advance(8000)
+  expect(s.spoken()).toEqual([...INTRO, 'Pretty small.'])
+  expect(s.of('said').at(-1)!.waitedMs).toBeLessThan(4000)
+})
+
 test.each([
   ['tell', 'sent_back'],
   ['nudge', 'sent_back'],
   ['accept', 'moved'],
-] as const)('a broken "done" with a style that would %s', async (broken_done, expected) => {
-  const s = await begin({ broken: true, style: style({ broken_done }) })
+] as const)('a broken "done" with someone who would %s', async (broken_done, expected) => {
+  const s = await begin({ broken: true, persona: persona({ broken_done }) })
   await s.say('okay I think that is it', 'done')
   expect(s.spoken().at(-1)).toBe('How fast is adding?')
   await s.say('constant time', ['answered', 'say\nWhat happens with an empty book?'])
@@ -275,7 +285,7 @@ test('a bug it noted gets raised in a pause that is too short to read the code a
 
 test('it holds back while they type, while they talk and while its own question is open', () => {
   const quiet = { now: 500_000, lastSpokeAt: 0, lastTypedAt: 0, questionOpen: false, candidateTalking: false, ending: false }
-  const may = (changes: Partial<typeof quiet>, cuts_in = false) => mayInterject(style({ cuts_in }), 1, { ...quiet, ...changes })
+  const may = (changes: Partial<typeof quiet>, cuts_in = false) => mayInterject(persona({ cuts_in }), 1, { ...quiet, ...changes })
   expect(may({})).toBe(true)
   expect(may({ lastTypedAt: 499_000 })).toBe(false)
   expect(may({ lastTypedAt: 499_000 }, true)).toBe(true)
@@ -286,8 +296,8 @@ test('it holds back while they type, while they talk and while its own question 
   }
 })
 
-test('a style that cuts in may talk while they type', async () => {
-  const s = await begin({ style: style({ cuts_in: true, gap_seconds: 30 }), speaker: () => 'say\nWhy a map?' })
+test('someone who cuts in may talk while they type', async () => {
+  const s = await begin({ persona: persona({ cuts_in: true, gap_seconds: 30 }), speaker: () => 'say\nWhy a map?' })
   for (let i = 0; i < 100; i++) {
     s.type('x')
     await s.clock.advance(500)
@@ -298,7 +308,7 @@ test('a style that cuts in may talk while they type', async () => {
 test('it never starts typing while they type', async () => {
   const s = await begin({
     pack: pack({ pair: true }),
-    style: style({ cuts_in: true }),
+    persona: persona({ cuts_in: true }),
     background: () => ({ notes: [], path: 'book.hpp', first_line: 2, last_line: 1, replaces: '', text: '  void add(int id);' }),
   })
   const typing = () => s.updates.filter((u) => u.type === 'typing')
@@ -312,6 +322,27 @@ test('it never starts typing while they type', async () => {
   await s.clock.advance(5000)
   expect(typing()).toMatchObject([{ typing: { path: 'book.hpp', startLine: 2, startColumn: 1, text: '  void add(int id);\n' } }])
   expect(typing()[0]!.at - lastKey).toBeGreaterThanOrEqual(2000)
+})
+
+test('a story gets room, and is cut in on when it goes on for too long', async () => {
+  const stories = pack({ type: 'behavioral', statement: 'spoken', pace: 1.5, code: undefined, tests: undefined })
+  const s = await begin({ pack: stories })
+  // The next sentence starts before the interviewer could have said anything.
+  const goOn = async (reply: string) => {
+    await s.say('and then we moved it to Friday', reply, 0)
+    s.ears.onPartial('and after that we')
+    await s.clock.advance(1900)
+  }
+  for (let i = 0; i < 60; i++) await goOn('answered\nHow did it end?')
+  expect(s.spoken()).toEqual(INTRO)
+  for (let i = 0; i < 80; i++) await goOn('silent')
+  await goOn('answered\nLet me stop you there. How did it end?')
+  await s.clock.advance(5000)
+  expect(s.spoken()).toEqual([...INTRO, 'Let me stop you there. How did it end?'])
+
+  // With nothing left to ask, the question that ends it comes next, and nobody waits.
+  await s.say('it shipped on Friday', 'answered\nOkay.')
+  expect(s.spoken().slice(-2)).toEqual(['Okay.', 'How fast is adding?'])
 })
 
 test('it stops talking when they talk', async () => {

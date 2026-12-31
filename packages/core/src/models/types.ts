@@ -1,4 +1,4 @@
-export type Role = 'background' | 'speaker' | 'grader'
+export type Role = 'background' | 'speaker' | 'grader' | 'writer'
 
 export type ModelChoice = Record<Role, string>
 
@@ -6,6 +6,7 @@ export const DEFAULT_MODELS: ModelChoice = {
   background: 'claude-opus-5-6',
   speaker: 'claude-sonnet-5-6',
   grader: 'claude-opus-5-6',
+  writer: 'claude-opus-5-6',
 }
 
 export type Prompt = {
@@ -13,6 +14,8 @@ export type Prompt = {
   system: string
   // Grows by appending where possible, so earlier parts stay cached.
   messages: { role: 'user' | 'assistant'; content: string }[]
+  // How hard to think, when the role's own setting takes too long for someone who is waiting.
+  effort?: 'low' | 'medium' | 'high'
 }
 
 export type Models = {

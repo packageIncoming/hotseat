@@ -1,0 +1,95 @@
+import { loadPack } from '../pack/load.ts'
+import { checkReferences } from '../pack/references.ts'
+import type { Pack } from '../pack/schema.ts'
+import { createRunner } from '../run/runner.ts'
+import type { Files, Shell } from '../run/types.ts'
+import { writeDraft, type Draft } from './draft.ts'
+import { LANGUAGES } from './languages.ts'
+import type { PackRequest } from './types.ts'
+
+// Everything about a draft that code can decide. Returns what is wrong with it.
+export async function check(draft: Draft, dir: string, request: PackRequest, shell: Shell): Promise<string[]> {
+  await writeDraft(draft, dir)
+  const loaded = await loadPack(dir)
+  if (!loaded.ok) return loaded.problems
+  const { pack } = loaded
+  const problems = [...asAsked(pack, request), ...unspeakable(pack)]
+  if (!pack.meta.code) return problems
+  return [...problems, ...(await checkCode(draft, pack, shell))]
+}
+
+function asAsked({ meta, files }: Pack, request: PackRequest): string[] {
+  const problems = (['type', 'statement', 'pair', 'minutes', 'difficulty'] as const)
+    .filter((field) => meta[field] !== request[field])
+    .map((field) => `pack.yaml: ${field} is ${meta[field]}, but ${request[field]} was asked for.`)
+  const language = request.language && LANGUAGES[request.language]
+  if (language && !Object.keys(files).some((path) => language.files.test(path))) {
+    problems.push(`files/ has nothing written in ${language.name}, which is what was asked for.`)
+  }
+  return problems
+}
+
+const NOT_SPEECH = /[`<>{}[\]()_=*#|\\]|::|->|(^|\s)-\d/
+
+function unspeakable({ meta, stages }: Pack): string[] {
+  const spoken = [
+    ['pack.yaml: opening', meta.opening],
+    ['pack.yaml: closing', meta.closing],
+    ...stages.flatMap(({ id, say, check, answers, cases }) => [
+      [`stages/${id}.yaml: say`, say],
+      [`stages/${id}.yaml: check.ask`, check.ask],
+      ...answers.map(({ key, answer }) => [`stages/${id}.yaml: the answer "${key}"`, answer]),
+      ...cases.map((one) => [`stages/${id}.yaml: try of the case "${one.name}"`, one.try]),
+    ]),
+  ] as [string, string][]
+  return spoken.flatMap(([where, text]) => {
+    const found = NOT_SPEECH.exec(text)
+    return found ? [`${where} is read out loud, but it has "${found[0].trim()}" in it. Write it the way a person says it.`] : []
+  })
+}
+
+async function checkCode(draft: Draft, pack: Pack, shell: Shell): Promise<string[]> {
+  const problems = await checkReferences(pack, shell)
+  const solved = problems.length === 0
+  const told = new Set(pack.stages.flatMap((stage) => stage.answers.map((answer) => answer.key)))
+  const wrong = wrongSolutions(draft)
+  if (wrong.size < 2) problems.push('There must be at least two wrong solutions, each in its own folder, wrong/<stage-id>/<name>/.')
+
+  const runner = await createRunner(pack, shell)
+  try {
+    const start = await runner.run({}, () => {})
+    if (start.phase === 'build') problems.push(`code.build fails on the starter files:\n${start.output.trim()}`)
+    const untouched = await runner.test({}, pack.stages[0]!.id, told)
+    if (solved && !untouched.built) problems.push(`tests.build fails on the starter files:\n${untouched.buildOutput}`)
+    if (untouched.cases.length > 0 && untouched.cases.every((one) => one.status === 'pass')) {
+      problems.push('The starter files already pass every case of the first stage, so there is nothing to do in it.')
+    }
+
+    for (const [folder, files] of wrong) {
+      const stage = folder.split('/')[1]!
+      if (!pack.stages.some(({ id }) => id === stage)) {
+        problems.push(`${folder}/ is not in a folder named after a stage.`)
+        continue
+      }
+      const { built, buildOutput, cases } = await runner.test({ ...under(draft, `reference/${stage}`), ...files }, stage, told)
+      // With a broken reference or test this would only say the same thing again.
+      if (!built) {
+        if (solved) problems.push(`${folder}/ does not build with the tests:\n${buildOutput}`)
+      } else if (cases.every((one) => one.status === 'pass')) {
+        problems.push(`${folder}/ passes every case at the stage "${stage}". Either no case checks what it gets wrong, or it isn't wrong.`)
+      }
+    }
+  } finally {
+    await runner.dispose()
+  }
+  return problems
+}
+
+function under(draft: Draft, folder: string): Files {
+  return Object.fromEntries([...draft].filter(([path]) => path.startsWith(`${folder}/`)).map(([path, text]) => [path.slice(folder.length + 1), text]))
+}
+
+function wrongSolutions(draft: Draft): Map<string, Files> {
+  const folders = new Set([...draft.keys()].flatMap((path) => /^wrong\/[^/]+\/[^/]+(?=\/)/.exec(path)?.[0] ?? []))
+  return new Map([...folders].map((folder) => [folder, under(draft, folder)]))
+}

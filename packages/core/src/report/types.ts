@@ -29,7 +29,7 @@ export type Bug = {
 
 export type Report = {
   packTitle: string
-  styleName: string
+  personaName: string
   date: string
   minutes: number
   why: 'finished' | 'time' | 'stopped'

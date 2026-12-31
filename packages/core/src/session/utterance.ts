@@ -5,6 +5,7 @@ import type { Clock, SessionUpdate } from './types.ts'
 
 const VOICE_STALL_MS = 15_000
 const PLAYBACK_SLACK_MS = 1_500
+const HOLD_STEP_MS = 100
 const BYTES_PER_MS = (VOICE_RATE * 2) / 1000
 // About how long a character takes to say, for when only part of the sound is here.
 const MS_PER_CHARACTER = 65
@@ -25,6 +26,8 @@ type Outside = {
   update(update: SessionUpdate): void
   problem(message: string): void
   onSound(): void
+  // Whether the candidate is in the middle of saying something.
+  talking(): boolean
 }
 
 // One go at speaking: from the model call that words it to the end of playback.
@@ -34,6 +37,10 @@ export class Utterance {
   words = new Words()
   at: number
   audioAt: number | null = null
+  // When the model was asked, when its first word came, and when the first sound was ready.
+  askedAt = 0
+  wordedAt = 0
+  voicedAt = 0
   outcome: Outcome | null = null
   recorded = false
   stopped: Promise<null>
@@ -104,6 +111,10 @@ export class Utterance {
       try {
         for (let next = await first; !next.done; next = await sound.next()) {
           const pcm = next.value
+          if (this.audioAt === null) {
+            this.voicedAt = clock.now()
+            await this.#waitForQuiet()
+          }
           if (this.signal.aborted) return
           if (this.audioAt === null) {
             this.audioAt = clock.now()
@@ -137,6 +148,12 @@ export class Utterance {
         resolve()
       }
     })
+  }
+
+  async #waitForQuiet(): Promise<void> {
+    const { clock, talking } = this.#outside
+    while (!this.options.uninterruptible && !this.signal.aborted && talking())
+      await new Promise<void>((resolve) => clock.after(HOLD_STEP_MS, resolve))
   }
 
   // Puts the words in the transcript on screen.

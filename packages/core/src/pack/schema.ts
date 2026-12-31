@@ -1,23 +1,24 @@
 import { z } from 'zod'
+import type { Language } from '../make/types.ts'
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9_-]*$/, 'use lowercase letters, digits, - and _')
 const text = z.string().trim().min(1)
 
 export const PackFile = z.strictObject({
   title: text,
-  type: z.enum(['coding', 'technical', 'repo']),
+  type: z.enum(['coding', 'technical', 'repo', 'behavioral']),
   difficulty: z.enum(['easy', 'medium', 'hard']),
   minutes: z.number().int().min(5).max(180),
   statement: z.enum(['shown', 'spoken']),
   pair: z.boolean(),
-  // Multiplies every pause and gap in the interviewer style. 2 means twice as patient.
+  // Multiplies every pause and gap of the interviewer. 2 means twice as patient.
   pace: z.number().min(0.25).max(5).default(1),
   key_terms: z.array(text).max(100),
   opening: text,
   closing: text,
   stages: z.array(id).min(1),
   // Commands run with bash in the folder that holds the candidate's files. $CXXFLAGS is set.
-  // Left out for technical rounds, required for the rest.
+  // Left out when there is only talking, required for the rest. See hasCode.
   code: z
     .strictObject({
       open: text,
@@ -82,28 +83,14 @@ export const RubricFile = z.strictObject({
     .max(10),
 })
 
-export const StyleFile = z.strictObject({
-  name: text,
-  blurb: text,
-  // How this person talks and behaves. Goes into the prompt as is.
-  manner: text,
-  pause_seconds: z.number().positive(),
-  gap_seconds: z.number().positive(),
-  // Whether it may talk while the candidate is typing. It never types while they type.
-  cuts_in: z.boolean(),
-  encourages: z.boolean(),
-  // What it does when the candidate says "done" and the hidden tests fail.
-  broken_done: z.enum(['tell', 'nudge', 'accept']),
-  // How many times it sends the candidate back on one stage before moving on anyway.
-  send_backs: z.number().int().min(0).max(5),
-})
-
 export type Level = (typeof LEVELS)[number]
 export type PackMeta = z.infer<typeof PackFile>
 export type Stage = z.infer<typeof StageFile> & { id: string }
 export type Case = Stage['cases'][number]
 export type Rubric = z.infer<typeof RubricFile>
-export type Style = z.infer<typeof StyleFile> & { id: string }
+
+// The other types are only talking.
+export const hasCode = (type: PackMeta['type']) => type === 'coding' || type === 'repo'
 
 export type Pack = {
   id: string
@@ -118,11 +105,12 @@ export type Pack = {
   files: Record<string, string>
 }
 
-// All that the candidate may see before starting.
+// All that the candidate may see before the report. The title comes with the report.
 export type PackCard = {
   id: string
-  title: string
   type: PackMeta['type']
+  // The one it opens on. Null without code.
+  language: Language | null
   statement: PackMeta['statement']
   pair: boolean
   difficulty: PackMeta['difficulty']

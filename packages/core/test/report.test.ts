@@ -1,10 +1,11 @@
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import type { Models, Prompt } from '../src/models/types.ts'
-import type { Level, Pack, Style } from '../src/pack/schema.ts'
+import type { Level, Pack } from '../src/pack/schema.ts'
 import { gradeSession, totalScore } from '../src/report/grade.ts'
+import { testLastCode } from '../src/report/last-tests.ts'
 import { reportMarkdown } from '../src/report/markdown.ts'
 import { openStore } from '../src/report/store.ts'
 import type { SessionEvent } from '../src/session/types.ts'
@@ -32,10 +33,9 @@ const pack = {
   stages: [stage('one', 'First part'), stage('two', 'Unreached part')],
   files: {},
 } as unknown as Pack
-const style = { id: 'plain', name: 'Plain' } as unknown as Style
 
 const events: SessionEvent[] = [
-  { at: 0, type: 'started', packId: 'book', packHash: '', styleId: 'plain', date: '2026-12-30T10:00:00Z' },
+  { at: 0, type: 'started', packId: 'book', packHash: '', personaId: 'plain', date: '2026-12-30T10:00:00Z' },
   { at: 0, type: 'stage_started', stageId: 'one' },
   { at: 1000, type: 'said', id: 's1', who: 'interviewer', text: 'Think about an empty book.', unprompted: false, cutShort: false },
   { at: 5000, type: 'said', id: 's2', who: 'you', text: 'I will use a map keyed by price.', unprompted: false, cutShort: false },
@@ -74,7 +74,7 @@ const reply = {
 
 test('only quotes that are in the session, and are the candidate\'s, reach the report', async () => {
   const models = fakeGrader(reply)
-  const report = await gradeSession({ pack, style, events, models })
+  const report = await gradeSession({ pack, personaName: 'Plain', events, models })
 
   expect(models.prompts).toHaveLength(2)
   expect(report.areas.map((a) => a.evidence.map((e) => e.quote))).toEqual([['return bids.begin()->first;'], ['I will use a map'], []])
@@ -85,29 +85,53 @@ test('only quotes that are in the session, and are the candidate\'s, reach the r
 
 test('a level with no real quote behind it earns nothing', async () => {
   const areas = { ...reply.areas, talking: area('strong', { from: 's1', quote: 'Think about an empty book.' }, { from: 's2', quote: 'I will use a hash map' }) }
-  const report = await gradeSession({ pack, style, events, models: fakeGrader({ ...reply, areas }) })
+  const report = await gradeSession({ pack, personaName: 'Plain', events, models: fakeGrader({ ...reply, areas }) })
   expect(report.areas.map((a) => a.score)).toEqual([6.7, 3.3, 0])
 })
 
 test('the score is the weighted average of the levels', async () => {
   expect(totalScore([{ level: 'strong', weight: 3 }, { level: 'miss', weight: 1 }])).toBe(7.5)
   expect(totalScore([{ level: 'solid', weight: 1 }, { level: 'solid', weight: 2 }])).toBe(6.7)
-  const report = await gradeSession({ pack, style, events, models: fakeGrader(reply) })
+  const report = await gradeSession({ pack, personaName: 'Plain', events, models: fakeGrader(reply) })
   expect(report.areas.map((a) => a.score)).toEqual([6.7, 3.3, 0])
   expect(report.score).toBe(3.3)
 })
 
 test('the grader never sees the interviewer\'s notes, and stages not reached stay out of everything', async () => {
   const models = fakeGrader(reply)
-  const report = await gradeSession({ pack, style, events, models })
+  const report = await gradeSession({ pack, personaName: 'Plain', events, models })
   expect(JSON.stringify(models.prompts)).not.toContain('PRIVATE')
   expect(JSON.stringify([models.prompts, report])).not.toContain('Unreached')
   expect(report.neverAsked.map((q) => q.about)).toEqual(['First part size'])
 })
 
+test('nobody is told what they should have asked in a behavioral round', async () => {
+  const behavioral = { ...pack, meta: { ...pack.meta, type: 'behavioral' } } as Pack
+  const report = await gradeSession({ pack: behavioral, personaName: 'Plain', events, models: fakeGrader(reply) })
+  expect(report.neverAsked).toEqual([])
+})
+
+test('a stage the clock cut off still shows how its last code did', async () => {
+  const coding = { ...pack, meta: { ...pack.meta, code: { open: 'book.cpp', build: '', run: '' } } } as Pack
+  const cutOff = events.map((e): SessionEvent => (e.type === 'ended' ? { ...e, why: 'time' } : e))
+  const tested: unknown[] = []
+  const late = await testLastCode(coding, cutOff, async () => ({
+    run: () => Promise.reject(new Error('not used')),
+    async test(files, stageId) {
+      tested.push([files['book.cpp'], stageId])
+      return { built: true, buildOutput: '', cases: [{ name: 'one-empty', stage: 'one', try: 'an empty book', status: 'pass', detail: '' }] }
+    },
+    dispose: async () => {},
+  }))
+  expect(tested).toEqual([['int best() {\n    return bids.begin()->first;\n}', 'one']])
+  const report = await gradeSession({ pack: coding, personaName: 'Plain', events: [...cutOff, late!], models: fakeGrader(reply) })
+  expect(report.stages).toMatchObject([{ doneAt: null, tests: { built: true } }])
+  expect(reportMarkdown(report)).toContain('not finished in time, but your last code passes 1 of 1 hidden tests')
+})
+
 test('a session with nothing said or written scores zero without asking the grader', async () => {
   const models = fakeGrader()
-  const report = await gradeSession({ pack, style, events: events.filter((e) => e.type !== 'code' && !(e.type === 'said' && e.who === 'you')), models })
+  const report = await gradeSession({ pack, personaName: 'Plain', events: events.filter((e) => e.type !== 'code' && !(e.type === 'said' && e.who === 'you')), models })
   expect(models.prompts).toHaveLength(0)
   expect(report.score).toBe(0)
 })
@@ -116,11 +140,40 @@ test('a line cut off by a crash loses only that line', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hotseat-'))
   try {
     const store = openStore(dir)
-    const id = store.create('book')
+    const id = store.create()
     for (const event of events.slice(0, 4)) store.append(id, event)
     appendFileSync(join(store.folder(id), 'events.jsonl'), '{"at":7000,"type":"sa')
     expect(openStore(dir).events(id)).toEqual(events.slice(0, 4))
-    expect(openStore(dir).list()).toEqual([{ id, packTitle: 'book', date: '2026-12-30T10:00:00Z', score: null }])
+    expect(openStore(dir).list()).toEqual([{ id, packTitle: null, date: '2026-12-30T10:00:00Z', score: null }])
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+})
+
+test('a session from when personas were called styles still opens, under the new names', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hotseat-'))
+  try {
+    const home = join(dir, 'old')
+    mkdirSync(home)
+    writeFileSync(join(home, 'events.jsonl'), '{"type":"started","packId":"book","packHash":"","styleId":"asshole","date":"2026-12-30T10:00:00Z","at":0}\n')
+    writeFileSync(join(home, 'report.json'), '{"packTitle":"Order book","styleName":"Asshole","score":5}')
+    expect(openStore(dir).events('old')).toMatchObject([{ type: 'started', personaId: 'rude' }])
+    expect(openStore(dir).report('old')).toMatchObject({ personaName: 'Rude', score: 5 })
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+})
+
+test('a damaged report hides no other session, and that one can be graded again', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hotseat-'))
+  try {
+    for (const [id, report] of [['one', '{"packTitle":"Order bo'], ['two', '{"packTitle":"Order book","score":5}']] as const) {
+      mkdirSync(join(dir, id))
+      writeFileSync(join(dir, id, 'events.jsonl'), '{"type":"started","packId":"book","packHash":"","personaId":"direct","date":"2026-12-30T10:00:00Z","at":0}\n')
+      writeFileSync(join(dir, id, 'report.json'), report)
+    }
+    expect(openStore(dir).list()).toMatchObject([{ id: 'two', score: 5 }, { id: 'one', score: null }])
+    expect(openStore(dir).report('one')).toBeNull()
   } finally {
     rmSync(dir, { recursive: true })
   }

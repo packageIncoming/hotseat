@@ -8,6 +8,7 @@ const MOVED: Record<string, string> = {
   passed: 'hidden tests passed',
   broken: 'moved on with hidden tests failing',
   untested: 'no hidden tests ran',
+  talked: 'finished',
 }
 const OUTCOME = { caught: 'You caught it.', told: 'You had to be told.', 'never knew': 'You never knew.' }
 
@@ -15,7 +16,7 @@ export function reportMarkdown(report: Report): string {
   const { areas, stages, bugs, neverAsked } = report
   return blocks([
     `# ${report.packTitle}: ${report.score.toFixed(1)} out of 10`,
-    `${new Date(report.date).toLocaleDateString('en-US', { dateStyle: 'long' })}, ${report.styleName}, ${length(report.minutes)}, ${ENDED[report.why]}`,
+    `${new Date(report.date).toLocaleDateString('en-US', { dateStyle: 'long' })}, ${report.personaName}, ${length(report.minutes)}, ${ENDED[report.why]}`,
     report.summary,
     '## Areas',
     `| Area | Level | Score | Weight |\n|---|---|---|---|\n${areas
@@ -30,7 +31,7 @@ export function reportMarkdown(report: Report): string {
     ...stages.flatMap((s) => [
       `### ${s.title}`,
       s.doneAt === null
-        ? `Started at ${clock(s.startedAt)}, not finished.`
+        ? `Started at ${clock(s.startedAt)}, ${unfinished(s.tests, report.why)}`
         : `${clock(s.startedAt)} to ${clock(s.doneAt)}, ${MOVED[s.moved ?? 'untested']}.`,
       s.tests && testResult(s.tests),
     ]),
@@ -67,6 +68,14 @@ function fenced(code: string): string {
   const longest = Math.max(2, ...[...code.matchAll(/`+/g)].map((m) => m[0].length))
   const fence = '`'.repeat(longest + 1)
   return `${fence}\n${code}\n${fence}`
+}
+
+function unfinished(tests: Report['stages'][number]['tests'], why: Report['why']): string {
+  const how = why === 'time' ? 'not finished in time' : 'not finished'
+  const counted = tests?.built ? tests.cases.filter((c) => c.status !== 'skipped') : []
+  if (!counted.length) return `${how}.`
+  const passed = counted.filter((c) => c.status === 'pass').length
+  return `${how}, ${passed ? 'but' : 'and'} your last code passes ${passed} of ${counted.length} hidden tests.`
 }
 
 function testResult({ built, cases }: NonNullable<Report['stages'][number]['tests']>): string {

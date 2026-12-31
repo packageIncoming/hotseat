@@ -1,4 +1,4 @@
-import type { Style } from '../pack/schema.ts'
+import type { Persona } from '../persona/persona.ts'
 
 // Nothing is typed, and nobody is talked over, this soon after a keystroke.
 export const TYPING_MS = 2000
@@ -13,11 +13,11 @@ export type Moment = {
 }
 
 // Whether the interviewer may say something nobody asked for.
-export function mayInterject(style: Style, pace: number, m: Moment): boolean {
+export function mayInterject(persona: Persona, pace: number, m: Moment): boolean {
   if (m.ending || m.candidateTalking || m.questionOpen) return false
-  if (m.now - m.lastSpokeAt < style.gap_seconds * pace * 1000) return false
-  return style.cuts_in || m.now - m.lastTypedAt >= TYPING_MS
+  if (m.now - m.lastSpokeAt < persona.gap_seconds * pace * 1000) return false
+  return persona.cuts_in || m.now - m.lastTypedAt >= TYPING_MS
 }
 
-// No style may type while the candidate does.
+// Nobody may type while the candidate does.
 export const mayType = (now: number, lastTypedAt: number) => now - lastTypedAt >= TYPING_MS

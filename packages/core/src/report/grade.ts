@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import type { Models, Prompt } from '../models/types.ts'
-import { LEVELS } from '../pack/schema.ts'
-import type { Level, Pack, Stage, Style } from '../pack/schema.ts'
+import { hasCode, LEVELS } from '../pack/schema.ts'
+import type { Level, Pack, Stage } from '../pack/schema.ts'
 import type { SessionEvent } from '../session/types.ts'
-import { GRADER, sessionPrompt } from './prompt.ts'
+import { testedLast } from './last-tests.ts'
+import { graderSystem, sessionPrompt } from './prompt.ts'
 import { findQuote, strayQuotes, unquoteStrays } from './quotes.ts'
 import type { Quotable } from './quotes.ts'
 import { inOrder } from './record.ts'
@@ -29,9 +30,10 @@ type Reply = {
 
 type Judged = Pick<Report, 'areas' | 'bugs' | 'fix' | 'summary'>
 
-export async function gradeSession({ pack, style, events: saved, models }: {
+export async function gradeSession({ pack, personaName, events: saved, models }: {
   pack: Pack
-  style: Style
+  // Only for the top of the report. Nothing a persona file says reaches the grader.
+  personaName: string
   events: SessionEvent[]
   models: Models
 }): Promise<Report> {
@@ -45,16 +47,20 @@ export async function gradeSession({ pack, style, events: saved, models }: {
   const told = new Set(events.filter((e) => e.type === 'told').map((e) => e.key))
   return {
     packTitle: pack.meta.title,
-    styleName: style.name,
+    personaName,
     date: events.find((e) => e.type === 'started')?.date ?? '',
     minutes: oneDecimal((ended ?? events.at(-1))!.at / 60_000),
     why: ended?.why ?? 'stopped',
     score: totalScore(judged.areas),
     ...judged,
-    stages: reached.map((stage) => stageResult(stage, reached, events)),
-    neverAsked: reached.flatMap((stage) =>
-      stage.answers.filter((a) => !told.has(a.key)).map(({ about, answer }) => ({ stage: stage.title, about, answer })),
-    ),
+    stages: reached.map((stage) => stageResult(pack, stage, reached, events)),
+    // Asking back is allowed in a behavioral round, but nobody has to.
+    neverAsked:
+      pack.meta.type === 'behavioral'
+        ? []
+        : reached.flatMap((stage) =>
+            stage.answers.filter((a) => !told.has(a.key)).map(({ about, answer }) => ({ stage: stage.title, about, answer })),
+          ),
   }
 }
 
@@ -79,7 +85,7 @@ function nothingToJudge(pack: Pack): Judged {
   return {
     areas: pack.rubric.areas.map((area) => areaGrade(area, 'miss', 'You said nothing and wrote nothing, so there was nothing to judge.', [])),
     bugs: [],
-    fix: 'Take part. Start by saying out loud what you think the problem is asking.',
+    fix: 'Take part. Say something out loud from the first question on, even if you are not sure of it.',
     summary: 'The session ended before you said or wrote anything. The score is zero because there is nothing to grade.',
   }
 }
@@ -92,7 +98,7 @@ async function judge(pack: Pack, reached: Stage[], events: SessionEvent[], model
     summary: z.string(),
   })
   const prompt: Prompt = {
-    system: GRADER,
+    system: graderSystem(pack),
     messages: [{ role: 'user', content: sessionPrompt(pack, reached, events) }],
   }
   const first: Reply = await models.json('grader', prompt, schema)
@@ -102,7 +108,7 @@ async function judge(pack: Pack, reached: Stage[], events: SessionEvent[], model
   const second: Reply = await models.json(
     'grader',
     {
-      system: GRADER,
+      ...prompt,
       messages: [
         ...prompt.messages,
         { role: 'assistant', content: JSON.stringify(first) },
@@ -176,15 +182,18 @@ function areaGrade({ id, name, weight }: Pack['rubric']['areas'][number], level:
   return { id, name, weight, level, score: levelScore(level), why, evidence }
 }
 
-function stageResult(stage: Stage, reached: Stage[], events: SessionEvent[]): Report['stages'][number] {
+function stageResult(pack: Pack, stage: Stage, reached: Stage[], events: SessionEvent[]): Report['stages'][number] {
   const done = events.find((e) => e.type === 'stage_done' && e.stageId === stage.id)
   const tests = events.findLast((e) => e.type === 'tests' && e.stageId === stage.id)
   const known = new Set(reached.map((s) => s.id))
+  // On a stage that was cut off, a run from before the last change says nothing about how it ended.
+  const counts = done || testedLast(events, stage.id)
   return {
     title: stage.title,
     startedAt: events.find((e) => e.type === 'stage_started' && e.stageId === stage.id)!.at,
     doneAt: done?.at ?? null,
-    moved: done?.type === 'stage_done' ? done.moved : null,
-    tests: tests?.type === 'tests' ? { ...tests.result, cases: tests.result.cases.filter((c) => known.has(c.stage)) } : null,
+    // With no code there never were any hidden tests to say something about.
+    moved: done?.type !== 'stage_done' ? null : hasCode(pack.meta.type) ? done.moved : 'talked',
+    tests: tests?.type === 'tests' && counts ? { ...tests.result, cases: tests.result.cases.filter((c) => known.has(c.stage)) } : null,
   }
 }

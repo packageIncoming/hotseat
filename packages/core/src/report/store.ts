@@ -1,18 +1,26 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
+import type { SessionPatterns } from '../progress/types.ts'
 import type { SessionEvent } from '../session/types.ts'
 import { reportMarkdown, transcriptMarkdown } from './markdown.ts'
 import type { Report } from './types.ts'
 
-export type SessionSummary = { id: string; packTitle: string; date: string; score: number | null }
+// The title comes with the report.
+export type SessionSummary = { id: string; packTitle: string | null; date: string; score: number | null }
+
+type Started = Extract<SessionEvent, { type: 'started' }>
 
 export type Store = {
   // Picks a folder name. Nothing is written until the first event.
-  create(packId: string): string
+  create(): string
   append(id: string, event: SessionEvent): void
   events(id: string): SessionEvent[]
+  started(id: string): Started | null
   report(id: string): Report | null
   saveReport(id: string, report: Report): void
+  // Null until they have been read from the report.
+  patterns(id: string): SessionPatterns | null
+  savePatterns(id: string, patterns: SessionPatterns): void
   list(): SessionSummary[]
   folder(id: string): string
 }
@@ -34,7 +42,7 @@ export function openStore(dir: string): Store {
     const all: SessionEvent[] = []
     for (const line of readFileSync(join(folder(id), 'events.jsonl'), 'utf8').split('\n')) {
       try {
-        all.push(JSON.parse(line))
+        all.push(parse(line))
       } catch {
         // The file is only ever added to, so a line that doesn't parse is where it ends:
         // the empty string after the last newline, or a line cut off by a crash.
@@ -44,9 +52,44 @@ export function openStore(dir: string): Store {
     return all
   }
 
+  // The first event, without going through all the others.
+  function started(id: string): Started | null {
+    try {
+      return parse(readFileSync(join(folder(id), 'events.jsonl'), 'utf8').split('\n', 1)[0]!)
+    } catch {
+      return null
+    }
+  }
+
   function report(id: string): Report | null {
-    const file = join(folder(id), 'report.json')
-    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+    return read(id, 'report.json')
+  }
+
+  function patterns(id: string): SessionPatterns | null {
+    return read(id, 'patterns.json')
+  }
+
+  function savePatterns(id: string, found: SessionPatterns): void {
+    write(id, 'patterns.json', found)
+  }
+
+  // One that is damaged counts as missing, so it hides nothing else and can be made again.
+  function read(id: string, name: string) {
+    const file = join(folder(id), name)
+    if (!existsSync(file)) return null
+    const json = readFileSync(file, 'utf8')
+    try {
+      return parse(json)
+    } catch {
+      return null
+    }
+  }
+
+  // In one step, so that a file that is there is whole.
+  function write(id: string, name: string, value: unknown): void {
+    const file = join(folder(id), name)
+    writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 2))
+    renameSync(`${file}.tmp`, file)
   }
 
   function saveReport(id: string, graded: Report): void {
@@ -54,9 +97,8 @@ export function openStore(dir: string): Store {
     const home = folder(id)
     writeReadable(id)
     writeFileSync(join(home, 'report.md'), reportMarkdown(graded))
-    // Last and in one step, since report.json is what marks a session as graded.
-    writeFileSync(join(home, 'report.json.tmp'), JSON.stringify(graded, null, 2))
-    renameSync(join(home, 'report.json.tmp'), join(home, 'report.json'))
+    // Last, since report.json is what marks a session as graded.
+    write(id, 'report.json', graded)
   }
 
   function writeReadable(id: string): void {
@@ -67,8 +109,13 @@ export function openStore(dir: string): Store {
     const last = new Map(all.filter((e) => e.type === 'code').map((e) => [join(code, e.path), e.text]))
     for (const [file, text] of last) {
       if (!file.startsWith(code + sep)) continue
-      mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, text)
+      try {
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, text)
+      } catch {
+        // Only a copy to look at. A name this system can't have, like aux.hpp on Windows, must not
+        // cost them the report.
+      }
     }
   }
 
@@ -81,18 +128,30 @@ export function openStore(dir: string): Store {
       .flatMap((id): SessionSummary[] => {
         const graded = report(id)
         if (graded) return [{ id, packTitle: graded.packTitle, date: graded.date, score: graded.score }]
-        const started = events(id).find((e) => e.type === 'started')
-        return started ? [{ id, packTitle: started.packId, date: started.date, score: null }] : []
+        const date = started(id)?.date
+        return date ? [{ id, packTitle: null, date, score: null }] : []
       })
   }
 
-  return { create, append, events, report, saveReport, list, folder }
+  return { create, append, events, started, report, saveReport, patterns, savePatterns, list, folder }
 }
 
-// Sorts by time and reads as one, like 2026-12-30_14-05-33_order-book.
-function create(packId: string): string {
+// Sessions from before December 31, 2026 say style where it now says persona, and Rude had another name.
+const RENAMED: Record<string, string> = { asshole: 'rude', Asshole: 'Rude' }
+function parse(json: string) {
+  const { styleId, styleName, ...rest } = JSON.parse(json)
+  return {
+    ...(styleId && { personaId: RENAMED[styleId] ?? styleId }),
+    ...(styleName && { personaName: RENAMED[styleName] ?? styleName }),
+    ...rest,
+  }
+}
+
+// Sorts by time and reads as one, like 2026-12-30_14-05-33. It goes to the window, so it doesn't say
+// which pack it was.
+function create(): string {
   const now = new Date()
   const [year, ...rest] = [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()]
   const [month, day, hour, minute, second] = rest.map((n) => String(n).padStart(2, '0'))
-  return `${year}-${month}-${day}_${hour}-${minute}-${second}_${packId}`
+  return `${year}-${month}-${day}_${hour}-${minute}-${second}`
 }

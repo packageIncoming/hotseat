@@ -1,6 +1,7 @@
 import type { ZodType } from 'zod'
 import type { Models, Prompt } from '../models/types.ts'
-import type { Pack, Stage, Style } from '../pack/schema.ts'
+import { hasCode, type Pack, type Stage } from '../pack/schema.ts'
+import type { Persona } from '../persona/persona.ts'
 import { activeCases } from '../run/runner.ts'
 import type { Files, Runner, RunResult, TestResult } from '../run/types.ts'
 import type { Ears, Mouth } from '../speech/types.ts'
@@ -16,12 +17,18 @@ import { messageOf, type Outcome, Utterance } from './utterance.ts'
 
 const TICK_MS = 250
 const SNAPSHOT_MS = 30_000
-// Speech recognition went quiet in the middle of an utterance and never finished it.
-const LOST_WORDS_MS = 4_000
+// Speech recognition went quiet in the middle of an utterance and never finished it. It finishes
+// real words within 1.5 s of silence, so what is left is a noise it took for a word.
+const LOST_WORDS_MS = 2_000
 // This much typing after a question means they went back to work instead of answering.
 const BACK_TO_WORK_MS = 15_000
 // A question left hanging this long no longer keeps the interviewer quiet.
 const STALE_QUESTION_MS = 90_000
+// In a behavioral round. A story should be over by then, and someone who cuts in doesn't wait for it.
+const LONG_STORY_MS = 240_000
+const LONG_FOR_IMPATIENT_MS = 90_000
+// How often a story that is still being told is gone over, so that there is something to ask when it ends.
+const STORY_LOOK_MS = 45_000
 const MODEL_STALL_MS = 10_000
 const LOOK_LIMIT_MS = 120_000
 const LOOK_RETRY_MS = 15_000
@@ -34,7 +41,7 @@ const TIME_LINE = "We're at time, let's stop there."
 
 type Parts = {
   pack: Pack
-  style: Style
+  persona: Persona
   runner: Runner | null
   ears: Ears
   mouth: Mouth
@@ -83,7 +90,7 @@ export const createSession = (parts: Parts): SessionControls => new Session(part
 
 class Session implements SessionControls {
   #pack: Pack
-  #style: Style
+  #persona: Persona
   #runner: Runner | null
   #ears: Ears
   #mouth: Mouth
@@ -161,7 +168,7 @@ class Session implements SessionControls {
 
   constructor(parts: Parts) {
     this.#pack = parts.pack
-    this.#style = parts.style
+    this.#persona = parts.persona
     this.#runner = parts.runner
     this.#ears = parts.ears
     this.#mouth = parts.mouth
@@ -169,7 +176,7 @@ class Session implements SessionControls {
     this.#clock = parts.clock ?? systemClock
     this.#onUpdate = parts.onUpdate
     this.#onEvent = parts.onEvent
-    this.#speakerSystem = prompts.speakerSystem(parts.pack, parts.style)
+    this.#speakerSystem = prompts.speakerSystem(parts.pack, parts.persona)
     this.#readerSystem = prompts.readerSystem(parts.pack)
     for (const [path, text] of Object.entries(parts.pack.files)) {
       const file = toFile(text, 'interviewer')
@@ -185,7 +192,7 @@ class Session implements SessionControls {
     const { id, hash, meta } = this.#pack
     const now = this.#clock.now()
     this.#startedAt = this.#lastHeardAt = this.#lastSpokeAt = this.#savedAt = this.#lastLookAt = now
-    this.#event({ type: 'started', packId: id, packHash: hash, styleId: this.#style.id, date: new Date(now).toISOString() })
+    this.#event({ type: 'started', packId: id, packHash: hash, personaId: this.#persona.id, date: new Date(now).toISOString() })
     this.#update({ type: 'started', startedAt: now, minutes: meta.minutes, files: this.#texts(), open: meta.code?.open ?? null })
     this.#speakerHistory.push({ role: 'user', content: '(The interview begins.)' })
     this.#readerHistory.push({
@@ -308,7 +315,7 @@ class Session implements SessionControls {
         this.#look()
       }
       const typing = now - this.#lastTypedAt < TYPING_MS
-      if (this.#style.cuts_in && typing && this.#changed() && now - this.#lastLookAt >= this.#gapMs()) this.#look()
+      if (this.#persona.cuts_in && typing && this.#changed() && now - this.#lastLookAt >= this.#gapMs()) this.#look()
     }
     this.#pump()
   }
@@ -335,7 +342,7 @@ class Session implements SessionControls {
   // In a conversation, and after the question that ends a stage, it is the interviewer's turn once
   // they stop. If their answer was taken for thinking out loud, both would wait for each other.
   #leftHanging(): boolean {
-    const turnTaking = this.#pack.meta.type === 'technical' || this.#question?.endsStage
+    const turnTaking = !hasCode(this.#pack.meta.type) || this.#question?.endsStage
     return Boolean(turnTaking) && this.#unanswered.length > 0 && this.#idleMs() >= this.#pauseMs()
   }
 
@@ -349,8 +356,8 @@ class Session implements SessionControls {
     const mayTry = ready && now >= this.#nextChanceAt
     const why = this.#overdue === 'yes' && mayTry ? 'over' : this.#justLooked ? 'look' : idle && mayTry ? 'pause' : null
     const allowed = this.#mayInterject()
-    // Only a style that cuts in holds on to a thought until it can say it.
-    if (allowed || !this.#style.cuts_in) this.#justLooked = false
+    // Only someone who cuts in holds on to a thought until it can say it.
+    if (allowed || !this.#persona.cuts_in) this.#justLooked = false
     if (why && allowed) this.#background(() => this.#speakUp(why))
   }
 
@@ -371,7 +378,7 @@ class Session implements SessionControls {
 
     this.#event({ type: 'stage_started', stageId: stage.id })
     if (this.#pack.meta.statement === 'shown' && stage.statement)
-      this.#update({ type: 'statement', stageId: stage.id, title: stage.title, markdown: stage.statement })
+      this.#update({ type: 'statement', markdown: stage.statement })
     this.#tellBoth(prompts.stageBrief(this.#pack, stage, index))
     this.#steps.unshift({ kind: 'line', text: stage.say, from: 'stage' })
     this.#pump()
@@ -435,7 +442,7 @@ class Session implements SessionControls {
     const failed = counted.filter((c) => c.status === 'fail')
     if (tests.built && !failed.length) return this.#completeStage(counted.length ? 'passed' : 'untested')
 
-    const how = this.#style.broken_done
+    const how = this.#persona.broken_done
     if (how === 'accept') {
       this.#letGo.push({ stage: this.#stage().title, failures: tests.built ? failed.map((c) => c.try) : ['It does not compile.'] })
       // It was accepted without a word, so nothing already known about it may slip out later.
@@ -447,7 +454,7 @@ class Session implements SessionControls {
       }
       return this.#completeStage('broken')
     }
-    if (this.#sentBack >= this.#style.send_backs) return this.#completeStage('broken')
+    if (this.#sentBack >= this.#persona.send_backs) return this.#completeStage('broken')
 
     this.#sentBack++
     this.#check = null
@@ -528,7 +535,7 @@ class Session implements SessionControls {
     if (words && words !== this.#partial) this.#lastWordAt = this.#lastHeardAt
     this.#partial = words
     this.#update({ type: 'hearing', text })
-    this.#makeRoom(this.#partial)
+    this.#makeRoom(this.#partial, false)
   }
 
   #heard(text: string): void {
@@ -541,20 +548,23 @@ class Session implements SessionControls {
     this.#partial = ''
     this.#update({ type: 'hearing', text: '' })
     if (words) {
-      this.#makeRoom(words)
+      this.#makeRoom(words, true)
       this.#news++
       this.#recordCandidate(words, false)
       this.#waiting.push(words)
+      const unread = this.#clock.now() - this.#lastLookAt
+      if (this.#pack.meta.type === 'behavioral' && !this.#looking && unread >= STORY_LOOK_MS) this.#look()
     }
     this.#pump()
   }
 
-  // Stops talking when they talk. One word on its own is often just "yeah", but it is enough to
-  // hold back something that hasn't made a sound yet. That gets worked out again afterwards.
-  #makeRoom(words: string): void {
+  // Stops talking when they talk. One word on its own is often just "yeah", or a noise that comes to
+  // nothing. Before the first sound it only holds the reply back, and the reply is worked out again
+  // if it turns out to be something they said.
+  #makeRoom(words: string, finished: boolean): void {
     const utterance = this.#utterance
     if (!words || !utterance || utterance.options.uninterruptible) return
-    if (utterance.audioAt === null || words.split(/\s+/).length >= 2) utterance.interrupt()
+    if (words.split(/\s+/).length >= 2 || (finished && utterance.audioAt === null)) utterance.interrupt()
   }
 
   // ---- Speaking
@@ -571,6 +581,7 @@ class Session implements SessionControls {
         // Every time, since what they would have heard is now only on screen.
         problem: (message) => this.#problem(message, true),
         onSound: () => this.#setState('speaking'),
+        talking: () => this.#talking(),
       },
     )
     return this.#utterance
@@ -586,7 +597,7 @@ class Session implements SessionControls {
     const outcome = utterance.conclude()
     if (utterance.recorded) return outcome
     utterance.recorded = true
-    const { id, at, audioAt, options } = utterance
+    const { id, at, audioAt, options, askedAt, wordedAt, voicedAt } = utterance
     if (outcome.heard) {
       this.#event({
         at,
@@ -596,7 +607,11 @@ class Session implements SessionControls {
         text: outcome.heard,
         unprompted: options.unprompted,
         cutShort: outcome.cut,
-        ...(options.answers !== null && audioAt !== null && { waitedMs: audioAt - options.answers }),
+        ...(options.answers !== null &&
+          audioAt !== null && {
+            waitedMs: audioAt - options.answers,
+            waits: { asked: askedAt - options.answers, worded: wordedAt - options.answers, voiced: voicedAt - options.answers },
+          }),
       })
       this.#lastSpokeAt = this.#clock.now()
       this.#unanswered = []
@@ -631,7 +646,7 @@ class Session implements SessionControls {
       if (rest && (step.from === 'opening' || step.from === 'stage'))
         this.#postpone({ ...step, text: step.text.trim().slice(startOfLastSentence(heard)) })
       if (step.from === 'check') this.#ask(step.text, true)
-      else if (step.from === 'stage' && this.#pack.meta.type === 'technical') this.#ask(step.text)
+      else if (step.from === 'stage' && !hasCode(this.#pack.meta.type)) this.#ask(step.text)
       else this.#askIfQuestion({ heard, rest, cut })
     }
     this.#release(utterance)
@@ -641,8 +656,11 @@ class Session implements SessionControls {
   async #reply(quiet = false): Promise<void> {
     const lines = quiet ? this.#unanswered.splice(0) : [...this.#waiting]
     const quietSeconds = quiet ? Math.round(this.#idleMs() / 1000) : null
-    const utterance = this.#begin({ answers: quiet ? null : this.#lastWordAt })
+    // Whoever goes on for too long doesn't leave a gap to speak in.
+    const utterance = this.#begin({ answers: quiet ? null : this.#lastWordAt, uninterruptible: this.#goesOn() })
     utterance.warmUp()
+    // Deciding whether that was meant for it is thinking too, not listening.
+    if (!quiet) this.#setState('thinking')
     const answer = await this.#consult(utterance, { kind: 'heard', lines, quietSeconds })
     if (!answer) return this.#release(utterance)
 
@@ -714,7 +732,7 @@ class Session implements SessionControls {
   // Asks the speaker model what to do. When it has something to say, the words keep arriving in
   // utterance.words after this returns. Null means they started talking first.
   async #consult(utterance: Utterance, occasion: prompts.Occasion): Promise<Answer | null> {
-    const now = prompts.speakerTurn(this.#pack, this.#style, this.#situation(), occasion)
+    const now = prompts.speakerTurn(this.#pack, this.#persona, this.#situation(), occasion)
     const prompt: Prompt = { system: this.#speakerSystem, messages: [...this.#speakerHistory, { role: 'user', content: now }] }
     const allowed = prompts.kindsFor(this.#pack, occasion)
 
@@ -731,6 +749,7 @@ class Session implements SessionControls {
 
     for (let attempt = 1; ; attempt++) {
       const quit = new AbortController()
+      utterance.askedAt = this.#clock.now()
       try {
         const answer = await Promise.race([read(quit), utterance.stopped])
         return utterance.signal.aborted ? null : answer
@@ -743,7 +762,8 @@ class Session implements SessionControls {
   }
 
   // Waits for the first word, then lets the rest come in while the voice is already going.
-  async #collect({ words, signal }: Utterance, source: AsyncIterable<string>): Promise<boolean> {
+  async #collect(utterance: Utterance, source: AsyncIterable<string>): Promise<boolean> {
+    const { words, signal } = utterance
     const incoming = source[Symbol.asyncIterator]()
     let first = ''
     while (!first.trim()) {
@@ -751,6 +771,7 @@ class Session implements SessionControls {
       if (next.done) return false
       first += next.value
     }
+    utterance.wordedAt = this.#clock.now()
     words.add(first.trimStart())
     this.#background(async () => {
       try {
@@ -785,10 +806,12 @@ class Session implements SessionControls {
     if (answer.kind === 'answered' && this.#question) {
       if (this.#question.endsStage && this.#check) this.#check.answered = this.#checkAnswered = true
       // With no code to go by, their answers are what there is to look at.
-      else if (this.#pack.meta.type === 'technical') this.#look()
+      else if (!hasCode(this.#pack.meta.type)) this.#look()
       this.#question = null
     }
     if (spoken && !this.#check) this.#askIfQuestion(spoken)
+    // Nothing more to ask about this story. Without this, both would wait for the other.
+    if (this.#pack.meta.type === 'behavioral' && answer.kind === 'answered' && !spoken?.cut && !this.#question) this.#startCheck()
   }
 
   #ask(text: string, endsStage = false): void {
@@ -798,7 +821,8 @@ class Session implements SessionControls {
   // People often answer before a question is all the way out, so one that was cut off still counts.
   #askIfQuestion({ heard, rest, cut }: Outcome): void {
     const broken = cut && !/[.!?]$/.test(heard) ? (/^[^.!?\n]*[.!?]?/.exec(rest)?.[0] ?? '') : ''
-    const asked = `${heard} ${broken}`.match(/[^.!?\n]*\?/g)?.at(-1)?.trim()
+    // Not every language that a character may speak has the same question mark.
+    const asked = `${heard} ${broken}`.match(/[^.!?。！？؟\n]*[?？؟]/g)?.at(-1)?.trim()
     if (asked) this.#ask(asked)
   }
 
@@ -942,6 +966,7 @@ class Session implements SessionControls {
         text: this.#question.text,
         secondsAgo: secondsSince(this.#question.askedAt),
         endsStage: this.#question.endsStage,
+        goesOn: this.#goesOn(),
       },
       stillToSay: next?.kind === 'line' ? next.text : null,
       letGo: this.#letGo.map(({ stage }) => stage),
@@ -985,17 +1010,23 @@ class Session implements SessionControls {
 
   #stage = (): Stage => this.#pack.stages[this.#stageIndex]!
   #minute = () => Math.floor((this.#clock.now() - this.#startedAt) / 60_000)
-  #pauseMs = () => this.#style.pause_seconds * this.#pack.meta.pace * 1000
-  #gapMs = () => this.#style.gap_seconds * this.#pack.meta.pace * 1000
+  #pauseMs = () => this.#persona.pause_seconds * this.#pack.meta.pace * 1000
+  #gapMs = () => this.#persona.gap_seconds * this.#pack.meta.pace * 1000
   #changed = () => this.#seenNews !== this.#news
   #talking = () => this.#partial !== '' && this.#clock.now() - this.#lastHeardAt < LOST_WORDS_MS
   #texts = (): Files => Object.fromEntries([...this.#files].map(([path, file]) => [path, textOf(file)]))
   #idleMs = () =>
     this.#clock.now() - Math.max(this.#lastTypedAt, this.#lastHeardAt, this.#lastSpokeAt, this.#runEndedAt)
 
+  #goesOn(): boolean {
+    if (this.#pack.meta.type !== 'behavioral' || !this.#question) return false
+    const enough = this.#persona.cuts_in ? LONG_FOR_IMPATIENT_MS : LONG_STORY_MS
+    return this.#clock.now() - this.#question.askedAt >= enough
+  }
+
   #mayInterject(): boolean {
     if (this.#writing) return false
-    return mayInterject(this.#style, this.#pack.meta.pace, {
+    return mayInterject(this.#persona, this.#pack.meta.pace, {
       now: this.#clock.now(),
       lastSpokeAt: this.#lastSpokeAt,
       lastTypedAt: this.#lastTypedAt,
