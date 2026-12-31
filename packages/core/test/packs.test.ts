@@ -139,16 +139,20 @@ test('the candidate cannot replace the hidden tests', async () => {
   expect(cases.find((c) => c.name === 'word')?.status).toBe('fail')
 })
 
-test('code that ends the program before a test could check anything passes nothing', async () => {
-  const strict = 'case $1 in no_such_case) exit 2 ;; esac\n. ./answer.sh\n[ "$(answer "$1")" = "$1" ]\n'
-  const reference = 'answer() { echo "$1"; }\n'
-  const pack = await loaded({ ...good(), 'tests/run.sh': `. ./answer.sh\n${strict}`, 'reference/first/answer.sh': reference, 'reference/second/answer.sh': reference })
+test('code that ends the program before a test is over passes nothing', async () => {
+  const right = 'export const answer = (text) => text\n'
+  const pack = await loaded({
+    ...good(),
+    'pack.yaml': { ...good()['pack.yaml'], tests: { build: 'true', run: 'node tests/run.mjs {case}' } },
+    'tests/run.mjs': "import { answer } from '../answer.mjs'\nconst [, , want] = process.argv\nif (answer(want) !== want) process.exit(1)\nif (want === 'old_rule') process.exit(0)\n",
+    'reference/first/answer.mjs': right,
+  })
   const runner = await createRunner(pack, createShell())
-  const { cases } = await runner.test({ 'answer.sh': 'echo hello\nexit\n' }, 'first', new Set())
-  const { cases: honest } = await runner.test({ 'answer.sh': reference }, 'first', new Set())
+  const statuses = async (code: string) => (await runner.test({ 'answer.mjs': code }, 'first', new Set())).cases.map((c) => c.status)
+  expect(await statuses('export const answer = () => process.exit(0)\n')).toEqual(['fail', 'skipped', 'fail'])
+  // One of them comes to the end of the test, the other to an exit in it.
+  expect(await statuses(right)).toEqual(['pass', 'skipped', 'pass'])
   await runner.dispose()
-  expect(cases.map((c) => c.status)).toEqual(['fail', 'skipped', 'fail'])
-  expect(honest.map((c) => c.status)).toEqual(['pass', 'skipped', 'pass'])
 })
 
 test('a program that writes over its own files does not change what the next run builds', async () => {

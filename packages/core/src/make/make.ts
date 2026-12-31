@@ -51,9 +51,12 @@ export function createWriter({ request, models, shell, onStep, signal }: MakeOpt
   const draft: Draft = new Map()
   const messages: Prompt['messages'] = []
   const refused: string[] = []
-  // Only the commands that make and remove the build folder have no folder of their own to run in.
-  // Those still have to work after a stop.
-  const stoppable: Shell = { exec: (command, how) => shell.exec(command, how?.cwd ? { ...how, signal } : how) }
+  const stoppable: Shell = {
+    async exec(command, how) {
+      signal.throwIfAborted()
+      return shell.exec(command, { ...how, signal: how?.signal ? AbortSignal.any([how.signal, signal]) : signal })
+    },
+  }
 
   async function send(text: string): Promise<void> {
     if (messages.length / 2 >= MOST_REPLIES) {

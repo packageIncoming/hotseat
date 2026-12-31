@@ -25,11 +25,17 @@ export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 // the app died, the command and everything it started is killed.
 // Go and Rust are put on the PATH by a profile, which only a login shell reads. WSL and an app that
 // was started from an icon don't.
-// The command closes fds 3 and 4 itself. As redirections on its bash they make bash 3.2, the one on
-// every Mac, free the same buffer twice and crash. It also sends its own errors to stdout, so what
-// bash says before it starts, such as that LC_ALL is a locale it doesn't have, isn't in the output.
-// Killing its group misses what moved to a group of its own, so the rest is found by a mark in its
-// environment. A Mac can't be asked for that, and there grep finds nothing.
+// The command runs in a box where Linux allows one: its own numbering of processes, which ends with
+// everything in it, or else a cgroup, which Ubuntu 24.04 lets an app have that was started from the
+// desktop. On a Mac what moved out of the command's group is found by a mark in its environment, or
+// by the folder it's in, since a program can write over the first. It is frozen before it's killed,
+// so that it can't go on making more of itself, and it runs out of room for that, because the
+// command may have fewer processes than this script.
+// bash prints things before it starts, such as that LC_ALL is a locale it doesn't have, so stderr
+// only joins the output after that. The bash around it stays, since a program that is the first
+// process of its box doesn't get its own signals.
+// fds 3 and 4 are closed inside. As redirections on its bash they make bash 3.2, the one on every
+// Mac, free the same buffer twice and crash.
 // If the memory runs out, Linux ends what has 1000 there before anything else, such as this app.
 function script(command: string, options: ExecOptions, inputSize: number): string {
   const limit = options.timeoutSeconds === undefined ? null : Math.ceil(options.timeoutSeconds)
@@ -44,28 +50,63 @@ ${options.cwd ? `{ mkdir -p ${quote(options.cwd)} && cd ${quote(options.cwd)}; }
 in=/dev/null
 ${inputSize > 0 ? `in=$(mktemp) && head -c ${inputSize} <&3 > "$in"` : ''}
 ${env.join('\n')}
-export HOTSEAT_RUN=${randomUUID()}
+box=(unshare --user --map-current-user --pid --mount-proc --fork --kill-child)
+group=
+if ! "\${box[@]}" true; then
+  box=()
+  group=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)/hotseat-$$
+  [ -w "\${group%/*}/cgroup.kill" ] && mkdir "$group" || group=
+fi
+mark=${randomUUID()}
+most=$(( $( { ls -d /proc/[0-9]*/task/* || ps -axo pid=; } | wc -l) + 1000 ))
+${options.cwd ? 'work=$PWD' : ''}
+strays() {
+  if [ -d /proc/self ]; then
+    grep -lzxF "HOTSEAT_RUN=$mark" /proc/[0-9]*/environ
+    [ "$work" ] && find /proc/[0-9]*/cwd -maxdepth 0 '(' -lname "$work" -o -lname "$work/*" ')'
+  else
+    ps -axEwwo pid=,command= | grep "[H]OTSEAT_RUN=$mark"
+    [ "$work" ] && lsof -a -u "$UID" -d cwd -Fpn | awk -v work="n$work/" '/^p/ { pid = $0 } index($0 "/", work) == 1 { print pid }'
+  fi | sed 's/^[^0-9]*\\([0-9]*\\).*/\\1/'
+}
+stop() {
+  [ "$group" ] && echo 1 > "$group/cgroup.kill"
+  kill -9 -- -$job
+  if [ "\${#box[@]}" = 0 ] && [ ! "$group" ]; then
+    for how in STOP STOP STOP STOP STOP KILL KILL; do
+      rest=$(strays)
+      [ "$rest" ] || break
+      kill -$how $rest
+    done
+  fi
+}
+clean() {
+  [ "$group" ] && { sleep 0.1; rmdir "$group"; }
+  [ "$in" = /dev/null ] || rm -f "$in"
+  ${options.lastly ?? ''}
+}
 set -m
-bash -c ${quote(`exec 2>&1 3<&- 4>&-
-{ echo 1000 > /proc/self/oom_score_adj; } 2> /dev/null
-${command}`)} < "$in" &
+HOTSEAT_RUN=$mark "\${box[@]}" bash -c ${quote(`exec 3<&- 4>&-
+[ "$2" ] && echo 0 > "$2/cgroup.procs"
+echo 1000 > /proc/self/oom_score_adj
+ulimit -u "$1" || ulimit -u $(( $(ulimit -u) - 100 ))
+bash -c "$0"
+exit $?`)} ${quote(`exec 2>&1\n${command}`)} "$most" "$group" < "$in" &
 job=$!
+cd /
 {
   began=$SECONDS
   read -r ${limit === null ? '' : `-t ${limit}`} _ <&3
   ${limit === null ? '' : `[ $((SECONDS - began)) -ge ${limit} ] && echo hotseat-timeout >&4`}
-  kill -9 -- -$job
+  stop
+  kill -0 $$ || clean
 } &
 watch=$!
 wait $job
 code=$?
-kill -9 -- -$watch -$job
-for _ in 1 2 3 4 5 6 7 8 9; do
-  rest=$(grep -lzxF "HOTSEAT_RUN=$HOTSEAT_RUN" /proc/[0-9]*/environ)
-  [ "$rest" ] || break
-  kill -9 \${rest//[!0-9]/ }
-done
-[ "$in" = /dev/null ] || rm -f "$in"
+kill -9 -- -$watch
+stop
+clean
 echo "hotseat-exit $code" >&4
 exit
 }
@@ -109,11 +150,11 @@ function exec(command: string, options: ExecOptions): Promise<ExecResult> {
       settle(() => reject(new Error(`${name} did not start within a minute. ${said()}`.trim())))
     }, START_LIMIT_MS)
 
-    // Closing stdin ends the command. The timer covers a process that escaped and still holds a pipe.
+    // Closing stdin ends the command. Nobody has to wait while the script is still cleaning up after it.
     const finish = () => {
       child.stdin.end()
       finishing ??= setTimeout(() => {
-        child.kill()
+        setTimeout(() => child.kill(), 30_000).unref()
         done()
       }, 2000)
     }

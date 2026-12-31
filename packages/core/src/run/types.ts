@@ -4,11 +4,14 @@ export type Shell = {
 }
 
 export type ExecOptions = {
+  // Made if it isn't there. Starts at the home folder unless it's absolute.
   cwd?: string
   env?: Record<string, string>
   stdin?: string | Uint8Array
   timeoutSeconds?: number
   signal?: AbortSignal
+  // Runs when the command is over, however it ended, also when the app was killed.
+  lastly?: string
   onOutput?: (chunk: string) => void
 }
 

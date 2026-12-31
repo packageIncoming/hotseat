@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { join, posix } from 'node:path'
+import { languagesOf } from '../make/languages.ts'
 import type { Case, Pack } from '../pack/schema.ts'
 import { readTree } from '../pack/tree.ts'
+import { markEnds } from './ending.ts'
 import { quote } from './shell.ts'
 import { tar } from './tar.ts'
 import type { CaseResult, ExecResult, Files, Runner, RunResult, Shell, TestResult } from './types.ts'
@@ -13,12 +15,10 @@ const BUILD_SECONDS = 120
 const RUN_SECONDS = 30
 
 // More than any answer to an interview needs. Without it, an endless loop fills the memory or the
-// disk of the whole computer. Only C++ is held to the first one, by its sanitizer.
+// disk of the whole computer. C++ is held to the first one by its sanitizer, which needs far more
+// room than it uses, and the other languages by a limit on each process.
 const MEMORY_MB = 2048
 const FILE_KB = 256 * 1024
-
-// Not in any pack.
-const NO_CASE = 'no_such_case'
 
 const SIGNALS: Record<number, string> = {
   4: 'illegal instruction',
@@ -46,12 +46,21 @@ export async function createRunner(pack: Pack, shell: Shell): Promise<Runner> {
   if (!code) throw new Error('This pack has no code to run.')
   const hidden = await readTree(join(pack.dir, 'tests'))
 
-  // The app can't put its folder away when it crashes, so old ones go here.
-  const made = await shell.exec(
-    'mkdir -p ~/.cache/hotseat && cd ~/.cache/hotseat && { find . -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf {} + 2> /dev/null; mktemp -d "$PWD/XXXXXXXX"; }',
-  )
-  const home = made.output.trim()
-  if (made.code !== 0) throw new Error(`Could not make a folder to build in. ${home}`)
+  // Whatever happens to the app, its folder goes away with this command. Only the computer going down
+  // leaves one, which nobody touches any more, so it goes here.
+  const closing = new AbortController()
+  const going = new Set<Promise<unknown>>()
+  const folder = `.cache/hotseat/${randomUUID()}`
+  const home = await new Promise<string>((resolve, reject) => {
+    const keeper = shell.exec('pwd; find .. -mindepth 1 -maxdepth 1 -mmin +3 -exec rm -rf {} + 2> /dev/null\nwhile :; do touch .; sleep 60; done', {
+      cwd: folder,
+      signal: closing.signal,
+      lastly: `cd; for _ in 1 2 3 4 5; do rm -rf ${folder} && break; sleep 0.5; done`,
+      onOutput: (chunk) => resolve(chunk.trim()),
+    })
+    going.add(keeper)
+    keeper.then(({ output }) => reject(new Error(`Could not make a folder to build in. ${output.trim()}`)), reject)
+  })
 
   const env = {
     CXXFLAGS: code.cxxflags ?? CXXFLAGS,
@@ -62,32 +71,32 @@ export async function createRunner(pack: Pack, shell: Shell): Promise<Runner> {
     MallocNanoZone: '0',
   }
 
-  const closing = new AbortController()
-  const going = new Set<Promise<unknown>>()
+  const limits = `ulimit -f ${FILE_KB}${languagesOf(pack.meta).includes('cpp') ? '' : `; ulimit -d ${MEMORY_MB * 1024}`}`
   const exec: Shell['exec'] = (command, options) => {
     const signal = options?.signal ? AbortSignal.any([options.signal, closing.signal]) : closing.signal
-    const one = shell.exec(`mkdir -p "$TMPDIR" && ulimit -f ${FILE_KB} 2> /dev/null\n${command}`, { ...options, env, signal }).finally(() => going.delete(one))
+    const one = shell.exec(`mkdir -p "$TMPDIR"; { ${limits}; } 2> /dev/null\n${command}`, { ...options, env, signal }).finally(() => going.delete(one))
     going.add(one)
     return one
   }
 
   // Builds the hidden tests with these files and runs the named cases. Returns how each one went,
-  // and how the build went as +build.
+  // and how the build went as +build. Only a test that came to its own end has ended.
   async function attempt(files: Record<string, string | Buffer>, { build, run, timeout_seconds }: Tests, names: string[]) {
     const mark = `hotseat-${randomUUID()}`
     const own = Object.entries({ ...pack.files, ...files }).filter(([path]) => !inTests(path))
-    const theirs = [...hidden].map(([path, content]): [string, Buffer] => [`tests/${path}`, content])
+    const end = `${home}/${randomUUID()}`
+    const theirs = markEnds(hidden, end).map(([path, content]): [string, string | Buffer] => [`tests/${path}`, content])
     const runs = names.map((name) => ({ name, command: run.replaceAll('{case}', name) }))
-    const { output } = await exec(testScript(mark, build, timeout_seconds, runs), {
-      cwd: home,
+    const { output } = await exec(testScript(mark, end, build, timeout_seconds, runs), {
+      cwd: `${home}/test`,
       stdin: tar([...own, ...theirs]),
       timeoutSeconds: BUILD_SECONDS + runs.length * (timeout_seconds + 1) + 30,
     })
     const parts = new Map(
       output.split(`\n${mark} `).slice(1).map((part) => {
-        const [name = '', status, late] = part.split('\n', 1)[0]!.split(' ')
+        const [name = '', status, ...more] = part.split('\n', 1)[0]!.split(' ')
         const said = part.slice(part.indexOf('\n') + 1).trim()
-        return [name, { code: Number(status), late: late === 'late', said }]
+        return [name, { code: Number(status), late: more.includes('late'), ended: more.includes('ended'), said }]
       }),
     )
     // Not their code's fault, so it must not count as code that doesn't build.
@@ -95,13 +104,12 @@ export async function createRunner(pack: Pack, shell: Shell): Promise<Runner> {
     return parts
   }
 
-  // Whether the tests of this pack fail a case that doesn't exist, as they should.
-  let strict: Promise<boolean> | undefined
-  const isStrict = (tests: Tests, stageId: string) =>
-    (strict ??= readTree(join(pack.dir, 'reference', stageId)).then(async (solution) => {
-      const parts = await attempt(Object.fromEntries(solution), tests, [NO_CASE])
-      return parts.get('+build')!.code === 0 && parts.get(NO_CASE)?.code !== 0
-    }))
+  // Whether the end of this pack's tests can be seen at all. The pack's own solution comes to it.
+  let visible: Promise<boolean> | undefined
+  const endIsVisible = (tests: Tests, stageId: string, name: string) =>
+    (visible ??= readTree(join(pack.dir, 'reference', stageId)).then(
+      async (solution) => (await attempt(Object.fromEntries(solution), tests, [name])).get(name)?.ended ?? false,
+    ))
 
   return {
     async run(files, onOutput, signal) {
@@ -128,17 +136,14 @@ export async function createRunner(pack: Pack, shell: Shell): Promise<Runner> {
       const counted = cases.filter((one) => one.status !== 'skipped')
       if (!tests || counted.length === 0) return { built: true, buildOutput: '', cases }
 
-      const parts = await attempt(files, tests, [...counted.map((one) => one.name), NO_CASE])
+      const parts = await attempt(files, tests, counted.map((one) => one.name))
       const build = parts.get('+build')!
       const built = build.code === 0
-      // Code that ends the program while it loads, as sys.exit() at the end of a Python file does,
-      // passes every case, even one that doesn't exist.
-      const neverRan = built && parts.get(NO_CASE)?.code === 0 && (await isStrict(tests, stageId))
       for (const one of counted) {
         const part = parts.get(one.name)
         if (!built) one.detail = 'the code did not build with the tests'
         else if (!part) one.detail = 'the case never finished'
-        else if (part.code === 0 && neverRan) one.detail = 'the code ended the program before the test could check anything'
+        else if (part.code === 0 && !part.ended && (await endIsVisible(tests, stageId, one.name))) one.detail = 'the code ended the program before the test was over'
         else if (part.code === 0) one.status = 'pass'
         else one.detail = `${ending(part.code, part.late, tests.timeout_seconds)}\n${part.said}`.trim()
       }
@@ -149,7 +154,6 @@ export async function createRunner(pack: Pack, shell: Shell): Promise<Runner> {
     async dispose() {
       closing.abort()
       await Promise.allSettled(going)
-      await shell.exec(`rm -rf ${quote(home)}`)
     },
   }
 }
@@ -191,7 +195,7 @@ done && rm -rf "$new"`
 
 // One script for the build and every case, since each call into WSL is slow. Each case gets its
 // own process group, its own time limit and its own output file, so none can affect another.
-function testScript(mark: string, build: string, seconds: number, runs: { name: string; command: string }[]): string {
+function testScript(mark: string, end: string, build: string, seconds: number, runs: { name: string; command: string }[]): string {
   const cases = runs.map((one) => `step ${one.name} ${seconds} 3000 ${quote(one.command)}`)
   return `
 exec 2> /dev/null
@@ -203,7 +207,7 @@ tar -xmf - 2>&1 || exit 1
 set -m
 step() {
   local name=$1 seconds=$2 keep=$3 job watch code
-  rm -f "$late"
+  rm -rf "$late" ${quote(end)}
   bash -c "$4" < /dev/null > "$out" 2>&1 &
   job=$!
   { sleep "$seconds"; : > "$late"; kill -9 -- -$job; } > /dev/null &
@@ -211,7 +215,7 @@ step() {
   wait $job
   code=$?
   kill -9 -- -$watch -$job
-  printf '\\n%s %s %s %s\\n' ${mark} "$name" "$code" "$([ -e "$late" ] && echo late)"
+  printf '\\n%s %s %s %s\\n' ${mark} "$name" "$code" "$([ -e "$late" ] && printf 'late '; [ -e ${quote(end)} ] && echo ended)"
   if [ "$code" = 0 ] && [ "$name" != +build ]; then return 0; fi
   if [ "$(wc -c < "$out")" -gt "$keep" ]; then
     head -c $((keep / 2)) "$out"
