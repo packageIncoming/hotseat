@@ -46,7 +46,7 @@ import { readSettings } from './settings.ts'
 const AGAIN_MS = 1000
 const SAY_AFTER_MS = 4000
 
-type Active = { controls: SessionControls; close(): Promise<void> }
+type Active = { controls: SessionControls; started: boolean; close(): Promise<void> }
 
 let active: Active | null = null
 let opening: { cancelled: boolean; done: Promise<void> } | null = null
@@ -57,6 +57,8 @@ export const controls = () => active?.controls ?? null
 // What was being got ready is still finished, out of sight, and then put away.
 export async function cancelOpening() {
   if (opening) opening.cancelled = true
+  // It can have got ready in that very moment, and then nobody would ever start or end it.
+  else if (active && !active.started) await active.close()
 }
 
 export async function openInterview(
@@ -246,7 +248,7 @@ async function prepare(
       }
     },
   })
-  active = { controls: session, close }
+  active = { controls: session, started: false, close }
   const { type, statement, assistant = false } = pack.meta
   const card = { type, statement, assistant, own: Boolean(pack.own), persona: personaId === null ? null : { id: persona.id, name: persona.name } }
   return { ok: true, sessionId, card }
@@ -254,6 +256,7 @@ async function prepare(
 
 export async function startInterview() {
   if (!active) throw new Error('There is no interview to start.')
+  active.started = true
   const { controls, close } = active
   stayAwake('told otherwise')
   try {
