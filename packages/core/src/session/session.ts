@@ -522,7 +522,8 @@ class Session implements SessionControls {
     const now = this.#clock.now()
     const { minutes, pace } = this.#pack.meta
 
-    if (this.#partial && !this.#talking()) this.#leaveUnfinished(now - this.#lastWordAt >= UNFINISHED_WORDS_MS)
+    // Without a connection, the rest of it comes with everything else they say until it is back.
+    if (this.#partial && !this.#deaf && !this.#talking()) this.#leaveUnfinished(now - this.#lastWordAt >= UNFINISHED_WORDS_MS)
     if (!this.#waiting.length && !this.#steps.length && !this.#check?.answered) this.#pendingSince = null
     else this.#pendingSince ??= now
     if (this.#question && !this.#question.endsStage) {
@@ -857,6 +858,10 @@ class Session implements SessionControls {
   #heardLate(lines: LateLine[]): void {
     if (this.#ended) return
     const now = this.#clock.now() - this.#startedAt
+    // It starts with what they were in the middle of saying.
+    if (lines[0]) lines = [{ ...lines[0], text: after(this.#taken, lines[0].text) }, ...lines.slice(1)].filter(({ text }) => text)
+    this.#taken = this.#partial = ''
+    this.#update({ type: 'hearing', text: '' })
     this.#tellSpeaker('(The connection was gone for a while. What they said in that time comes now, all at once.)')
     // Its own voice is only in there from while it was still talking.
     const isEcho = ({ text, ago, spoken }: LateLine) => {
