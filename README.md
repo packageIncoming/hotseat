@@ -73,7 +73,7 @@ Hotseat is free. You pay Anthropic and ElevenLabs for what an interview uses. As
 | Anthropic | $2 to $7 | Reading your code, deciding what to ask, talking, and writing the report |
 | ElevenLabs | Under $1 | Hearing you and speaking |
 
-This is worked out from the prices on December 30, 2026 and how often the app calls each service. It goes up with longer code, more talking, and the Rude interviewer, which looks at your code more often. After your first interview, look at the usage page of both accounts to see what it really cost you.
+This is worked out from the prices on December 30, 2026 and how often the app calls each service. It goes up with longer code, more talking, and the Rude interviewer, which looks at your code more often. An hour of talking without a break with Rude could come to about $15. After your first interview, look at the usage page of both accounts to see what it really cost you.
 
 On the ElevenLabs side, a coding interview uses roughly 3,500 credits an hour, more when the interviewer talks more. The $6 Starter plan has 30,000 credits a month, so that's about 8 hours.
 
