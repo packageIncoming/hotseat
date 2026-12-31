@@ -120,3 +120,8 @@ const FIRST: Choices = { type: 'coding', statement: 'shown', pair: false, assist
 export const lastChoices = (): Choices => ({ ...FIRST, ...JSON.parse(localStorage.getItem('make-choices') ?? '{}') })
 
 export const rememberChoices = (choices: Choices) => localStorage.setItem('make-choices', JSON.stringify(choices))
+
+// Outlives the form, so that a look at another page or at the form for projects doesn't cost anyone what they wrote.
+let words = ''
+export const lastWords = () => words
+export const keepWords = (next: string) => void (words = next)

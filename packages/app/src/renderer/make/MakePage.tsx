@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { Making } from '../../shared/api.ts'
 import { Disc, Floor, Length, MyChair, Nav, Slab, Split, Title } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
-import { FROM_FILES_TAKES, TAKES, hasCode, kindIn, lastChoices, levelOf, rememberChoices, stepsFor } from './choices.ts'
+import { FROM_FILES_TAKES, TAKES, hasCode, keepWords, kindIn, lastChoices, lastWords, levelOf, rememberChoices, stepsFor } from './choices.ts'
 import { HalfBuilt } from './HalfBuilt.tsx'
 import { MakeForm } from './MakeForm.tsx'
 import { ProjectsForm } from './ProjectsForm.tsx'
@@ -35,7 +35,10 @@ function Current({ about, projects = false, onBack, onSit, making }: Props & { m
 
   if (now && !now.result) {
     const stop = () => {
-      if (!now.fromFiles) setStopped(now.request.about)
+      if (!now.fromFiles) {
+        setStopped(now.request.about)
+        keepWords(now.request.about)
+      }
       dismiss()
     }
     return <Waiting making={now} onStop={stop} onBack={onBack} />
@@ -62,7 +65,7 @@ function Current({ about, projects = false, onBack, onSit, making }: Props & { m
   }
   return (
     <MakeForm
-      text={(now?.fromFiles ? null : now?.request.about) ?? stopped ?? about ?? ''}
+      text={(now && !now.fromFiles ? lastWords() || now.request.about : null) ?? stopped ?? about ?? lastWords()}
       failure={failure}
       textFirst={about !== undefined}
       onProjects={() => setOwn(true)}

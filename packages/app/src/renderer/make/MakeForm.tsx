@@ -2,7 +2,7 @@ import type { Language, PackRequest } from '@hotseat/core'
 import { useEffect, useRef, useState } from 'react'
 import { Chair, Choices as Choice, Disc, Field, Floor, MyChair, Nav, Slab, Split, Title } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
-import { ASSISTANT, FORMATS, HINTS, LANGUAGES, LENGTHS, LEVELS, KINDS, PAIRING, TAKES, hasCode, lastChoices, levelOf, rememberChoices, type Choices } from './choices.ts'
+import { ASSISTANT, FORMATS, HINTS, LANGUAGES, LENGTHS, LEVELS, KINDS, PAIRING, TAKES, hasCode, keepWords, lastChoices, levelOf, rememberChoices, type Choices } from './choices.ts'
 import { Picture } from './Picture.tsx'
 
 function useForm(startText: string) {
@@ -25,6 +25,11 @@ function useForm(startText: string) {
     rememberChoices(next)
   }
 
+  function write(text: string) {
+    setAbout(text)
+    keepWords(text)
+  }
+
   const code = hasCode(choices.type)
   // Null until one that this computer has is picked.
   const language = installed?.length === 1 ? installed[0]! : (installed?.find((one) => one === choices.language) ?? null)
@@ -35,10 +40,10 @@ function useForm(startText: string) {
     const request: PackRequest = code
       ? { ...choices, language, about: about.trim() }
       : { ...choices, statement: 'spoken', pair: false, assistant: false, language: null, about: about.trim() }
-    await window.hotseat.make(request).catch((error) => setProblem(messageOf(error)))
+    await window.hotseat.make(request).then(() => keepWords(''), (error) => setProblem(messageOf(error)))
   }
 
-  return { choices, choose, about, setAbout, code, language, installed, languageProblem, lookForLanguages, missing, problem, submit }
+  return { choices, choose, about, write, code, language, installed, languageProblem, lookForLanguages, missing, problem, submit }
 }
 
 type Props = {
@@ -69,7 +74,7 @@ export function MakeForm({ text, failure, textFirst, onProjects }: Props) {
       hint={`${HINTS[choices.type]} You pick the interviewer later.`}
     >
       {(props) => (
-        <textarea {...props} ref={words} className={`${props.className} make-words`} value={form.about} onChange={(event) => form.setAbout(event.target.value)} />
+        <textarea {...props} ref={words} className={`${props.className} make-words`} value={form.about} onChange={(event) => form.write(event.target.value)} />
       )}
     </Field>
   )
