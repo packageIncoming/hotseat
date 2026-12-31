@@ -807,7 +807,7 @@ class Session implements SessionControls {
     if (this.#ended) return
     const now = this.#clock.now() - this.#startedAt
     this.#tellSpeaker('(The connection was gone for a while. What they said in that time comes now, all at once.)')
-    for (const { text, ago, spoken } of lines.filter(({ text }) => !this.#isEcho(text, true))) {
+    for (const { text, ago, spoken } of lines.filter(({ text, ago }) => !this.#isEcho(text, true, now - ago))) {
       this.#recordCandidate(text, false, now - ago, spoken.map(([was, letters]) => [now - was, letters]))
       this.#waiting.push(text)
     }
@@ -866,13 +866,12 @@ class Session implements SessionControls {
   // Its own voice can come back through the speakers, most of all at the start of a line. That is a run
   // of the words it was saying, that began while it said them. Two words that are only finished after
   // it stopped can just as well be the answer, as in "a vector" to "a map or a vector?".
-  #isEcho(text: string, finished = false): boolean {
+  #isEcho(text: string, finished = false, began = this.#spoken[0]?.[0] ?? this.#clock.now() - this.#startedAt): boolean {
     const heard = wordsIn(text)
     // Speech recognition can hear two lines as one.
     const [first, last = first] = this.#aloud
     if (!first || !last || !heard.length) return false
     const over = last.outcome !== null
-    const began = this.#spoken[0]?.[0] ?? this.#clock.now() - this.#startedAt
     if (began < first.at || (over && began > this.#lastSpokeAt - this.#startedAt)) return false
     if (finished && heard.length < (over ? 3 : 2)) return false
     // The last word may have come through only in part. Another word there makes it theirs, as in "an
