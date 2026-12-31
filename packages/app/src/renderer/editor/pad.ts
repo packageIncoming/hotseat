@@ -97,7 +97,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
 
   function changed(file: File, event: editor.IModelContentChangedEvent) {
     const who = hands
-    if (who !== 'interviewer') touchedAt = Date.now()
+    if (who !== 'interviewer') touchedAt = performance.now()
     const authors = event.isUndoing || event.isRedoing ? file.authorsAt.get(file.model.getAlternativeVersionId()) : undefined
     if (authors) restore(file, event.changes, authors)
     else for (const { range, text } of event.changes) report(file, { who, ...pick(range), text })
@@ -211,8 +211,8 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   function step() {
     if (!job) return
     // A word that is still being put together, as in Japanese, would land in whatever is on screen then.
-    if (composing) touchedAt = Date.now()
-    const quietIn = touchedAt + QUIET_MS - Date.now()
+    if (composing) touchedAt = performance.now()
+    const quietIn = touchedAt + QUIET_MS - performance.now()
     if (quietIn > 0) {
       job.waited = true
       timer = setTimeout(step, quietIn)
@@ -444,7 +444,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   }
 
   function touched() {
-    touchedAt = Date.now()
+    touchedAt = performance.now()
     if (!job?.started || job.waited) return
     job.file.model.pushStackElement()
     job.waited = true

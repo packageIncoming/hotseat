@@ -16,7 +16,7 @@ test('a dropped connection loses none of what was said, however long it takes to
     host: '127.0.0.1',
     verifyClient(_, answer) {
       const gone = connections === 1 && refused++ < 2
-      if (gone) vi.setSystemTime(Date.now() + 120_000)
+      if (gone) vi.advanceTimersByTime(120_000)
       answer(!gone, 503)
     },
   })
@@ -35,7 +35,7 @@ test('a dropped connection loses none of what was said, however long it takes to
     })
   })
 
-  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() })
+  vi.useFakeTimers({ toFake: ['performance'] })
   const finals: string[] = []
   const troubles: string[] = []
   const ears = createEars('key', `http://127.0.0.1:${(server.address() as AddressInfo).port}`)

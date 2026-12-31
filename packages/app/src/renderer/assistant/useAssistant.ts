@@ -53,8 +53,8 @@ export function useAssistant(pad: RefObject<Pad | null>) {
     ask: (text: string) => window.hotseat.session.ask(text),
     stop: () => window.hotseat.session.stopAssistant(),
     drafting() {
-      if (Date.now() - told.current < EVERY_MS) return
-      told.current = Date.now()
+      if (performance.now() - told.current < EVERY_MS) return
+      told.current = performance.now()
       window.hotseat.session.drafting()
     },
     show: (id: string) => pad.current?.showOffer(id),

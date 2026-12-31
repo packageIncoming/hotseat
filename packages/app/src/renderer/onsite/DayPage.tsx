@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { OnsiteCard } from '../../shared/onsite.ts'
 import { Chair, clock, Disc, Floor, Length, MyChair, Nav, Split, Title } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
@@ -44,10 +44,12 @@ function Break({ card, problem, onLonger, onStop, onRefused, onOpened }: BreakPr
   const { nextAt, rounds } = card
   const at = comingUp(card)
   const { kind, minutes } = rounds[at]!
-  const left = nextAt === null ? 0 : Math.max(0, nextAt - now)
+  // By a clock that nobody can set during the break.
+  const endsAt = useMemo(() => (nextAt === null ? null : performance.now() + nextAt - Date.now()), [card])
+  const left = endsAt === null ? 0 : Math.max(0, endsAt - now)
 
   const begin = () => void start(() => window.hotseat.onsite.next(card.id))
-  const due = nextAt !== null && now >= nextAt && now < nextAt + DUE_MS
+  const due = endsAt !== null && now >= endsAt && now < endsAt + DUE_MS
   const tried = useRef<number | null>(null)
   useEffect(() => {
     // Not over the head of someone who is just being asked if they want to stop.
@@ -130,9 +132,9 @@ function Break({ card, problem, onLonger, onStop, onRefused, onOpened }: BreakPr
 }
 
 function useNow() {
-  const [now, setNow] = useState(Date.now)
+  const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250)
+    const timer = setInterval(() => setNow(performance.now()), 250)
     return () => clearInterval(timer)
   }, [])
   return now

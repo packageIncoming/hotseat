@@ -23,7 +23,7 @@ export function useBoard(onDraw: (drawing: Drawing) => void) {
   }
 
   function send(board: Board, picture: string | null) {
-    told.current = { board, picture, at: Date.now() }
+    told.current = { board, picture, at: performance.now() }
     onDraw({ board, picture })
   }
 
@@ -63,7 +63,7 @@ export function useBoard(onDraw: (drawing: Drawing) => void) {
       tell()
     },
     stillAtIt() {
-      if (Date.now() - told.current.at >= STILL_AT_IT_MS) send(told.current.board, told.current.picture)
+      if (performance.now() - told.current.at >= STILL_AT_IT_MS) send(told.current.board, told.current.picture)
     },
     latest: () => now.current.board,
   }

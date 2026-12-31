@@ -66,15 +66,15 @@ function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () =
   let talking = false
 
   let readyAt: number | null = null
-  let troubleSince = Date.now()
+  let troubleSince = performance.now()
   let wait = 0
-  let heardAt = Date.now()
+  let heardAt = performance.now()
   let retryTimer: NodeJS.Timeout | undefined
   let catchUpTimer: NodeJS.Timeout | undefined
   let answerTimer: NodeJS.Timeout | undefined
 
   const fillTimer = setInterval(() => {
-    if (readyAt !== null && Date.now() - heardAt > FILL_AFTER_MS) hear(SILENCE)
+    if (readyAt !== null && performance.now() - heardAt > FILL_AFTER_MS) hear(SILENCE)
   }, FILL_AFTER_MS)
 
   function open() {
@@ -86,14 +86,14 @@ function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () =
     switch (message.message_type) {
       case 'session_started':
         clearTimeout(answerTimer)
-        readyAt = Date.now()
+        readyAt = performance.now()
         onStarted()
         return send()
       case 'partial_transcript':
         talking = hasWords(message.text)
         return events.onPartial(talking ? message.text : '')
       case 'committed_transcript':
-        while (sent > 0 && Date.now() - pieces[0]!.sentAt >= ON_ITS_WAY_MS) {
+        while (sent > 0 && performance.now() - pieces[0]!.sentAt >= ON_ITS_WAY_MS) {
           pieces.shift()
           sent--
         }
@@ -108,7 +108,7 @@ function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () =
   }
 
   function onFail(reason: Failure) {
-    const now = Date.now()
+    const now = performance.now()
     // A connection that held for a while means whatever was wrong before is over.
     if (readyAt !== null && now - readyAt > QUIET_ABOUT_MS) {
       troubleSince = now
@@ -129,7 +129,7 @@ function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () =
     if (readyAt === null || catchUpTimer) return
     for (let i = 0; i < CATCH_UP_PIECES && sent < pieces.length; i++) {
       const piece = pieces[sent++]!
-      piece.sentAt = Date.now()
+      piece.sentAt = performance.now()
       const { pcm } = piece
       link.send({
         message_type: 'input_audio_chunk',
@@ -145,7 +145,7 @@ function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () =
       }, PIECE_MS)
       return
     }
-    while (pieces.length > MOST_PIECES || (!talking && pieces.length > 0 && Date.now() - pieces[0]!.sentAt > ARRIVED_AFTER_MS)) {
+    while (pieces.length > MOST_PIECES || (!talking && pieces.length > 0 && performance.now() - pieces[0]!.sentAt > ARRIVED_AFTER_MS)) {
       pieces.shift()
       sent--
     }
@@ -153,7 +153,7 @@ function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () =
 
   function hear(pcm: Uint8Array) {
     if (over) return
-    heardAt = Date.now()
+    heardAt = performance.now()
     pieces.push({ pcm, sentAt: 0 })
     if (readyAt === null && pieces.length > MOST_PIECES) pieces.shift()
     send()
