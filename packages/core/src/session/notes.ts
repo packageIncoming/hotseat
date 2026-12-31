@@ -25,6 +25,8 @@ export const NoteListOnCode = z.object({
   notes: z.array(noteWith(['open', 'later', 'raised', 'gone']).extend({ lines: LinesReply.nullable() })),
   look_up: z.array(z.object({ read: z.string().nullable(), from: z.number().nullable(), search: z.string().nullable() })),
 })
+// For when a picture of the whiteboard goes along.
+export const withSketch = (list: typeof NoteList | typeof NoteListWithLater | typeof NoteListOnCode) => z.object({ ...list.shape, sketch: z.string() })
 export type Found = { notes: Note[]; look_up?: LookUp[] }
 
 // What doesn't fit the code may only be brought up with lines behind it that were really read.

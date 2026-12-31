@@ -13,6 +13,7 @@ import {
 import { join } from 'node:path'
 import type { Api, KeyName, Making } from '../shared/api.ts'
 import type { Reply } from '../shared/reply.ts'
+import { checkCalls } from './check.ts'
 import { askBeforeClosing } from './closing.ts'
 import * as interview from './interview.ts'
 import { keysAreSaved, lookForKeyring, readKey, saveKey } from './keys.ts'
@@ -91,7 +92,7 @@ const tell = (what: string, value: unknown) => {
 const tellMaking = (now: Making | null) => tell('making', now)
 const onUpdate = (update: SessionUpdate) => tell('update', update)
 
-type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode' | 'schedule' | 'onsite'> & { 'session.start': SessionControls['start'] }
+type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode' | 'schedule' | 'onsite' | 'check'> & { 'session.start': SessionControls['start'] }
 
 const calls: Calls = {
   packs: packEntries,
@@ -170,7 +171,7 @@ const schedule = scheduleCalls({ open: (choose, personaId, rematch) => interview
 const onsite = onsiteCalls({ onUpdate })
 const under = (place: string, inside: object) => Object.entries(inside).map(([name, call]) => [`${place}.${name}`, call] as const)
 
-for (const [name, call] of [...Object.entries(calls), ...under('leetcode', leetcode), ...under('schedule', schedule), ...under('onsite', onsite)]) {
+for (const [name, call] of [...Object.entries(calls), ...under('leetcode', leetcode), ...under('schedule', schedule), ...under('onsite', onsite), ...under('check', checkCalls(needKey))]) {
   ipcMain.handle(name, async (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<Reply> => {
     try {
       if (!isOurs(event.senderFrame?.url ?? '')) throw new Error('Not allowed.')

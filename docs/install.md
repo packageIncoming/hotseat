@@ -231,6 +231,7 @@ It builds the app for a few seconds, and then the Hotseat window opens. Leave th
    - Say something. Your chair should fill up with yellow. If not, pick another microphone.
    - Press **Play a test**. You should hear three soft notes. If not, turn the volume up or pick another speaker. If that doesn't help, see [I can't hear the interviewer](#i-cant-hear-the-interviewer).
    - Press **Continue**. You can do this check again at any time in Settings, under Sound.
+   - Before your first interview, open Settings, **Test everything**, and press the big button at the bottom right. It tries all that an interview needs with your real keys, in about a minute and for about 15 cents, and says what to do about anything that doesn't work.
 3. **Pick an interview and an interviewer.** The 15 minute coding one is a warm-up. **Direct** is a good first interviewer.
 4. Press **Start interview**. The first start of each interview can take a minute, because its own solutions are built and tested first.
 
@@ -335,6 +336,8 @@ Hotseat doesn't update itself. Download the new version and install it over the 
 To remove it, uninstall it like any other program. On a Mac, drag it from Applications to the Trash. On Ubuntu and Debian, run `sudo apt remove hotseat`. The rest is listed under [Remove](#remove).
 
 ## Troubleshooting
+
+Start with Settings, **Test everything**. It tries each thing by itself and names the one that doesn't work. **Copy the result** gives you the list as text, without your keys, to send to somebody who can help.
 
 ### I can't hear the interviewer
 

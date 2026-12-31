@@ -2,7 +2,7 @@ import type { Role } from '@hotseat/core'
 import { Field } from '../look/index.ts'
 import type { SectionProps } from './section.ts'
 
-const ROLES: { role: Role; label: string; does: string }[] = [
+export const ROLES: { role: Role; label: string; does: string }[] = [
   { role: 'background', label: 'Background', does: 'Watches your code and decides what is worth asking.' },
   { role: 'speaker', label: 'Speaker', does: 'Talks with you. A faster model answers sooner.' },
   { role: 'grader', label: 'Grader', does: 'Writes the report when the interview is over.' },

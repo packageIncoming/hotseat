@@ -12,7 +12,7 @@ export const PROJECTS_TITLE = 'Your projects'
 
 const said = z.string().min(1)
 const Claim = z.object({ quote: said, doubt: said, asks: z.array(said), knows: said, hollow: said, file: said })
-const Written = z.object({
+export const Written = z.object({
   // Set when the files have nothing to ask about.
   problem: z.string().nullable(),
   job: z.string().nullable(),

@@ -1,6 +1,6 @@
-export { loudness } from './level.ts'
+export { loudness, SPEECH } from './level.ts'
 export { startMic } from './mic.ts'
-export { createPlayer } from './player.ts'
+export { createPlayer, NOT_PLAYING, VOICE_RATE } from './player.ts'
 export { createRecorder } from './recorder.ts'
 export { FirstSoundCheck, SoundCheck } from './SoundCheck.tsx'
 export { useSound } from './useSound.ts'

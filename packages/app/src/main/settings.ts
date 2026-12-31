@@ -40,14 +40,25 @@ export async function makeFolders() {
 
 const ROOM = 50 * 1024 * 1024
 
-// Why an interview couldn't be saved, before anything is spent on it. Tried for real, since a folder can
-// be there and take no files.
-export async function whyNotSaved(folder: string): Promise<string | null> {
-  const why = await (async () => {
+// Tried for real, since a folder can be there and take no files.
+async function whyNoFiles(folder: string): Promise<string | null> {
+  try {
     await mkdir(folder, { recursive: true })
     await rmdir(await mkdtemp(join(folder, '.try-')))
     const { blocks, bavail, bsize } = await statfs(folder)
     return blocks > 0 && bavail * bsize < ROOM ? 'There is almost no room left on the disk. An hour takes up to 20 MB.' : null
-  })().catch(fileTrouble)
+  } catch (error) {
+    return fileTrouble(error)
+  }
+}
+
+export async function cantWrite(folder: string): Promise<string | null> {
+  const why = await whyNoFiles(folder)
+  return why && `Nothing can be saved in ${folder}. ${why}`
+}
+
+// Why an interview couldn't be saved, before anything is spent on it.
+export async function whyNotSaved(folder: string): Promise<string | null> {
+  const why = await whyNoFiles(folder)
   return why && `The interview couldn't be saved in ${folder}. ${why} You can also pick another folder in Settings.`
 }

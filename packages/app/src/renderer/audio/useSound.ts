@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { messageOf } from '../parts.tsx'
 import type { Settings } from '../../shared/api.ts'
 import { chime } from './chime.ts'
-import { loudness } from './level.ts'
+import { loudness, SPEECH } from './level.ts'
 import { startMic } from './mic.ts'
 import { createPlayer, NOT_PLAYING } from './player.ts'
 import { useTrouble } from './trouble.ts'
 
 export type SoundChoice = Pick<Settings, 'mic' | 'speaker'>
 
-const SPEECH = 0.35
 const QUIET_MS = 3000
 const RETRY_MS = 2000
 

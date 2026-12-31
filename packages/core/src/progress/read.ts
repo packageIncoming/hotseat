@@ -16,6 +16,22 @@ export function knownFrom({ weak, strong }: Pick<Progress, 'weak' | 'strong'>): 
   return [...weak, ...strong].map(({ name, kind, moments }) => ({ name, kind, line: moments[0]!.what }))
 }
 
+export const patternShape = (marks: string[], known: string[]) =>
+  z.object({
+    patterns: z.array(
+      z.object({
+        what: z.string(),
+        marks: z.array(z.enum(marks)),
+        outcome: z.enum(['slipped', 'handled']),
+        // The names themselves, since a wrong number in a list would go unnoticed. The model is held
+        // to them, but not every model keeps the capitals, so they aren't checked as an enum here.
+        known: known.length ? z.string().meta({ enum: known }).nullable() : z.null(),
+        new_name: z.string().nullable(),
+        kind: z.enum(['concept', 'habit']),
+      }),
+    ),
+  })
+
 export async function readPatterns({ report, known, models, signal }: {
   report: Report
   known: Known[]
@@ -26,20 +42,7 @@ export async function readPatterns({ report, known, models, signal }: {
   // Without a single quote there was no session to speak of, and nothing to learn from it.
   if (![...marks.values()].some((mark) => mark.evidence)) return { patterns: [] }
 
-  const schema = z.object({
-    patterns: z.array(
-      z.object({
-        what: z.string(),
-        marks: z.array(z.enum([...marks.keys()])),
-        outcome: z.enum(['slipped', 'handled']),
-        // The names themselves, since a wrong number in a list would go unnoticed. The model is held
-        // to them, but not every model keeps the capitals, so they aren't checked as an enum here.
-        known: known.length ? z.string().meta({ enum: known.map((k) => k.name) }).nullable() : z.null(),
-        new_name: z.string().nullable(),
-        kind: z.enum(['concept', 'habit']),
-      }),
-    ),
-  })
+  const schema = patternShape([...marks.keys()], known.map((k) => k.name))
   const prompt = reportPrompt(report, [...marks.values()], known)
   const reply = await models.json('grader', { system: READER, messages: [{ role: 'user', content: prompt }] }, schema, signal)
 

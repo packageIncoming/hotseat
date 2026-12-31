@@ -74,3 +74,23 @@
 .first-keys {
   max-width: 800px;
 }
+
+.tests {
+  display: grid;
+  gap: 16px;
+  margin-block: 24px;
+}
+
+.tests > li {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.tests .disc {
+  margin-top: 4px;
+}
+
+.tests h3 {
+  display: inline;
+}

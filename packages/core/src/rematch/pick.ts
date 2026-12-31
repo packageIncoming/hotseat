@@ -9,22 +9,25 @@ const MOST = 3
 // The list is sorted by what slips most and latest, so what is left out hardly matters any more.
 const LOOKED_AT = 12
 
-// Gives fewer than two, or none, when the interview can't test more of them.
-export async function pickTargets({ pack, weak, models }: { pack: Pack; weak: Topic[]; models: Models }): Promise<Target[]> {
-  const topics = weak.slice(0, LOOKED_AT)
-  if (!topics.length) return []
-
-  const schema = z.object({
+export const targetShape = (names: string[]) =>
+  z.object({
     targets: z.array(
       z.object({
         moment: z.string(),
         setup: z.string(),
         holding: z.string(),
         // Not checked as an enum, since not every model keeps the capitals.
-        name: z.string().meta({ enum: topics.map((t) => t.name) }),
+        name: z.string().meta({ enum: names }),
       }),
     ),
   })
+
+// Gives fewer than two, or none, when the interview can't test more of them.
+export async function pickTargets({ pack, weak, models }: { pack: Pack; weak: Topic[]; models: Models }): Promise<Target[]> {
+  const topics = weak.slice(0, LOOKED_AT)
+  if (!topics.length) return []
+
+  const schema = targetShape(topics.map((t) => t.name))
   const prompt = { system: PICKER, messages: [{ role: 'user' as const, content: pickPrompt(pack, topics) }] }
   const reply = await models.json('background', prompt, schema)
 

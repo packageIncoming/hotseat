@@ -15,10 +15,10 @@ const MOST_REPLIES = 12
 const MOST_WAITS = 20
 
 // `next` comes last because a list whose items end in long text tends to stop after the first one.
-const Reply = z.object({
+export const FilesReply = z.object({
   files: z.array(z.object({ path: z.string(), content: z.string().nullable(), next: z.string().nullable() })),
 })
-const Findings = z.object({ findings: z.array(z.object({ finding: z.string(), file: z.string() })) })
+export const Findings = z.object({ findings: z.array(z.object({ finding: z.string(), file: z.string() })) })
 
 export type MakeOptions = {
   request: PackRequest
@@ -63,7 +63,7 @@ export function createWriter({ request, models, shell, onStep, signal }: MakeOpt
       throw new Error(`It still had mistakes after ${MOST_REPLIES} rounds, so it was thrown away. Nothing was added. Try again, or ask for something smaller.`)
     }
     messages.push({ role: 'user', content: text })
-    const { files } = await steady(() => models.json('writer', { system, messages: [...messages] }, Reply, signal))
+    const { files } = await steady(() => models.json('writer', { system, messages: [...messages] }, FilesReply, signal))
     signal.throwIfAborted()
     messages.push({ role: 'assistant', content: JSON.stringify({ files }) })
     for (const { path, content } of files) {

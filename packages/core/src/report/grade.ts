@@ -106,15 +106,18 @@ function nothingToJudge(pack: Pack): Judged {
   }
 }
 
-async function judge(pack: Pack, reached: Stage[], events: SessionEvent[], models: Models): Promise<Judged> {
-  const schema = z.object({
-    areas: z.object(Object.fromEntries(pack.rubric.areas.map((a) => [a.id, AreaReply]))),
+export const replyShape = (areas: string[], ownCode: boolean) =>
+  z.object({
+    areas: z.object(Object.fromEntries(areas.map((id) => [id, AreaReply]))),
     bugs: z.array(BugReply),
-    ...(pack.own && { code: z.array(CodeReply) }),
+    ...(ownCode && { code: z.array(CodeReply) }),
     asked: z.array(z.string()),
     fix: z.string(),
     summary: z.string(),
   })
+
+async function judge(pack: Pack, reached: Stage[], events: SessionEvent[], models: Models): Promise<Judged> {
+  const schema = replyShape(pack.rubric.areas.map(({ id }) => id), Boolean(pack.own))
   const prompt: Prompt = {
     system: graderSystem(pack),
     messages: [{ role: 'user', content: sessionPrompt(pack, reached, events) }],

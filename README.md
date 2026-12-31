@@ -63,6 +63,8 @@ The fourth line checks that C++ code can be built and run. It should end with a 
 
 The first start asks for your two keys and checks your microphone and speakers. Then pick an interview and an interviewer, and press **Start interview**. The 15 minute coding one is a warm-up.
 
+To know that everything works before it counts, open Settings and press **Test everything**. In about a minute it tries your microphone, the voice, every model, your C++ compiler and the folders, and says what to do about anything that doesn't work. It costs about 15 cents.
+
 Something not working? Look it up in [Troubleshooting](docs/install.md#troubleshooting).
 
 ## What it costs

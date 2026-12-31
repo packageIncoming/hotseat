@@ -13,6 +13,7 @@ import type {
   SessionControls,
   SessionUpdate,
 } from '@hotseat/core'
+import type { CheckApi } from './check.ts'
 import type { Theme } from './theme.ts'
 import type { LeetcodeApi } from './leetcode.ts'
 import type { OnsiteApi, OnsiteCard } from './onsite.ts'
@@ -179,4 +180,5 @@ export type Api = {
   leetcode: LeetcodeApi
   schedule: ScheduleApi
   onsite: OnsiteApi
+  check: CheckApi
 }

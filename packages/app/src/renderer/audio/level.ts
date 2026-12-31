@@ -1,3 +1,6 @@
+// Where talking begins.
+export const SPEECH = 0.35
+
 // 0 to 1, on a curve where ordinary speech fills most of the meter.
 export function loudness(pcm: Uint8Array) {
   const samples = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.byteLength >> 1)

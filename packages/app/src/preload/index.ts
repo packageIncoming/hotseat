@@ -100,6 +100,14 @@ const api: Api = {
     stop: (id) => ask('onsite.stop', id),
     scorecard: (id, again) => ask('onsite.scorecard', id, again),
   },
+  check: {
+    hearing: (sample) => ask('check.hearing', sample),
+    role: (role) => ask('check.role', role),
+    code: () => ask('check.code'),
+    folders: () => ask('check.folders'),
+    stop: () => ask('check.stop'),
+    clean: (text) => ask('check.clean', text),
+  },
   schedule: {
     now: () => ask('schedule.now'),
     change: (change) => ask('schedule.change', change),

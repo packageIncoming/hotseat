@@ -50,7 +50,7 @@ function namesIn(metaData: string | null | undefined): string[] {
 const said = z.string().min(1)
 const Answers = z.array(z.object({ answer: said, about: said }))
 const Check = z.object({ ask: said, expect: said })
-const Notes = z.object({
+export const Notes = z.object({
   notes: said,
   best: said,
   edges: said,

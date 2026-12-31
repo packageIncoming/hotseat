@@ -32,20 +32,25 @@ export async function readDay({ onsite, rounds, missing = [], models }: {
   return { date: onsite.date, ...(strict && { scale: SCALE }), score: scoreOfDay(listed), rounds: listed, ...(missing.length > 0 && { missing }), ...whole }
 }
 
+export function dayShape(marks: string[]) {
+  const Found = z.object({ what: z.string(), marks: z.array(z.enum(marks)) })
+  return z.object({ repeated: z.array(Found), later: Found, fix: z.string() })
+}
+type Found = z.infer<ReturnType<typeof dayShape>>['later']
+
 async function readTogether(onsite: Onsite, graded: GradedRound[], missing: number[], models: Models): Promise<Pick<Scorecard, 'repeated' | 'later' | 'fix'>> {
   const rounds = graded.map((one) => ({ ...one, marks: marksIn(one.report).map((mark) => ({ ...mark, id: `${one.round}.${mark.id}` })) }))
   const marks = new Map(rounds.flatMap(({ round, marks }) => marks.map((mark) => [mark.id, { round, evidence: mark.evidence }])))
 
-  const Found = z.object({ what: z.string(), marks: z.array(z.enum([...marks.keys()])) })
   const reply = await models.json(
     'grader',
     { system: DAY_READER, messages: [{ role: 'user', content: dayPrompt(rounds, missing, onsite.rounds.length, onsite.breakMinutes) }] },
-    z.object({ repeated: z.array(Found), later: Found, fix: z.string() }),
+    dayShape([...marks.keys()]),
   )
 
   // Quotes are taken from the reports by their ids, so there is never one that isn't in them.
   const quotes = [...marks.values()].flatMap(({ evidence }) => evidence?.quote ?? [])
-  const finding = (found: z.infer<typeof Found>): Finding => {
+  const finding = (found: Found): Finding => {
     const shown = [...new Set(found.marks)].map((id) => marks.get(id)!).sort((a, b) => a.round - b.round)
     return {
       what: unquoteStrays(found.what, quotes),

@@ -10,6 +10,7 @@ import { Models, ModelsNow } from './Models.tsx'
 import { Recordings, RecordingsNow } from './Recordings.tsx'
 import type { Loaded, Section, SectionProps } from './section.ts'
 import { Sound, SoundNow } from './Sound.tsx'
+import { TestEverything, TestEverythingNow } from './TestEverything.tsx'
 import { Voice, VoiceNow } from './Voice.tsx'
 import './settings.css'
 
@@ -22,6 +23,7 @@ const SECTIONS: Section[] = [
   { name: 'Theme', Now: ThemeNow, Side: Themes },
   { name: 'Folders', Now: FoldersNow, Side: Folders },
   { name: 'LeetCode', Now: LeetcodeNow, Side: LeetcodeSettings },
+  { name: 'Test everything', Now: TestEverythingNow, Side: TestEverything },
 ]
 
 const LOADING = { value: null, problem: null }

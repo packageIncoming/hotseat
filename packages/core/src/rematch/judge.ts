@@ -17,6 +17,8 @@ const Reply = z.object({
 })
 type Reply = z.infer<typeof Reply>
 
+export const foundShape = (targets: number) => z.object(Object.fromEntries(Array.from({ length: targets }, (_, i) => [`p${i + 1}`, Reply])))
+
 // Comes after the report, which knows nothing about earlier sessions, and changes nothing in it.
 export async function judgeTargets({ targets, pack, report, events: saved, models }: {
   targets: Target[]
@@ -37,7 +39,7 @@ export async function judgeTargets({ targets, pack, report, events: saved, model
     messages: [{ role: 'user', content: judgePrompt(targets, report, sessionPrompt(pack, reached, events)) }],
     effort: 'medium',
   }
-  const schema = z.object(Object.fromEntries(targets.map((_, i) => [`p${i + 1}`, Reply])))
+  const schema = foundShape(targets.length)
   const texts = [...quotable.values()].map((e) => e.text)
 
   const check = (reply: Record<string, Reply>) => {

@@ -38,7 +38,7 @@ const mapOf = ({ files, by }: ReturnType<typeof allCode>) =>
     .map(([path, text]) => `${path}, ${linesIn(text).length} lines${by[path] ? `, mostly by ${by[path]}` : ''}`)
     .join('\n')
 
-const Picked = z.object({ files: z.array(z.string()) })
+export const Picked = z.object({ files: z.array(z.string()) })
 
 const PICKER = `You prepare an interviewer who asks somebody about their own code. You can't read all of it, so first you pick what to read, from a list of files, their resume, and what they want to be asked about.
 

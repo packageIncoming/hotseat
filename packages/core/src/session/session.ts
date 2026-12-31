@@ -1,4 +1,4 @@
-import { z, type ZodType } from 'zod'
+import type { ZodType } from 'zod'
 import type { Models, Prompt } from '../models/types.ts'
 import { hasCode, type Pack, type Stage } from '../pack/schema.ts'
 import type { Persona } from '../persona/persona.ts'
@@ -15,7 +15,7 @@ import { type Kind, readReply } from './directive.ts'
 import { mayInterject, mayType, TYPING_MS } from './gate.ts'
 import { codeAt, isThere, lookUp } from '../repo/lines.ts'
 import type { Lines } from '../repo/types.ts'
-import { backedByCode, type Found, mergeNotes, NoteList, NoteListOnCode, NoteListWithLater } from './notes.ts'
+import { backedByCode, type Found, mergeNotes, NoteList, NoteListOnCode, NoteListWithLater, withSketch } from './notes.ts'
 import { LineEdit, placeEdit } from './placing.ts'
 import * as prompts from './prompts.ts'
 import { hearMore, type Spoken } from './spoken.ts'
@@ -1347,8 +1347,7 @@ class Session implements SessionControls {
     const strokes = JSON.stringify(strokesOf(this.#board))
     const picture = strokes === this.#sketch.of ? null : this.#picture
     if (!picture) return this.#read<Found>(this.#lookPrompt(false), this.#noteList, LOOK_LIMIT_MS, quit)
-    const withSketch = z.object({ ...this.#noteList.shape, sketch: z.string() })
-    const { sketch, ...found } = await this.#read<Found & { sketch: string }>(this.#lookPrompt(true), withSketch, LOOK_LIMIT_MS, quit, picture)
+    const { sketch, ...found } = await this.#read<Found & { sketch: string }>(this.#lookPrompt(true), withSketch(this.#noteList), LOOK_LIMIT_MS, quit, picture)
     quit.signal.throwIfAborted()
     this.#sketch = { text: sketch.trim(), of: strokes }
     this.#event({ type: 'sketch', text: this.#sketch.text })
