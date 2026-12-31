@@ -38,10 +38,10 @@ const CORNERS = ['nw', 'ne', 'sw', 'se']
 export function Whiteboard({ onDraw }: { onDraw(drawing: Drawing): void }) {
   const { board, past, future, change, settle, undo, redo, stillAtIt, latest } = useBoard(onDraw)
   const [tool, setTool] = useState<Tool>('pick')
-  const [picked, setPicked] = useState(NONE)
+  const [chosen, setPicked] = useState(NONE)
   const [over, setOver] = useState<string | null>(null)
   // The start of an arrow that is made with two clicks or from the keyboard.
-  const [linkFrom, setLinkFrom] = useState<string | null>(null)
+  const [linkStart, setLinkFrom] = useState<string | null>(null)
   const [naming, setNaming] = useState<{ id: string; fresh: boolean } | null>(null)
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 })
   const [gesture, setGesture] = useState<Gesture | null>(null)
@@ -64,6 +64,10 @@ export function Whiteboard({ onDraw }: { onDraw(drawing: Drawing): void }) {
   }
   const focus = () => host.current?.focus()
 
+  // Undo can take away what is picked.
+  const there = new Set(board.map(({ id }) => id))
+  const picked = new Set([...chosen].filter((id) => there.has(id)))
+  const linkFrom = linkStart && there.has(linkStart) ? linkStart : null
   const shown = gesture ? withGesture(board, gesture) : board
   const one = picked.size === 1 ? board.find(({ id }) => picked.has(id)) : undefined
 
@@ -258,6 +262,8 @@ export function Whiteboard({ onDraw }: { onDraw(drawing: Drawing): void }) {
     // The field for a name, and the buttons on top, have their own keys.
     if (event.target !== host.current) return
     const { key, shiftKey } = event
+    // What the mouse has hold of can't go away or change in the middle of it.
+    if (doing.current && key !== 'Escape') return event.preventDefault()
     const command = event.ctrlKey || event.metaKey
     const act = (what: () => void) => {
       event.preventDefault()
@@ -324,10 +330,11 @@ export function Whiteboard({ onDraw }: { onDraw(drawing: Drawing): void }) {
           <Choices label="Tool" hideLabel fit value={tool} onChange={choose} options={TOOLS.map((value, i) => ({ value, label: <ToolName tool={value} digit={i + 1} /> }))} />
         </div>
         <div className="work-run">
-          <button className="txt" disabled={!past.length} onMouseDown={keepFocus} onClick={undo}>
+          {/* A name that is being typed goes in first. */}
+          <button className="txt" disabled={!past.length} onMouseDown={naming ? undefined : keepFocus} onClick={undo}>
             Undo
           </button>
-          <button className="txt" disabled={!future.length} onMouseDown={keepFocus} onClick={redo}>
+          <button className="txt" disabled={!future.length} onMouseDown={naming ? undefined : keepFocus} onClick={redo}>
             Redo
           </button>
         </div>

@@ -292,12 +292,12 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     // it is on a line that the new ones go in front of. What they have selected stays as it was.
     const opens = !job.started && !job.replaced && !job.typing.text.startsWith('\n')
     const isHere = (cursor: Selection) => cursor.getStartPosition().equals(at) || cursor.getEndPosition().equals(at)
-    if (cursors.some(isHere)) {
-      const moved = code.getSelections()!
+    const moved = code.getSelections() ?? []
+    if (cursors.some(isHere) && moved.length === cursors.length) {
       code.setSelections(
         cursors.map((cursor, i) => {
           if (isHere(cursor) && cursor.isEmpty()) return opens ? Selection.fromPositions(behind) : cursor
-          if (!isHere(cursor) || !range.isEmpty()) return moved[i] ?? cursor
+          if (!isHere(cursor) || !range.isEmpty()) return moved[i]!
           return cursor.getEndPosition().equals(at) ? cursor : Selection.fromRange(Range.fromPositions(behind, moved[i]!.getEndPosition()), cursor.getDirection())
         }),
       )

@@ -63,7 +63,7 @@ export function NameField({ item, board, view, onTyping, onSettle }: Props) {
         onKeyDown={(event) => {
           // A name is mostly one line. Text on its own is often a list.
           const ends = event.key === 'Escape' || event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey && (item.is !== 'words' || event.ctrlKey || event.metaKey))
-          if (!ends) return
+          if (!ends || event.nativeEvent.isComposing) return
           event.preventDefault()
           close()
         }}

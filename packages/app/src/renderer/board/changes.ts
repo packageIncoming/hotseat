@@ -20,9 +20,11 @@ export const without = (board: Board, ids: ReadonlySet<string>): Board =>
 
 export function named(board: Board, id: string, text: string): Board {
   const item = board.find((one) => one.id === id)
-  if (!item || item.is === 'stroke' || item.text === text) return board
+  if (!item || item.is === 'stroke') return board
   // Text on its own with nothing in it can't be seen or picked.
-  if (item.is === 'words') return text.trim() ? swap(board, { ...item, text, ...sizeOf(text) }) : without(board, new Set([id]))
+  if (item.is === 'words' && !text.trim()) return without(board, new Set([id]))
+  if (item.text === text) return board
+  if (item.is === 'words') return swap(board, { ...item, text, ...sizeOf(text) })
   if (item.is === 'arrow') return swap(board, { ...item, text })
   return swap(board, fitted({ ...item, text }, board))
 }
