@@ -7,7 +7,8 @@ export type EarsEvents = {
   onPartial(text: string): void
   // A finished utterance.
   onFinal(text: string): void
-  onError(message: string): void
+  // It can't hear right now. It goes on trying, and then gets to hear what it missed.
+  onTrouble(message: string): void
 }
 
 export type Ears = {

@@ -2,6 +2,7 @@ import {
   createModels,
   knownFrom,
   openStore,
+  PassingError,
   progressFrom,
   readPatterns,
   readRecord,
@@ -50,6 +51,8 @@ async function readAll(): Promise<string | null> {
       const patterns = await readPatterns({ report: next.report, known: knownFrom(known), models })
       ;(await store()).savePatterns(next.id, patterns)
     } catch (error) {
+      // The others would only run into the same.
+      if (error instanceof PassingError) return error.message
       failed.set(next.id, error instanceof Error ? error.message : String(error))
     }
   }

@@ -15,6 +15,7 @@ import {
   testLastCode,
   tryVoice,
   type Found,
+  type Models,
   type Pack,
   type Report,
   type Runner,
@@ -233,6 +234,22 @@ export function reportFor(sessionId: string): Promise<Report> {
   return report
 }
 
+// What the grader sent before something went wrong, by session, so that trying again doesn't pay for it twice.
+const sent = new Map<string, Map<string, unknown>>()
+
+function keepSent(sessionId: string, models: Models, grader: string): Models {
+  const before = sent.get(sessionId) ?? new Map<string, unknown>()
+  sent.set(sessionId, before)
+  return {
+    ...models,
+    async json(role, prompt, schema, signal) {
+      const asked = JSON.stringify([grader, prompt])
+      if (!before.has(asked)) before.set(asked, await models.json(role, prompt, schema, signal))
+      return schema.parse(before.get(asked))
+    },
+  }
+}
+
 // What a session is graded from.
 async function whatHappened(sessionId: string) {
   const sessions = await store()
@@ -264,10 +281,12 @@ async function grade(sessionId: string): Promise<Report> {
     events.push(late)
   }
 
-  const models = createModels(key, (await readSettings()).models)
+  const choice = (await readSettings()).models
+  const models = keepSent(sessionId, createModels(key, choice), choice.grader)
   const personaName = (await findPersona(started.personaId))?.persona.name ?? nameFrom(started.personaId)
   const report = await gradeSession({ pack, personaName, events, models })
   sessions.saveReport(sessionId, report)
+  sent.delete(sessionId)
   // The report stands without it, and the page asks again if it failed.
   await goOver(sessions, sessionId, async () => ({ pack, events })).catch(() => {})
   // Not waited for. It gets the progress page ready, which tries again if this fails.

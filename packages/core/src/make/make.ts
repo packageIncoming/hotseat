@@ -1,7 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { parse } from 'yaml'
 import { z } from 'zod'
-import type { Models, Prompt } from '../models/types.ts'
+import { type Models, PassingError, type Prompt } from '../models/types.ts'
 import type { Shell } from '../run/types.ts'
 import { check } from './check.ts'
 import { allowed, inDraftFolder, type Draft } from './draft.ts'
@@ -11,6 +11,8 @@ import type { Made, MakingStep, PackRequest } from './types.ts'
 
 // One pack takes three or four replies when nothing goes wrong. The rest are for corrections.
 const MOST_REPLIES = 12
+// About ten minutes without a connection.
+const MOST_WAITS = 20
 
 // `next` comes last because a list whose items end in long text tends to stop after the first one.
 const Reply = z.object({
@@ -68,15 +70,16 @@ export function createWriter({ request, models, shell, onStep, signal }: MakeOpt
     if (next) await send(goOn(next))
   }
 
-  // Many minutes of work are behind every call but the first, so a dropped connection gets one more try.
+  // Many minutes of paid work are behind every call but the first, so trouble that passes is waited out.
   async function steady<T>(call: () => Promise<T>): Promise<T> {
-    try {
-      return await call()
-    } catch (error) {
-      // Only what the network or the API did has a cause.
-      if (messages.length === 1 || !(error as Error).cause) throw error
-      await wait(20_000, undefined, { signal })
-      return call()
+    for (let waits = 1; ; waits++) {
+      try {
+        return await call()
+      } catch (error) {
+        // A reply that broke off has had its second try by now, and each one is charged.
+        if (messages.length === 1 || !(error instanceof PassingError) || error.begun || waits > MOST_WAITS) throw error
+        await wait(20_000, undefined, { signal })
+      }
     }
   }
 

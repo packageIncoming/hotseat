@@ -1,4 +1,5 @@
 import WebSocket from 'ws'
+import { whyUnreachable } from '../network.ts'
 
 export const API = 'https://api.elevenlabs.io'
 
@@ -9,7 +10,7 @@ export type Failure = {
 }
 
 export const NO_NETWORK: Failure = {
-  message: 'Could not reach ElevenLabs. Check your internet connection.',
+  message: whyUnreachable('ElevenLabs', null),
   retry: true,
 }
 
@@ -24,7 +25,7 @@ export const SAID = {
 const REFUSALS: [RegExp, string][] = [
   [
     /insufficient_credits|quota_exceeded|payment_required/,
-    'The ElevenLabs account is out of credit. Add credit at elevenlabs.io, then start again.',
+    'The ElevenLabs account is out of credit. Add some at elevenlabs.io, then try again.',
   ],
   [/voice/, SAID.voice],
   [
@@ -45,7 +46,8 @@ const PERMANENT = /invalid|input_error|chunk_size_exceeded|not_found/
 export function failure(code: string, detail: string): Failure {
   const known = REFUSALS.find(([pattern]) => pattern.test(code))
   if (known) return { message: known[1], retry: false }
-  return { message: `ElevenLabs reported a problem: ${detail || code}`, retry: !PERMANENT.test(code) }
+  const message = detail ? `ElevenLabs reported a problem: ${detail}` : 'ElevenLabs had a problem on its side. Try again in a minute.'
+  return { message, retry: !PERMANENT.test(code) }
 }
 
 export function httpFailure(status: number, body: string): Failure {
@@ -110,6 +112,7 @@ export function connect(
     let message
     try {
       message = JSON.parse(String(data))
+      if (typeof message !== 'object' || message === null) throw new Error('Not a message.')
     } catch {
       return fail({ message: 'ElevenLabs sent something unreadable.', retry: true })
     }
@@ -120,7 +123,7 @@ export function connect(
     response.on('data', (chunk) => (body += chunk))
     response.on('close', () => fail(httpFailure(response.statusCode ?? 0, body)))
   })
-  socket.on('error', () => fail(NO_NETWORK))
+  socket.on('error', (error) => fail({ message: whyUnreachable('ElevenLabs', error), retry: true }))
   socket.on('close', (_code, reason) =>
     fail(reason.length ? { message: `ElevenLabs closed the connection: ${reason}`, retry: true } : NO_NETWORK),
   )

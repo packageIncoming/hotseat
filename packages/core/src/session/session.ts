@@ -37,6 +37,7 @@ const LONG_STORY_MS = 240_000
 const LONG_FOR_IMPATIENT_MS = 90_000
 // How often someone who goes on talking is gone over, so that there is something to ask when they stop.
 const LONG_TALK_LOOK_MS: Partial<Record<Pack['meta']['type'], number>> = { behavioral: 45_000, design: 90_000 }
+// Twice as long the second time, or a slow connection would never get an answer through.
 const MODEL_STALL_MS = 10_000
 const LOOK_LIMIT_MS = 120_000
 const LOOK_RETRY_MS = 15_000
@@ -596,11 +597,8 @@ class Session implements SessionControls {
     const events = {
       onPartial: (text: string) => this.#hearing(text),
       onFinal: (text: string) => this.#heard(text),
-      // It has given up by the time it says so.
-      onError: (message: string) => {
-        this.#problem(message)
-        this.#background(() => this.#listen())
-      },
+      onTrouble: (message: string) =>
+        this.#problem(`The interviewer can't hear you right now. ${message} It keeps trying, and then it hears what it missed.`),
     }
     for (let waitMs = 1000; !this.#ended; waitMs = Math.min(waitMs * 2, 30_000)) {
       try {
@@ -827,9 +825,9 @@ class Session implements SessionControls {
     const prompt: Prompt = { system: this.#speakerSystem, messages: [...this.#speakerHistory, { role: 'user', content: now }] }
     const allowed = prompts.kindsFor(this.#pack, occasion)
 
-    const read = async (quit: AbortController): Promise<Answer> => {
+    const read = async (quit: AbortController, stallMs: number): Promise<Answer> => {
       const stream = this.#models.stream('speaker', prompt, AbortSignal.any([utterance.signal, quit.signal]))
-      const { kind, told, note, show, words } = await readReply(steady(this.#clock, MODEL_STALL_MS, stream), allowed)
+      const { kind, told, note, show, words } = await readReply(steady(this.#clock, stallMs, stream), allowed)
       const speaks = kind !== 'silent' && kind !== 'done' && (await this.#collect(utterance, words))
       if (!speaks) quit.abort()
       else if (show) this.#show(show)
@@ -843,7 +841,7 @@ class Session implements SessionControls {
       const quit = new AbortController()
       utterance.askedAt = this.#clock.now()
       try {
-        const answer = await Promise.race([read(quit), utterance.stopped])
+        const answer = await Promise.race([read(quit, MODEL_STALL_MS * attempt), utterance.stopped])
         return utterance.signal.aborted ? null : answer
       } catch (error) {
         quit.abort()

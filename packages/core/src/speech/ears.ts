@@ -15,7 +15,7 @@ const MAX_TERM_CHARACTERS = 1000
 const PIECE_MS = 100
 const SILENCE = new Uint8Array((MIC_RATE * 2 * PIECE_MS) / 1000)
 // While nobody talks, only the last 5 s are kept, enough to hold the start of a word not yet recognized.
-// The limit while talking is 5 minutes, in case a final never comes.
+// The limit while talking, or without a connection, is 5 minutes.
 const QUIET_PIECES = 50
 const TALKING_PIECES = 3000
 // What was sent while a final was on its way isn't in it.
@@ -26,8 +26,13 @@ const CATCH_UP_PIECES = 6
 // ElevenLabs hangs up after 15 s without audio.
 const FILL_AFTER_MS = 5000
 
+const ANSWER_MS = 10_000
 const FIRST_TRY_MS = 10_000
-const KEEP_TRYING_MS = 60_000
+// Shorter gaps than this are made up for before anybody notices.
+const QUIET_ABOUT_MS = 5000
+const SLOWEST_RETRY_MS = 5000
+// For what doesn't pass by itself, such as an account without credit.
+const REFUSED_RETRY_MS = 30_000
 
 export function createEars(apiKey: string, host = API): Ears {
   let hear = (_pcm: Uint8Array) => {}
@@ -72,6 +77,7 @@ function listen(
   let heardAt = Date.now()
   let retryTimer: NodeJS.Timeout | undefined
   let catchUpTimer: NodeJS.Timeout | undefined
+  let answerTimer: NodeJS.Timeout | undefined
 
   const fillTimer = setInterval(() => {
     if (readyAt !== null && Date.now() - heardAt > FILL_AFTER_MS) hear(SILENCE)
@@ -79,11 +85,13 @@ function listen(
 
   function open() {
     link = connect(url, apiKey, onMessage, onFail)
+    answerTimer = setTimeout(() => link.fail({ message: 'ElevenLabs is not answering.', retry: true }), ANSWER_MS)
   }
 
   function onMessage(message: any) {
     switch (message.message_type) {
       case 'session_started':
+        clearTimeout(answerTimer)
         readyAt = Date.now()
         if (!started) {
           started = true
@@ -109,24 +117,25 @@ function listen(
   function onFail(reason: Failure) {
     const now = Date.now()
     // A connection that held for a while means whatever was wrong before is over.
-    if (readyAt !== null && now - readyAt > FIRST_TRY_MS) {
+    if (readyAt !== null && now - readyAt > QUIET_ABOUT_MS) {
       troubleSince = now
       wait = 0
     }
     readyAt = null
     sent = 0
+    clearTimeout(answerTimer)
     clearTimeout(catchUpTimer)
     catchUpTimer = undefined
 
-    const patience = started ? KEEP_TRYING_MS : FIRST_TRY_MS
-    if (reason.retry && now - troubleSince < patience) {
-      retryTimer = setTimeout(open, wait)
-      wait = Math.min(wait * 2 || 500, 5000)
-      return
+    const trouble = now - troubleSince
+    if (!started && (!reason.retry || trouble >= FIRST_TRY_MS)) {
+      stop()
+      return onNeverStarted(new Error(reason.message))
     }
-    stop()
-    if (started) events.onError(reason.message)
-    else onNeverStarted(new Error(reason.message))
+    // Once it has started it never gives up, since what they say in the meantime would be lost.
+    if (started && (!reason.retry || trouble >= QUIET_ABOUT_MS)) events.onTrouble(reason.message)
+    retryTimer = setTimeout(open, reason.retry ? wait : REFUSED_RETRY_MS)
+    wait = Math.min(wait * 2 || 500, SLOWEST_RETRY_MS)
   }
 
   function send() {
@@ -158,6 +167,7 @@ function listen(
     if (over) return
     heardAt = Date.now()
     pieces.push(pcm)
+    if (readyAt === null && pieces.length > TALKING_PIECES) pieces.shift()
     send()
   }
 
@@ -166,6 +176,7 @@ function listen(
     clearInterval(fillTimer)
     clearTimeout(retryTimer)
     clearTimeout(catchUpTimer)
+    clearTimeout(answerTimer)
     link.close()
   }
 

@@ -1,7 +1,9 @@
-import Anthropic, { APIConnectionError, APIError, APIUserAbortError } from '@anthropic-ai/sdk'
+import { setTimeout as wait } from 'node:timers/promises'
+import Anthropic, { AnthropicError, APIConnectionError, APIError, APIUserAbortError } from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import type { ZodType } from 'zod'
-import { DEFAULT_MODELS, type ModelChoice, type Models, type Prompt, type Role } from './types.ts'
+import { whyUnreachable } from '../network.ts'
+import { DEFAULT_MODELS, type ModelChoice, type Models, PassingError, type Prompt, type Role } from './types.ts'
 
 type Message = Anthropic.Messages.MessageParam
 type Options = Pick<Anthropic.Messages.MessageCreateParams, 'thinking'> & {
@@ -23,19 +25,48 @@ const JSON_LIMITS = {
   assistant: { effort: 'medium', tokens: ASSISTANT_TOKENS },
 } as const
 
+// How long a reply may take to begin, and an answer that takes no thinking. The SDK gives everything ten
+// minutes, three times over.
+const BEGIN_MS = 180_000
+const QUICK_MS = 10_000
+const LOOK_UP_MS = 5_000
+
+// When Anthropic says how long to wait. The SDK would sit out an hour without a word.
+const LONGEST_WAIT_S = 60
+const LONGEST_WAIT_TALKING_S = 5
+
+// Long enough for a short gap in the network to be over.
+const TRY_AGAIN_MS = 10_000
+
 // Without an address, the SDK takes one from ANTHROPIC_BASE_URL and sends the key there. People set
 // that for other tools.
-const connect = (apiKey: string) => new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com' })
+const connect = (apiKey: string, longestWait = LONGEST_WAIT_S) =>
+  new Anthropic({
+    apiKey,
+    baseURL: 'https://api.anthropic.com',
+    timeout: BEGIN_MS,
+    async fetch(url, init) {
+      const response = await fetch(url, init)
+      const asked = response.headers.get('retry-after')
+      if (!asked || Number(asked) <= longestWait) return response
+      const headers = new Headers(response.headers)
+      headers.set('x-should-retry', 'false')
+      return new Response(response.body, { status: response.status, headers })
+    },
+  })
 
 export function createModels(apiKey: string, choice: ModelChoice): Models {
   const client = connect(apiKey)
+  const talking = connect(apiKey, LONGEST_WAIT_TALKING_S)
   const lookups = new Map<string, Promise<Anthropic.ModelInfo>>()
 
   // Models differ in which thinking and effort settings they reject. The API says which.
   function lookUp(model: string): Promise<Anthropic.ModelInfo> {
     let lookup = lookups.get(model)
     if (!lookup) {
-      lookup = client.models.retrieve(model)
+      lookup = client.models.retrieve(model, {}, { timeout: LOOK_UP_MS }).catch((error) => {
+        throw explain(error, model)
+      })
       lookup.catch(() => lookups.delete(model))
       lookups.set(model, lookup)
     }
@@ -51,7 +82,7 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
       const info = await lookUp(model)
       const { thinking, effort } = role === 'assistant' ? thorough(info, 'medium') : quickest(info)
       if (signal.aborted) return
-      const events = await client.messages.create(
+      const events = await talking.messages.create(
         {
           model,
           max_tokens: role === 'assistant' ? Math.min(ASSISTANT_TOKENS, info.max_tokens ?? ASSISTANT_TOKENS) : STREAM_TOKENS,
@@ -63,10 +94,14 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
         },
         { signal },
       )
+      let complete = false
       for await (const event of events) {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') yield event.delta.text
         if (event.type === 'message_delta' && event.delta.stop_reason === 'refusal') throw new Error(refused(model))
+        if (event.type === 'message_stop') complete = true
       }
+      // A connection that is closed halfway can look like the end.
+      if (!complete && !signal.aborted) throw new PassingError(BROKE_OFF)
     } catch (error) {
       // Being cut off is normal while talking, so an aborted stream just ends.
       if (signal.aborted) return
@@ -83,19 +118,20 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
       const limits = JSON_LIMITS[role]
       const { thinking, effort } = thorough(info, prompt.effort ?? limits.effort)
       // Streamed because the SDK refuses to wait on a reply this long any other way.
-      const reply = await client.messages
-        .stream(
-          {
-            model,
-            max_tokens: Math.min(limits.tokens, info.max_tokens ?? limits.tokens),
-            system: [{ type: 'text', text: prompt.system, cache_control: CACHE }],
-            messages: withDocuments(cached(messages), prompt.documents),
-            thinking,
-            output_config: { effort, format: { type, schema: shape } },
-          },
-          { signal },
-        )
-        .finalMessage()
+      const coming = client.messages.stream(
+        {
+          model,
+          max_tokens: Math.min(limits.tokens, info.max_tokens ?? limits.tokens),
+          system: [{ type: 'text', text: prompt.system, cache_control: CACHE }],
+          messages: withDocuments(cached(messages), prompt.documents),
+          thinking,
+          output_config: { effort, format: { type, schema: shape } },
+        },
+        { signal },
+      )
+      const reply = await coming.finalMessage().catch((error) => {
+        throw explain(error, model, coming.currentMessage !== undefined)
+      })
 
       if (reply.stop_reason === 'refusal') throw new Error(refused(model))
       if (reply.stop_reason === 'max_tokens') return { problem: 'it was too long and got cut off, so send less this time' }
@@ -105,13 +141,24 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
       return read(text, schema)
     }
 
+    // The SDK tries again only until a reply has begun, and a long one has time to break off.
+    async function askTwice(messages: Prompt['messages']) {
+      try {
+        return await ask(messages)
+      } catch (error) {
+        if (signal?.aborted || !(error instanceof PassingError)) throw error
+        await wait(TRY_AGAIN_MS, undefined, { signal })
+        return ask(messages)
+      }
+    }
+
     try {
-      const first = await ask(prompt.messages)
+      const first = await askTwice(prompt.messages)
       if ('value' in first) return first.value
       const again = `Your last reply could not be used: ${first.problem}. Reply again.`
-      const second = await ask([...prompt.messages, { role: 'user', content: again }])
+      const second = await askTwice([...prompt.messages, { role: 'user', content: again }])
       if ('value' in second) return second.value
-      throw new Error(`${model} gave an unusable reply twice: ${second.problem}. Try again, or pick another model in Settings.`)
+      throw new Error(`${model} gave a reply that can't be used, twice in a row. Try again, or pick another model in Settings.`)
     } catch (error) {
       signal?.throwIfAborted()
       throw explain(error, model)
@@ -124,7 +171,7 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
 export async function listModelIds(apiKey: string): Promise<string[]> {
   try {
     const ids: string[] = []
-    for await (const model of connect(apiKey).models.list({ limit: 1000 })) ids.push(model.id)
+    for await (const model of connect(apiKey).models.list({ limit: 1000 }, { timeout: QUICK_MS })) ids.push(model.id)
     return ids
   } catch (error) {
     throw explain(error)
@@ -135,7 +182,7 @@ export async function listModelIds(apiKey: string): Promise<string[]> {
 // that can't pay for any.
 export async function tryAnthropicKey(apiKey: string): Promise<void> {
   try {
-    await connect(apiKey).models.list({ limit: 1 })
+    await connect(apiKey).models.list({ limit: 1 }, { timeout: QUICK_MS })
   } catch (error) {
     if (error instanceof APIError && error.type === 'authentication_error') {
       throw new Error("Anthropic didn't accept this key. Copy all of it again, or make a new one.")
@@ -144,7 +191,7 @@ export async function tryAnthropicKey(apiKey: string): Promise<void> {
   }
   const model = DEFAULT_MODELS.speaker
   await connect(apiKey)
-    .messages.create({ model, max_tokens: 1, messages: [{ role: 'user', content: 'Hello.' }] })
+    .messages.create({ model, max_tokens: 1, messages: [{ role: 'user', content: 'Hello.' }] }, { timeout: QUICK_MS, maxRetries: 0 })
     .catch((error) => {
       // Anything else isn't about the key, and may well be over by the time an interview starts.
       if (error instanceof APIError && cantPay(error)) throw explain(error)
@@ -204,27 +251,45 @@ function read<T>(text: string, schema: ZodType<T>): { value: T } | { problem: st
 }
 
 const refused = (model: string) => `${model} declined to reply. Try again, or pick another model in Settings.`
+const BROKE_OFF = "Anthropic's reply broke off. Check your internet connection."
 
-function explain(error: unknown, model = 'that model'): unknown {
-  if (!(error instanceof APIError) || error instanceof APIUserAbortError) return error
-  return new Error(reason(error, model), { cause: error })
+function explain(error: unknown, model = 'that model', begun = false): unknown {
+  if (error instanceof APIUserAbortError) return error
+  if (error instanceof APIError) {
+    return passes(error) ? new PassingError(reason(error, model), { begun, cause: error }) : new Error(reason(error, model), { cause: error })
+  }
+  // What the SDK throws when a reply ends too early or is no reply at all.
+  if (error instanceof AnthropicError || error instanceof SyntaxError) return new PassingError(BROKE_OFF, { begun, cause: error })
+  return error
 }
 
 // The docs list 402 for billing trouble. The wording is checked too, in case it comes back as a plain 400.
-const outOfCredit = (error: APIError) => error.type === 'billing_error' || /credit balance/i.test(error.apiMessage ?? error.message)
-const overLimit = (error: APIError) => error.errorCode === 'enforced_spend_limit_reached'
+const outOfCredit = (error: APIError) => error.type === 'billing_error' || /credit balance/i.test(error.apiMessage ?? '')
+// The first is the limit of the account, the second one that they set themselves.
+const overLimit = (error: APIError) => error.errorCode === 'enforced_spend_limit_reached' || /reached your specified .*usage limits/i.test(error.apiMessage ?? '')
 const cantPay = (error: APIError) => outOfCredit(error) || overLimit(error)
 
+// 511 is how some wifi asks people to sign in.
+const isServers = (error: APIError) => ((error.status ?? 0) >= 500 && error.status !== 511) || error.type === 'api_error' || error.type === 'timeout_error'
+const minutesToWait = (error: APIError) => Math.ceil(Number(error.headers?.get('retry-after') ?? 60) / 60)
+const passes = (error: APIError) =>
+  error instanceof APIConnectionError || isServers(error) || error.type === 'overloaded_error' || (error.type === 'rate_limit_error' && !overLimit(error) && minutesToWait(error) <= 1)
+
 function reason(error: APIError, model: string): string {
-  const said = error.apiMessage ?? error.message
-  if (error instanceof APIConnectionError) return 'Could not reach Anthropic. Check your internet connection.'
+  if (error instanceof APIConnectionError) return whyUnreachable('Anthropic', error)
   if (error.type === 'authentication_error') return 'Anthropic did not accept the API key. Check it in Settings.'
   if (outOfCredit(error)) return 'Your Anthropic account is out of credit. Add some at platform.claude.com, then try again.'
   if (overLimit(error)) return 'Your Anthropic account hit its spend limit. Raise it at platform.claude.com, then try again.'
   if (error.type === 'not_found_error') return `Your API key can't use ${model}. Pick another model in Settings.`
-  if (error.type === 'permission_error') return `Anthropic refused this API key for ${model}: ${said}`
-  if (error.type === 'rate_limit_error') return 'Anthropic is limiting how fast this key can send requests. Wait a minute, then try again.'
+  if (error.type === 'rate_limit_error') {
+    const minutes = minutesToWait(error)
+    return `Anthropic is limiting how fast this key can send requests. Wait ${minutes > 1 ? `${minutes} minutes` : 'a minute'}, then try again.`
+  }
   if (error.type === 'overloaded_error') return 'Anthropic is overloaded right now. Wait a minute, then try again.'
-  if (error.type === 'api_error' || error.type === 'timeout_error') return 'Anthropic had a problem on its side. Try again in a minute.'
-  return `Anthropic rejected the request: ${said}`
+  if (error.status === 413) return 'That was more than Anthropic takes at once. Try again with less.'
+  if (isServers(error)) return 'Anthropic had a problem on its side. Try again in a minute.'
+  // Not from Anthropic itself, so what came back is a whole web page.
+  if (!error.apiMessage) return `Something between this computer and Anthropic turned the request away (error ${error.status}). A VPN, a proxy or wifi that wants you to sign in can do that.`
+  if (error.type === 'permission_error') return `Anthropic refused this API key for ${model}: ${error.apiMessage}`
+  return `Anthropic rejected the request: ${error.apiMessage}`
 }

@@ -28,3 +28,13 @@ export type Models = {
   // Slower, may think. The reply is forced into the JSON schema and parsed.
   json<T>(role: Role, prompt: Prompt, schema: import('zod').ZodType<T>, signal?: AbortSignal): Promise<T>
 }
+
+// The network or the service was at fault, so the same request may well work a little later.
+export class PassingError extends Error {
+  // Part of a reply had come, and that part is charged.
+  begun: boolean
+  constructor(message: string, { begun = false, cause }: { begun?: boolean; cause?: unknown } = {}) {
+    super(message, { cause })
+    this.begun = begun
+  }
+}

@@ -4,16 +4,20 @@ import { createMouth } from './mouth.ts'
 import type { Mouth } from './types.ts'
 import { DEFAULT_VOICE_ID, listVoices } from './voices.ts'
 
+const LONGEST_MS = 20_000
+const NO_SOUND = 'No sound came back from ElevenLabs. Try again in a minute.'
+
 // Saying one word finds a bad key, a plan without this voice or an empty account.
 export async function tryVoice(mouth: Mouth): Promise<void> {
-  const enough = new AbortController()
-  for await (const _ of mouth.speak(words('Hello.'), enough.signal)) enough.abort()
+  for await (const _ of mouth.speak(words('Hello.'), AbortSignal.timeout(LONGEST_MS))) return
+  throw new Error(NO_SOUND)
 }
 
 export async function sampleVoice(apiKey: string, voiceId: string, host = API): Promise<Uint8Array> {
   const pieces: Uint8Array[] = []
   const line = words("Hi, good to meet you. Take a moment to read it, and tell me when you're ready.")
-  for await (const piece of createMouth(apiKey, voiceId, host).speak(line, new AbortController().signal)) pieces.push(piece)
+  for await (const piece of createMouth(apiKey, voiceId, host).speak(line, AbortSignal.timeout(LONGEST_MS))) pieces.push(piece)
+  if (pieces.length === 0) throw new Error(NO_SOUND)
   return Buffer.concat(pieces)
 }
 
@@ -22,7 +26,7 @@ export async function tryElevenLabsKey(apiKey: string, host = API): Promise<void
   const ears = createEars(apiKey, host)
   const uses = {
     'Text to Speech': tryVoice(createMouth(apiKey, DEFAULT_VOICE_ID, host)),
-    'Speech to Text': ears.start([], { onPartial() {}, onFinal() {}, onError() {} }).finally(ears.stop),
+    'Speech to Text': ears.start([], { onPartial() {}, onFinal() {}, onTrouble() {} }).finally(ears.stop),
     Voices: listVoices(apiKey, host),
   }
   const done = await Promise.allSettled(Object.values(uses))
