@@ -1068,6 +1068,8 @@ class Session implements SessionControls {
   #typeWhenQuiet(): void {
     const writing = this.#writing
     if (!writing) return
+    // What is in the file at the end gets graded, so nothing in it may be half done.
+    if (this.#closing) return this.#stopWriting()
     const now = this.#clock.now()
     if (now - writing.since >= TYPING_LIMIT_MS) return writing.typing ? this.#stopWriting() : this.#giveUpWriting('You were typing.')
     if (!writing.ready || this.#utterance || !mayType(now, this.#lastTypedAt)) return

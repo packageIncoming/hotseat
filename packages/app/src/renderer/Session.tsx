@@ -247,6 +247,11 @@ export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Pr
     else window.hotseat.session.run()
     pad.current?.focus()
   }
+  function end() {
+    // Or a line that the interviewer is in the middle of would be graded like that.
+    pad.current?.stopTyping()
+    window.hotseat.session.end()
+  }
   const canRun = writes && state.startedAt !== null
   // On a Mac, Ctrl+Enter opens a system menu, so Cmd+Enter works too. Option+Z types this letter.
   useShortcut((event) => (event.ctrlKey || event.metaKey) && event.key === 'Enter', () => canRun && run())
@@ -296,7 +301,7 @@ export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Pr
           <button className="btn" aria-pressed={transcript} onMouseDown={keepFocus} onClick={() => openTranscript(!transcript)}>
             Transcript
           </button>
-          <EndButton />
+          <EndButton onEnd={end} />
         </div>
       </header>
 
@@ -481,7 +486,7 @@ function Troubles({ problem, onDismiss }: { problem: string | null; onDismiss():
   )
 }
 
-function EndButton() {
+function EndButton({ onEnd }: { onEnd(): void }) {
   const [asking, setAsking] = useState(false)
   const [ending, setEnding] = useState(false)
   const from = useRef<Element | null>(null)
@@ -509,7 +514,7 @@ function EndButton() {
               onClick={() => {
                 setEnding(true)
                 setAsking(false)
-                window.hotseat.session.end()
+                onEnd()
               }}
             >
               End and grade

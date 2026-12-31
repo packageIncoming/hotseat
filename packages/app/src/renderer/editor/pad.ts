@@ -1,7 +1,7 @@
 import type { Author, Authors, Change, Edit, Typing } from '@hotseat/core'
 import { differences, placeFor } from '@hotseat/core/changes'
 import { applyEdit, toFile, type CodeFile } from '@hotseat/core/code'
-import { editor, Range, Uri } from 'monaco-editor/editor'
+import { editor, Range, Selection, Uri } from 'monaco-editor/editor'
 import { createEditor } from './monaco.ts'
 
 // Lines that came with the pack. Core counts them as the interviewer's, but here they aren't
@@ -64,6 +64,9 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   const offers = new Map<string, Offer>()
   const offered = new Set<string>()
   let touchedAt = 0
+  let composing = false
+  code.onDidCompositionStart(() => (composing = true))
+  code.onDidCompositionEnd(() => (composing = false))
   let timer: ReturnType<typeof setTimeout> | undefined
 
   function create(path: string, text: string, by: Author) {
@@ -87,7 +90,8 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
 
   function report(file: File, edit: Omit<Edit, 'path'>) {
     applyEdit(file.code, { ...edit, path: file.path })
-    hooks.edit({ ...edit, path: file.path, who: edit.who === GIVEN ? 'interviewer' : edit.who })
+    const known = (who: Author) => (who === GIVEN ? 'interviewer' : who)
+    hooks.edit({ ...edit, path: file.path, authors: edit.authors?.map(known) })
   }
 
   function changed(file: File, event: editor.IModelContentChangedEvent) {
@@ -104,28 +108,21 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     }
   }
 
-  // Undo and redo bring back whole lines under the name of whoever wrote them, one edit per line.
-  // Changes come last first, so an earlier line number still holds while the later ones are applied.
+  // Undo and redo bring back whole lines under the name of whoever wrote them. Changes come last
+  // first, so an earlier line number still holds while the later ones are applied.
   function restore(file: File, changes: editor.IModelContentChange[], authors: Authors) {
-    const widthOf = (line: number) => file.code.lines[line - 1]!.length + 1
-    changes.forEach(({ range, text }, index) => {
-      const { startLineNumber: first, endLineNumber: end } = range
-      const shift = changes
-        .slice(index + 1)
-        .reduce((sum, above) => sum + newlines(above.text) - (above.range.endLineNumber - above.range.startLineNumber), 0)
-      for (let i = 0; i <= newlines(text); i++) {
-        const now = first + shift + i
-        const written = file.model.getLineContent(now)
-        const who = authors[now - 1] ?? 'you'
-        if (i === 0) {
-          report(file, { who, startLine: first, startColumn: 1, endLine: end, endColumn: widthOf(end), text: written })
-        } else {
-          const above = first + i - 1
-          const column = widthOf(above)
-          report(file, { who, startLine: above, startColumn: column, endLine: above, endColumn: column, text: `\n${written}` })
-        }
-      }
-    })
+    const grows = ({ range, text }: editor.IModelContentChange) => newlines(text) - (range.endLineNumber - range.startLineNumber)
+    // How far the changes above it have moved a line.
+    let shift = changes.reduce((sum, change) => sum + grows(change), 0)
+    const now = file.model.getLinesContent()
+    for (const change of changes) {
+      const { startLineNumber: startLine, endLineNumber: endLine } = change.range
+      shift -= grows(change)
+      const from = startLine - 1 + shift
+      const to = from + newlines(change.text) + 1
+      const endColumn = file.code.lines[endLine - 1]!.length + 1
+      report(file, { who: 'you', startLine, startColumn: 1, endLine, endColumn, text: now.slice(from, to).join('\n'), authors: authors.slice(from, to) })
+    }
   }
 
   function mark(file: File) {
@@ -207,6 +204,8 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
 
   function step() {
     if (!job) return
+    // A word that is still being put together, as in Japanese, would land in whatever is on screen then.
+    if (composing) touchedAt = Date.now()
     const quietIn = touchedAt + QUIET_MS - Date.now()
     if (quietIn > 0) {
       job.waited = true
@@ -218,14 +217,20 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     if (job.waited) file.model.pushStackElement()
     job.waited = false
     if (!job.started) {
+      const place = placeNow(file, job.spot, job.replaced, job.typing.text)
+      // They changed those lines while it waited for them to stop typing.
+      if (!place) {
+        finish()
+        return
+      }
+      job.spot = track(file, place, [job.spot])
       show(file.path)
       code.revealPositionInCenterIfOutsideViewport(spotOf(job).getStartPosition())
       file.model.pushStackElement()
       if (job.replaced || job.ending) write(job, spotOf(job), job.ending)
       job.started = true
       hooks.changed()
-    } else if (!file.model.getValueInRange(spotOf(job)).endsWith(job.written.slice(-20) + job.ending)) {
-      // The candidate undid or rewrote the part it was in the middle of, so it leaves that alone.
+    } else if (!isInPlace(job)) {
       finish()
       return
     }
@@ -242,9 +247,34 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     timer = setTimeout(step, pause(next))
   }
 
+  // False when the candidate undid or rewrote the part it was in the middle of, or wrote on the same
+  // line. Then it leaves that alone.
+  function isInPlace(job: Job) {
+    const { file, written, ending } = job
+    const line = written.slice(written.lastIndexOf('\n') + 1)
+    return file.model.getLineContent(penOf(job).lineNumber) === line && file.model.getValueInRange(spotOf(job)).endsWith(written.slice(-20) + ending)
+  }
+
+  // Where it goes now. Lines go between lines, whatever they have typed there since. Null when they
+  // changed what it would replace.
+  function placeNow({ model }: File, spot: string, was: string, text: string): Range | null {
+    const at = model.getDecorationRange(spot)
+    if (!at || model.getValueInRange(at) !== was) return null
+    const { startLineNumber: line, startColumn: from, endColumn: to } = at
+    const end = model.getLineMaxColumn(line)
+    if (!was && text.startsWith('\n')) return new Range(line, end, line, end)
+    if (!was && text.endsWith('\n')) return new Range(line, 1, line, 1)
+    const starts = from === 1 || (from === end && was.startsWith('\n') && (!text || text.startsWith('\n')))
+    const ends = to === model.getLineMaxColumn(at.endLineNumber) || (to === 1 && was.endsWith('\n') && (!text || text.endsWith('\n')))
+    return starts && ends ? at : null
+  }
+
   function putIn(who: Author, { model }: File, range: Range, text: string) {
     hands = who
+    // It would take the indentation out of the empty line that they are on.
+    model.updateOptions({ trimAutoWhitespace: false })
     model.pushEditOperations(null, [{ range, text }], () => null)
+    model.updateOptions({ trimAutoWhitespace: true })
     hands = 'you'
   }
 
@@ -253,13 +283,26 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     const { startLineNumber: line, startColumn: column } = spotOf(job)
     const after = model.getOffsetAt(spotOf(job).getEndPosition()) - model.getOffsetAt(range.getEndPosition())
     const at = range.getStartPosition()
-    // A cursor sitting exactly here stays before the new text instead of being carried along.
-    const cursor = open === job.file ? code.getSelection() : null
+    const cursors = (open === job.file && code.getSelections()) || []
 
     putIn('interviewer', job.file, range, text)
 
-    if (cursor?.isEmpty() && cursor.getPosition().equals(at)) code.setPosition(at)
-    const end = model.getPositionAt(model.getOffsetAt(at) + text.length + after)
+    const behind = model.getPositionAt(model.getOffsetAt(at) + text.length)
+    // A cursor sitting exactly here stays before the new text instead of being carried along, unless
+    // it is on a line that the new ones go in front of. What they have selected stays as it was.
+    const opens = !job.started && !job.replaced && !job.typing.text.startsWith('\n')
+    const isHere = (cursor: Selection) => cursor.getStartPosition().equals(at) || cursor.getEndPosition().equals(at)
+    if (cursors.some(isHere)) {
+      const moved = code.getSelections()!
+      code.setSelections(
+        cursors.map((cursor, i) => {
+          if (isHere(cursor) && cursor.isEmpty()) return opens ? Selection.fromPositions(behind) : cursor
+          if (!isHere(cursor) || !range.isEmpty()) return moved[i] ?? cursor
+          return cursor.getEndPosition().equals(at) ? cursor : Selection.fromRange(Range.fromPositions(behind, moved[i]!.getEndPosition()), cursor.getDirection())
+        }),
+      )
+    }
+    const end = model.getPositionAt(model.getOffsetAt(behind) + after)
     job.spot = track(job.file, new Range(line, column, end.lineNumber, end.column), [job.spot])
   }
 
@@ -283,19 +326,30 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
 
   function stopTyping() {
     for (const typing of waiting.splice(0)) hooks.typed(typing.id)
+    // Half a line wouldn't compile, so the rest goes in at once.
+    if (job?.started && isInPlace(job)) {
+      const rest = job.left.splice(0).join('')
+      write(job, Range.fromPositions(penOf(job)), rest)
+      job.written += rest
+    }
     finish()
   }
 
   function undoTheirs() {
     stopTyping()
     if (!last) return
-    const { file, spot, replaced } = last
+    const { file, spot, replaced, written } = last
     const range = file.model.getDecorationRange(spot)
     last = null
     if (range) {
       show(file.path)
+      // Lines that they wrote in between stay.
+      const theirs = new Set(written.split('\n').map((line) => line.trim()))
+      const now = file.model.getValueInRange(range)
+      const own = now.split('\n').filter((line, i) => /\S/.test(line) && file.code.authors[range.startLineNumber - 1 + i] === 'you' && !theirs.has(line.trim()))
+      const text = replaced || !now.endsWith('\n') ? [replaced, ...own].join('\n') : own.map((line) => `${line}\n`).join('')
       file.model.pushStackElement()
-      file.model.pushEditOperations(null, [{ range, text: replaced }], () => null)
+      putIn('you', file, range, text)
       file.model.pushStackElement()
       file.model.deltaDecorations([spot], [])
       code.revealPositionInCenterIfOutsideViewport(range.getStartPosition())
@@ -320,12 +374,12 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     return true
   }
 
-  function placeOf({ change, spot, was }: Offer) {
+  function placeOf({ change, spot, was, text }: Offer) {
     const file = files.get(change.path)
     // A file that wasn't there yet, or one that they made themselves since and left empty.
     if (!spot) return !file || !file.model.getValue() ? { file, range: new Range(1, 1, 1, 1) } : null
-    const range = file?.model.getDecorationRange(spot)
-    return file && range && file.model.getValueInRange(range) === was ? { file, range } : null
+    const range = file && placeNow(file, spot, was, text)
+    return range ? { file, range } : null
   }
 
   // Puts a change in, with what they made of it. False when the lines it replaces are no longer the same.

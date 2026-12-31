@@ -3,7 +3,7 @@ import type { Author, Authors, Edit } from './types.ts'
 export type CodeFile = {
   lines: string[]
   authors: Authors
-  // Lines of somebody else's that the candidate changed or removed, in case one comes back.
+  // Lines that were changed or removed, and who wrote them, in case one comes back.
   taken?: Map<string, Author>
   // Lines the assistant showed them, in case one is pasted in.
   offered?: ReadonlySet<string>
@@ -11,8 +11,9 @@ export type CodeFile = {
 
 const solid = (text: string) => /\S/.test(text)
 
+// The editor leaves out the mark that some Windows programs put at the start of a file.
 export const toFile = (text: string, who: Author): CodeFile => {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
   return { lines, authors: lines.map(() => who) }
 }
 
@@ -38,11 +39,20 @@ export function applyEdit(file: CodeFile, edit: Edit): void {
     const line = `${index === 0 ? head : ''}${added[index]}${index === added.length - 1 ? tail : ''}`.trim()
     if (!/\w.*\w/.test(line)) return
     // The other way around, a change that leaves a line in place or only moves it doesn't take it from them.
-    if (edit.who !== 'you') return authors[lines.findIndex((other, i) => i >= first && i <= last && other.trim() === line)]
+    if (edit.who !== 'you') return there().get(line) ?? file.taken?.get(line)
     const pasted = added[index]!.trim() === line
-    const at = pasted ? lines.findIndex((other, i) => authors[i] !== 'you' && other.trim() === line) : -1
-    if (at >= 0) return authors[at]
-    return file.taken?.get(line) ?? (pasted && file.offered?.has(line) ? 'assistant' : undefined)
+    return (pasted ? there().get(line) : undefined) ?? file.taken?.get(line) ?? (pasted && file.offered?.has(line) ? 'assistant' : undefined)
+  }
+
+  // Lines that one of these could be a copy of. Looked through once, since thousands can be pasted.
+  let found: Map<string, Author> | undefined
+  const there = () => {
+    if (found) return found
+    found = new Map()
+    const [from, to] = edit.who === 'you' ? [0, lines.length - 1] : [first, last]
+    // From the end, so that the first one counts.
+    for (let i = to; i >= from; i--) if (edit.who !== 'you' || authors[i] !== 'you') found.set(lines[i]!.trim(), authors[i]!)
+    return found
   }
 
   const owner = (index: number): Author => {
@@ -56,14 +66,15 @@ export function applyEdit(file: CodeFile, edit: Edit): void {
     return before.trim().length >= after.trim().length ? authors[first]! : authors[last]!
   }
 
-  const owners = added.map((_, index) => theirs(index) ?? owner(index))
+  const owners = edit.authors ?? added.map((_, index) => theirs(index) ?? owner(index))
   for (let i = first; i <= last; i++) {
-    if (edit.who === 'you' && authors[i] !== 'you') (file.taken ??= new Map()).set(lines[i]!.trim(), authors[i]!)
+    // Whatever a line says while somebody is still typing it isn't worth knowing.
+    if (authors[i] !== edit.who || last > first || headLost) (file.taken ??= new Map()).set(lines[i]!.trim(), authors[i]!)
   }
   added[0] = head + added[0]!
   added[added.length - 1] += tail
-  lines.splice(first, last - first + 1, ...added)
-  authors.splice(first, last - first + 1, ...owners)
+  file.lines = lines.slice(0, first).concat(added, lines.slice(last + 1))
+  file.authors = authors.slice(0, first).concat(owners, authors.slice(last + 1))
 }
 
 const clamp = (n: number, low: number, high: number) => Math.min(Math.max(n, low), high)

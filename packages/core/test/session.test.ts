@@ -438,6 +438,17 @@ test('every line keeps its author through edits', () => {
   expect(file.authors[2]).toBe('you')
   edit('you', 3, 1, 3, 3, '')
   expect(file.authors[2]).toBe('interviewer')
+  // Joining a line of yours with one of theirs and splitting them again leaves both where they were.
+  edit('you', 2, 9, 3, 1, '')
+  edit('you', 2, 9, 2, 9, '\n')
+  expect(file.authors).toEqual(['you', 'you', 'interviewer', 'interviewer'])
+  // Nor does a line of yours become theirs because they write over it and leave it as it was.
+  edit('interviewer', 2, 1, 2, 9, '')
+  for (const [i, letter] of [...'  int b; // id'].entries()) {
+    edit('interviewer', 2, i + 1, 2, i + 1, letter)
+    if (i === 7) expect(file.authors[1]).toBe('you')
+  }
+  expect(file.authors[1]).toBe('interviewer')
 })
 
 test('nobody lets on what they are after, and a note kept for later stays with the half that reads', async () => {

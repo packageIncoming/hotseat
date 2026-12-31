@@ -98,6 +98,8 @@ export type Edit = {
   endLine: number
   endColumn: number
   text: string
+  // For undo and redo, which bring lines back: who wrote each of the lines in the text.
+  authors?: Authors
 }
 
 // Code the interviewer wants typed. The screen types it and reports each change as an Edit.
