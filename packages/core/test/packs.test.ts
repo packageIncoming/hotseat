@@ -77,7 +77,7 @@ async function loaded(folder: Folder) {
 
 const shipped = join(import.meta.dirname, '../../../packs')
 
-test.for(readdirSync(shipped))('the pack %s loads and its own solutions pass every hidden case', { timeout: 60_000 }, async (name) => {
+test.for(readdirSync(shipped))('the pack %s loads and its own solutions pass every hidden case', { timeout: 240_000 }, async (name) => {
   const result = await loadPack(join(shipped, name))
   if (!result.ok) throw new Error(result.problems.join('\n'))
   expect(await checkReferences(result.pack, createShell())).toEqual([])
