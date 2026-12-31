@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { isOpen } from '../onsite/plan.ts'
 import type { Onsite, Scorecard } from '../onsite/types.ts'
@@ -39,6 +39,9 @@ export type Store = {
   folder(id: string): string
 }
 
+// More bytes than the first line ever has.
+const FIRST_LINE = 4096
+
 export function openStore(dir: string): Store {
   function folder(id: string): string {
     if (!id || id !== basename(id) || id.startsWith('.')) throw new Error(`Not a session: ${id}`)
@@ -66,10 +69,17 @@ export function openStore(dir: string): Store {
     return all
   }
 
-  // The first event, without going through all the others.
+  // The first event, without going through all the others. Lists need it from every session, and an
+  // hour of one is close to a megabyte.
   function started(id: string): Started | null {
+    const start = Buffer.alloc(FIRST_LINE)
     try {
-      return parse(readFileSync(join(folder(id), 'events.jsonl'), 'utf8').split('\n', 1)[0]!)
+      const file = openSync(join(folder(id), 'events.jsonl'), 'r')
+      try {
+        return parse(start.toString('utf8', 0, readSync(file, start)).split('\n', 1)[0]!)
+      } finally {
+        closeSync(file)
+      }
     } catch {
       return null
     }
