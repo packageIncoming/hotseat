@@ -82,10 +82,17 @@ export function unquoteStrays(prose: string, session: readonly string[]): string
     .join('')
 }
 
+// Every state of the code is in there, so each is only gone through once.
+const plainTexts = new WeakMap<readonly string[], string[]>()
+
 function said(quote: string, session: readonly string[]): boolean {
-  const wanted = flatten(quote).flat.replace(/[.,]$/, '')
-  return session.some((text) => flatten(text).flat.includes(wanted))
+  if (!plainTexts.has(session)) plainTexts.set(session, session.map(plain))
+  const wanted = plain(quote).replace(/[.,]$/, '')
+  return plainTexts.get(session)!.some((text) => text.includes(wanted))
 }
+
+// The same as `flat` below.
+const plain = (text: string) => text.trim().replace(/\s+/g, ' ').replace(/[‘’“”–—…]/g, (char) => PLAIN[char]!).toLowerCase()
 
 const PLAIN: Record<string, string> = { '‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', '…': '...' }
 
