@@ -414,6 +414,11 @@
   overflow-wrap: anywhere;
 }
 
+.output pre div {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 4000px;
+}
+
 /* ---- Without code, the room is the screen */
 
 .talk {

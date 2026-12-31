@@ -1,6 +1,7 @@
 import type { Lines, RunResult, SessionUpdate, Who } from '@hotseat/core'
 import {
   useEffect,
+  useMemo,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -709,6 +710,9 @@ function Output({ text, running, result }: { text: string; running: boolean; res
   const box = useRef<HTMLPreElement>(null)
   const panel = useRef<HTMLElement>(null)
   const { height, handle } = useHeight(panel)
+  // In pieces, because only those on the screen are laid out. A hundred thousand lines at once
+  // hold up the whole window.
+  const pieces = useMemo(() => text.match(/(?:[^\n]*\n){1,200}|[^\n]+$/g) ?? [], [text])
 
   useEffect(() => {
     const pre = box.current
@@ -718,9 +722,11 @@ function Output({ text, running, result }: { text: string; running: boolean; res
     // A compiler can print pages of warnings before the first error. A sanitizer says what went
     // wrong first and prints a long dump of memory after it.
     const wrong = text.search(result.phase === 'build' ? /^.*\berror: /m : /^==\d+==ERROR: /m)
-    if (wrong < 0 || !pre.firstChild) return
+    if (wrong < 0) return
+    let before = 0
+    const piece = pieces.findIndex(({ length }) => (before += length) > wrong)
     const line = document.createRange()
-    line.setStart(pre.firstChild, wrong)
+    line.setStart(pre.children[piece]!.firstChild!, wrong - before + pieces[piece]!.length)
     pre.scrollTop += line.getBoundingClientRect().top - pre.getBoundingClientRect().top
   }, [text, result])
 
@@ -741,7 +747,11 @@ function Output({ text, running, result }: { text: string; running: boolean; res
         <span role="status">{running ? 'Building and running' : result && verdict(result)}</span>
         <span className="output-grip" role="separator" aria-label="Height of the output" aria-orientation="horizontal" tabIndex={0} />
       </header>
-      <pre ref={box}>{text}</pre>
+      <pre ref={box}>
+        {pieces.map((piece, i) => (
+          <div key={i}>{piece}</div>
+        ))}
+      </pre>
     </section>
   )
 }
