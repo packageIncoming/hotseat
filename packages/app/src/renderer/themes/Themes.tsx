@@ -88,10 +88,10 @@ export function Themes({ settings: { theme: chosen }, change, makeTheme }: Secti
             </label>
             {own.some((one) => one.id === id) && (
               <div className="buttons">
-                <button type="button" className="txt" onClick={() => makeTheme({ id, theme, before: worn })}>
+                <button type="button" className="txt" aria-label={`Edit ${theme.name}`} onClick={() => makeTheme({ id, theme, before: worn })}>
                   Edit
                 </button>
-                <button type="button" className="txt" onClick={() => setDeleting({ id, name: theme.name })}>
+                <button type="button" className="txt" aria-label={`Delete ${theme.name}`} onClick={() => setDeleting({ id, name: theme.name })}>
                   Delete
                 </button>
               </div>

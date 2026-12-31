@@ -79,10 +79,13 @@ export const MicSwitch = ({ mic, onClick }: { mic: Mic; onClick(): void }) => (
 export function Sign({ doing, name, mic }: SignProps) {
   // Whoever talks and isn't heard has to see it, whatever the interviewer is up to.
   const deaf = mic !== 'on' && !isTheirTurn(doing)
+  const says = `${name ?? 'Your interviewer'} ${deaf ? "can't hear you" : DOING[doing]}`
   return (
-    <span className={`sign ${deaf ? 'deaf' : doing}`} role="status">
-      <span>
-        {name ?? 'Your interviewer'} {deaf ? "can't hear you" : DOING[doing]}
+    <span className={`sign ${deaf ? 'deaf' : doing}`}>
+      <span>{says}</span>
+      {/* A screen reader that said the rest too would talk over the interviewer in every turn. */}
+      <span className="unseen" role="status">
+        {deaf || doing === 'typing' ? says : ''}
       </span>
     </span>
   )

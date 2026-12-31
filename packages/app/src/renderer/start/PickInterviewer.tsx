@@ -55,7 +55,7 @@ export function PickInterviewer({ picked, onPick, disabled, onAdd, children }: P
             </label>
           ))}
         </div>
-        <p className="who-blurb">{all.find(({ id }) => id === seated)?.blurb ?? 'They give the same interview. They differ in how they treat you.'}</p>
+        <p className="who-blurb" aria-live="polite">{all.find(({ id }) => id === seated)?.blurb ?? 'They give the same interview. They differ in how they treat you.'}</p>
         <Problems list={problem ? [problem] : []} />
         {children}
       </fieldset>

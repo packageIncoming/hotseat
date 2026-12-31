@@ -100,6 +100,7 @@ export function createEditor(host: HTMLElement) {
   const mono = getComputedStyle(host).getPropertyValue('--mono')
   return editor.create(host, {
     model: null,
+    ariaLabel: 'Code. F6 leaves it.',
     theme: 'hotseat',
     automaticLayout: true,
     fontFamily: mono,

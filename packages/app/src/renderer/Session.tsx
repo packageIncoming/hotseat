@@ -129,6 +129,7 @@ export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Pr
   const meter = useRef<HTMLSpanElement>(null)
   const muted = useRef(false)
 
+  const bar = useRef<HTMLElement>(null)
   const own = useRef<HTMLDivElement>(null)
   const reader = useRef<Reader | null>(null)
   const [reading, setReading] = useState<{ paths: string[]; open: string | null; asked: Lines | null }>({ paths: [], open: null, asked: null })
@@ -265,6 +266,11 @@ export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Pr
     pad.current?.focus()
   }
   useShortcut((event) => event.altKey && !event.ctrlKey && ['z', 'ω'].includes(event.key.toLowerCase()), undoTheirs)
+  // In the code, Tab is a tab, so without a mouse there has to be another way out of it, and back.
+  useShortcut(
+    (event) => event.key === 'F6',
+    () => (bar.current?.contains(document.activeElement) && pad.current ? pad.current.focus() : bar.current?.querySelector<HTMLElement>('button:enabled')?.focus()),
+  )
 
   if (failed) {
     return (
@@ -295,7 +301,7 @@ export function Session({ sessionId, card, listen, onEnded, onNeverStarted }: Pr
   return (
     <div className="session">
       <LeftBar {...time} />
-      <header className="session-bar">
+      <header className="session-bar" ref={bar}>
         <div className="session-note">
           {(writes || draws) && !shown && <p className="muted">The problem is only spoken. Ask to hear it again.</p>}
           <Troubles problem={state.problem} onDismiss={() => dispatch({ type: 'dismissed' })} />

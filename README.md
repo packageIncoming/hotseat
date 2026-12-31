@@ -29,6 +29,7 @@ A desktop app that runs mock interviews out loud. The interviewer hears you, rea
 - In some interviews the interviewer can also type in your file. Its lines are marked, and you get no credit for them.
 - It tests you. It doesn't teach, and it won't give you the answer.
 - What the problem is called stays hidden until the report, so the name can't give it away.
+- Everything works without a mouse. Tab is a tab in the code, so F6 takes you from there to the buttons at the top, and back.
 
 Without code or a whiteboard it's only the two of you talking. The light shows whose turn it is, and your chair fills up as you speak.
 

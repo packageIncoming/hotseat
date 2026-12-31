@@ -51,16 +51,15 @@ export function AssistantPanel({ assistant, ready, hidden }: { assistant: Assist
                 <ChangeOffered key={part.change.id} offered={part} assistant={assistant} />
               ),
             )}
-            {!done && (
-              <p className="muted" role="status">
-                Working on it
-              </p>
-            )}
+            {!done && <p className="muted">Working on it</p>}
             {done && !problem && answer.length === 0 && <p className="muted">Stopped</p>}
             {problem && <p className="wrong">{problem}</p>}
           </article>
         ))}
       </div>
+      <p className="unseen" role="status">
+        {exchanges.length > 0 && (busy ? 'Working on it' : (exchanges.at(-1)!.problem ?? 'The assistant is done'))}
+      </p>
       <form onSubmit={ask}>
         <textarea
           ref={field}
