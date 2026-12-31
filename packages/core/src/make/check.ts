@@ -58,8 +58,15 @@ function unshowable({ stages }: Pack): string[] {
     .map(({ id }) => `stages/${id}.yaml: statement has a table in it, which the screen can't show. Use a list.`)
 }
 
+// During an interview the computer is busy with more than the tests. A right solution that is only just
+// in time here would be called wrong there.
+function inHalfTheTime(pack: Pack): Pack {
+  const { tests } = pack.meta
+  return tests ? { ...pack, meta: { ...pack.meta, tests: { ...tests, timeout_seconds: tests.timeout_seconds / 2 } } } : pack
+}
+
 async function checkCode(draft: Draft, pack: Pack, shell: Shell): Promise<string[]> {
-  const problems = await checkReferences(pack, shell)
+  const problems = await checkReferences(inHalfTheTime(pack), shell)
   const solved = problems.length === 0
   const told = new Set(pack.stages.flatMap((stage) => stage.answers.map((answer) => answer.key)))
   const wrong = wrongSolutions(draft)

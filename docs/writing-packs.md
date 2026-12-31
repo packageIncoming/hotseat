@@ -121,7 +121,7 @@ the whole pack, not once in each stage.
 |---|---|
 | `build` | A bash command that builds the hidden tests. It runs once, and is stopped after 120 seconds. |
 | `run` | A bash command with `{case}` in it. It runs once for each case, with the case's name put in. |
-| `timeout_seconds` | 1 to 60, optional, 10 if left out. The limit for each case. Cases run one after another, so code that hangs in all of them makes the candidate wait this long times the number of cases. 2 or 3 is usually plenty. |
+| `timeout_seconds` | 1 to 60, optional, 10 if left out. The limit for each case. Cases run one after another, so code that hangs in all of them makes the candidate wait this long times the number of cases. 2 or 3 is usually plenty. Your own solutions have to be done in half of it. |
 
 Commands run in the folder that holds the candidate's files, with `$CXXFLAGS` set. For the hidden
 tests, `tests/` is copied into that folder too. Only `g++` is sure to be there. If you use `make` or
