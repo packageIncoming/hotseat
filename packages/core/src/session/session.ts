@@ -568,7 +568,8 @@ class Session implements SessionControls {
         clock: this.#clock,
         startedAt: this.#startedAt,
         update: (update) => this.#update(update),
-        problem: (message) => this.#problem(message),
+        // Every time, since what they would have heard is now only on screen.
+        problem: (message) => this.#problem(message, true),
         onSound: () => this.#setState('speaking'),
       },
     )

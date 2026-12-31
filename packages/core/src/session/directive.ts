@@ -23,7 +23,7 @@ export async function readReply(stream: AsyncIterable<string>, allowed: Readonly
   }
   text = text.trimStart()
   const end = text.includes('\n') ? text.indexOf('\n') : text.length
-  const parsed = LINE.exec(text.slice(0, end).trim())
+  const parsed = LINE.exec(text.slice(0, end).replace(/,\s+/g, ',').trim())
   const kind = parsed?.[1]?.toLowerCase() as Kind | undefined
   if (!parsed || !kind || !allowed.has(kind)) return { kind: 'silent', told: [], note: null, words: none() }
 

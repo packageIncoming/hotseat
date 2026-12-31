@@ -408,7 +408,15 @@ function nameProblem(name: string, paths: string[]) {
 function Output({ text, running, result }: { text: string; running: boolean; result: RunResult | null }) {
   const box = useRef<HTMLPreElement>(null)
   useEffect(() => {
-    if (box.current) box.current.scrollTop = result?.phase === 'build' ? 0 : box.current.scrollHeight
+    const pre = box.current
+    if (!pre) return
+    pre.scrollTop = result?.phase === 'build' ? 0 : pre.scrollHeight
+    // A sanitizer says what went wrong first and prints a long dump of memory after it.
+    const crash = result && !result.ok ? text.search(/^==\d+==ERROR: /m) : -1
+    if (crash < 0 || !pre.firstChild) return
+    const line = document.createRange()
+    line.setStart(pre.firstChild, crash)
+    pre.scrollTop += line.getBoundingClientRect().top - pre.getBoundingClientRect().top
   }, [text, result])
   return (
     <div className="output">

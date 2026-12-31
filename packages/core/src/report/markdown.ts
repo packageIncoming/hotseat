@@ -48,7 +48,7 @@ export function transcriptMarkdown(events: SessionEvent[]): string {
     inOrder(events).map((e) => {
       if (e.type === 'stage_started') return `## ${clock(e.at)} ${e.stageId}`
       if (e.type === 'said') return `**${clock(e.at)} ${e.who === 'you' ? 'You' : 'Interviewer'}:** ${e.text}`
-      if (e.type === 'run') return `${clock(e.at)} You ran the code: ${e.result.phase} ${e.result.ok ? 'worked' : 'failed'}.`
+      if (e.type === 'run') return `${clock(e.at)} You ran the code: ${e.result.phase} ${e.result.ok ? 'worked' : e.result.code === null ? 'was stopped' : 'failed'}.`
       return null
     }),
   )

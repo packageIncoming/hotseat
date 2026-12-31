@@ -101,7 +101,7 @@ function entry(event: SessionEvent, latest: Map<string, Code>): string | null {
       return `The candidate was given the answer to ${event.key}`
     case 'run': {
       const { phase, ok, code, timedOut, output } = event.result
-      const how = ok ? 'worked' : timedOut ? 'timed out' : `failed with exit code ${code}`
+      const how = ok ? 'worked' : timedOut ? 'timed out' : code === null ? 'was stopped by the candidate' : `failed with exit code ${code}`
       return `The candidate ran the code. The ${phase} ${how}.\n${clip(output)}`
     }
     case 'tests': {

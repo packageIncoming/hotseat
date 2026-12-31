@@ -341,7 +341,7 @@ function describeNotes(notes: Note[]): string {
 }
 
 function describeRun(run: RunResult, limit?: number): string {
-  const how = run.timedOut ? 'It ran out of time.' : run.ok ? 'It worked.' : run.phase === 'build' ? 'It did not compile.' : `It failed with exit code ${run.code}.`
+  const how = run.timedOut ? 'It ran out of time.' : run.code === null ? 'They stopped it.' : run.ok ? 'It worked.' : run.phase === 'build' ? 'It did not compile.' : `It failed with exit code ${run.code}.`
   return `${how}\n${clip(run.output, limit) || '(no output)'}`
 }
 

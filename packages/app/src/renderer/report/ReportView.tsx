@@ -28,7 +28,7 @@ export function ReportView({ report }: { report: Report }) {
           <h2>{report.packTitle}</h2>
           <p className="report-meta">
             {new Date(report.date).toLocaleDateString(undefined, { dateStyle: 'long' })}, {report.styleName},{' '}
-            {report.minutes < 1 ? 'under a minute' : `${Math.round(report.minutes)} minutes`}, {ENDED[report.why]}
+            {report.minutes < 1 ? 'under a minute' : `${Math.round(report.minutes)} min`}, {ENDED[report.why]}
           </p>
           <p className="report-score">
             <strong>{report.score.toFixed(1)}</strong> out of 10
