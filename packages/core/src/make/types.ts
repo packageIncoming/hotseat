@@ -1,4 +1,5 @@
 import type { PackMeta } from '../pack/schema.ts'
+import type { Repo } from '../repo/types.ts'
 import type { Source } from './sources.ts'
 
 export type Language = 'cpp' | 'python' | 'java' | 'go' | 'rust' | 'javascript'
@@ -20,6 +21,9 @@ export type ProjectsRequest = {
   resume: Source
   // READMEs and notes about the projects in it.
   others: Source[]
+  // Their code. With `walk`, it is gone through piece by piece.
+  repos: Repo[]
+  walk: boolean
   // The job they want, as it was posted. Can be empty.
   posting: string
   // The one to stay on, as they call it. Empty for the whole resume.

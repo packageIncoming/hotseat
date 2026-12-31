@@ -10,9 +10,22 @@ const WEIGHTS: Record<ProjectsRequest['depth'], Weights> = {
 }
 
 // The same for everybody, so that one of these interviews can be held against the next.
-export const projectsRubric = (depth: ProjectsRequest['depth']): Rubric => ({
-  areas: AREAS.map((area) => ({ ...area, weight: WEIGHTS[depth][area.id] })),
+export const projectsRubric = (depth: ProjectsRequest['depth'], withCode: boolean): Rubric => ({
+  areas: [...(withCode ? [OWN_CODE] : []), ...AREAS.map((area) => ({ ...area, weight: WEIGHTS[depth][area.id] }))],
 })
+
+const OWN_CODE: Rubric['areas'][number] = {
+  id: 'own_code',
+  name: 'Knowing your own code',
+  weight: 4,
+  levels: {
+    miss: 'No code was on the screen, or for no piece of it did they say what it does in a way that fits the lines.',
+    thin: 'Said what it does, fitting the lines, for at least one piece that was on the screen, but for fewer than half of them.',
+    solid:
+      'Did that for at least half of the pieces that were on the screen. For another one they did not, or they never said both why a piece is done the way it is and what would break it.',
+    strong: 'Did that for every piece that was on the screen, and for at least one said both why it is done the way it is and what would break it.',
+  },
+}
 
 // A topic is one stage: a project, a job, or one part of a project.
 const AREAS: (Omit<Rubric['areas'][number], 'id' | 'weight'> & { id: keyof Weights })[] = [

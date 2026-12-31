@@ -19,6 +19,26 @@ textarea.make-words {
   overflow-wrap: anywhere;
 }
 
+.make-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+}
+
+.make-repo {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 14px;
+  align-items: baseline;
+  justify-items: start;
+  margin-top: 14px;
+}
+
+.make-repo p {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
 .make-size {
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);

@@ -1,6 +1,6 @@
 import type { Pack, Stage } from '../pack/schema.ts'
 import type { Authors, SessionEvent } from '../session/types.ts'
-import { PROJECTS } from './projects.ts'
+import { OWN_CODE, PROJECTS } from './projects.ts'
 import { clock } from './time.ts'
 
 const GRADER = `You grade a mock interview after it is over. You were not in the room. You get the problem as the interviewer had it, a rubric, and a timed record of the session: what was said, the code as it changed, runs, and hidden test results.
@@ -53,7 +53,7 @@ This was a behavioral round
 - What they said about health, family, religion or anything else private stays out of the report, quotes included, unless the story makes no sense without it.
 - The list of bugs is empty.`
 
-export const graderSystem = ({ meta }: Pack) => GRADER + (meta.type === 'behavioral' ? STORIES : '') + (meta.projects ? PROJECTS : '')
+export const graderSystem = ({ meta, own }: Pack) => GRADER + (meta.type === 'behavioral' ? STORIES : '') + (meta.projects ? PROJECTS : '') + (own ? OWN_CODE : '')
 
 export function sessionPrompt(pack: Pack, reached: Stage[], events: SessionEvent[]): string {
   return [
@@ -114,6 +114,8 @@ function entry(event: SessionEvent, latest: Map<string, Code>): string | null {
       const change = before ? changed(before, event) : listing(event.text, event.authors)
       return change && `[${event.id}] ${event.path}${before ? ' changed' : ''}\n${change}`
     }
+    case 'shown':
+      return `[${event.id}] On their screen from here, with these lines marked: ${event.text}`
     case 'stage_started':
       return `Stage started: ${event.stageId}`
     case 'stage_done':

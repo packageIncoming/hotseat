@@ -1,4 +1,4 @@
-import type { RunResult, SessionUpdate, Who } from '@hotseat/core'
+import type { Lines, RunResult, SessionUpdate, Who } from '@hotseat/core'
 import {
   useEffect,
   useLayoutEffect,
@@ -17,6 +17,7 @@ import type { SessionCard } from '../shared/api.ts'
 import { createPlayer, loudness } from './audio/index.ts'
 import { useTrouble } from './audio/trouble.ts'
 import { createPad, type Pad } from './editor/pad.ts'
+import { createReader, type Reader } from './editor/reader.ts'
 import {
   Across,
   Chair,
@@ -122,6 +123,10 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
   const meter = useRef<HTMLSpanElement>(null)
   const muted = useRef(false)
 
+  const own = useRef<HTMLDivElement>(null)
+  const reader = useRef<Reader | null>(null)
+  const [reading, setReading] = useState<{ paths: string[]; open: string | null; asked: Lines | null }>({ paths: [], open: null, asked: null })
+
   const writes = card.type === 'coding' || card.type === 'repo'
   const shown = writes && card.statement === 'shown'
   const persona = card.persona?.id ?? null
@@ -139,6 +144,8 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
       })
       pad.current = mine
     }
+
+    if (own.current) reader.current = createReader(own.current, (open) => setReading((now) => ({ ...now, open })))
 
     const stop = onUpdate((update) => {
       switch (update.type) {
@@ -158,7 +165,14 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
           return onEnded()
         case 'started':
           pad.current?.load(update.files, update.open)
+          if (update.own) {
+            reader.current?.load(update.own)
+            setReading((now) => ({ ...now, paths: Object.keys(update.own!).sort() }))
+          }
           break
+        case 'shown':
+          reader.current?.mark(update)
+          return setReading((now) => ({ ...now, asked: update }))
         case 'statement':
           // What they are being asked now matters more than what was said.
           setTranscript(false)
@@ -183,6 +197,8 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
       player.stop()
       pad.current?.dispose()
       pad.current = null
+      reader.current?.dispose()
+      reader.current = null
     }
   }, [])
 
@@ -238,7 +254,7 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
           {writes && !shown && <p className="muted">The problem is only spoken. Ask to hear it again.</p>}
           <Troubles problem={state.problem} onDismiss={() => dispatch({ type: 'dismissed' })} />
         </div>
-        {writes ? <Across {...presence} persona={persona} onMic={switchMic} meter={meter} /> : <MicSwitch mic={presence.mic} onClick={switchMic} />}
+        {writes || card.own ? <Across {...presence} persona={persona} onMic={switchMic} meter={meter} /> : <MicSwitch mic={presence.mic} onClick={switchMic} />}
         <div className="session-do">
           <Left {...time} />
           <button className="btn" aria-pressed={transcript} onMouseDown={keepFocus} onClick={() => setTranscript(!transcript)}>
@@ -248,7 +264,24 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
         </div>
       </header>
 
-      {!writes && (
+      {card.own && (
+        <div className={transcript ? 'desk with-left' : 'desk'}>
+          {transcript && (
+            <div className="desk-left with-transcript">
+              <Transcript {...lines} />
+            </div>
+          )}
+          <div className="work reading">
+            <Asked {...reading} name={name} onBack={() => reader.current?.back()} />
+            <div className="work-code">
+              <FileList paths={reading.paths} open={reading.open} onOpen={(path) => reader.current?.open(path)} />
+              <div className="work-editor" ref={own} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!writes && !card.own && (
         <div className={transcript ? 'talk with-transcript' : 'talk'}>
           {/* The light is on whoever has the floor. */}
           <div className="talk-room">
@@ -303,6 +336,27 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
             <Output text={output} running={state.running} result={state.result} />
           </div>
         </div>
+      )}
+    </div>
+  )
+}
+
+// Which lines they are on about, and the way back to them.
+function Asked({ open, asked, name, onBack }: { open: string | null; asked: Lines | null; name: string | null; onBack(): void }) {
+  const who = name ?? 'Your interviewer'
+  return (
+    <div className="work-bar">
+      {asked ? (
+        <>
+          <span className="work-asked">
+            {who} is asking about <code>{asked.path}</code>, {asked.first === asked.last ? `line ${asked.first}` : `lines ${asked.first} to ${asked.last}`}
+          </span>
+          <button className="txt" onMouseDown={keepFocus} onClick={onBack}>
+            {open === asked.path ? 'Back to those lines' : 'Go there'}
+          </button>
+        </>
+      ) : (
+        <p className="muted">Your code, to read only. When {who} brings up a part of it, it opens here.</p>
       )}
     </div>
   )

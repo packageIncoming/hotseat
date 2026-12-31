@@ -5,11 +5,12 @@ export type Reply = {
   kind: Kind
   told: string[]
   note: string | null
+  show: string | null
   words: AsyncIterable<string>
 }
 
-const LINE = new RegExp(`^(${KINDS.join('|')})((?:\\s+(?:told|note)=[\\w,-]*)*)$`, 'i')
-const PART = new RegExp(`^(${KINDS.join('|')})(\\s+(told|note)=[\\w,-]*)*(\\s+[a-z]{0,4})?$`, 'i')
+const LINE = new RegExp(`^(${KINDS.join('|')})((?:\\s+(?:told|note|show)=[\\w,-]*)*)$`, 'i')
+const PART = new RegExp(`^(${KINDS.join('|')})(\\s+(told|note|show)=[\\w,-]*)*(\\s+[a-z]{0,4})?$`, 'i')
 
 // The first line says what to do, the rest is spoken. Anything else is silence.
 export async function readReply(stream: AsyncIterable<string>, allowed: ReadonlySet<Kind>): Promise<Reply> {
@@ -25,13 +26,14 @@ export async function readReply(stream: AsyncIterable<string>, allowed: Readonly
   const end = text.includes('\n') ? text.indexOf('\n') : text.length
   const parsed = LINE.exec(text.slice(0, end).replace(/,\s+/g, ',').trim())
   const kind = parsed?.[1]?.toLowerCase() as Kind | undefined
-  if (!parsed || !kind || !allowed.has(kind)) return { kind: 'silent', told: [], note: null, words: none() }
+  if (!parsed || !kind || !allowed.has(kind)) return { kind: 'silent', told: [], note: null, show: null, words: none() }
 
   const value = (name: string) => new RegExp(`${name}=(\\S+)`, 'i').exec(parsed[2] ?? '')?.[1]
   return {
     kind,
     told: value('told')?.split(',').filter(Boolean) ?? [],
     note: value('note') ?? null,
+    show: value('show') ?? null,
     words: spoken(text.slice(end + 1), source, ended),
   }
 }

@@ -86,7 +86,9 @@ Press **Your own projects** to be asked about what you've built: why you did it 
 
 The whole files are sent to Anthropic, which writes the questions. What it wrote, with lines from your resume in it, goes there again during the interview and for the report. ElevenLabs gets the questions and the names of your projects and tools. Your resume isn't kept unless you say so.
 
-The interviewer knows only what you gave it and what you say, so it can't check your story. It asks how things work until you run out of answers.
+The interviewer knows only what you gave it and what you say. It asks how things work until you run out of answers.
+
+You can also add your code, as an `https` link to a repo or as a folder, and be asked about it, or go through it piece by piece while you explain it. It is only read, never run. The code it reads goes to Anthropic, so leave out what isn't yours to share, and a copy stays with the interview in `Hotseat/packs`. Files that look like they hold a secret are left out and listed on the page, but look for yourself too.
 
 ## LeetCode problems
 
@@ -131,7 +133,7 @@ Your operating system encrypts the keys. If it can't, Hotseat refuses to save th
 
 ## What leaves your computer
 
-- To Anthropic: your resume and the other files and text you add for an interview about your projects, your code, the interview's files, the interviewer's description, what was said, and the output of your builds and tests.
+- To Anthropic: your resume, your code and the other files and text you add for an interview about your projects, your code, the interview's files, the interviewer's description, what was said, and the output of your builds and tests.
 - To ElevenLabs: the sound from your microphone during an interview, a list of terms to listen for, and the words the interviewer speaks.
 - To LeetCode, only if you connect it: your session, your searches there, and your code. Running the code only tries it. When you say you're done, or the interview ends, it is submitted from your account.
 

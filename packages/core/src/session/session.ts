@@ -9,7 +9,9 @@ import type { Ears, Mouth } from '../speech/types.ts'
 import { applyEdit, type CodeFile, textOf, toFile } from './code.ts'
 import { type Kind, readReply } from './directive.ts'
 import { mayInterject, mayType, TYPING_MS } from './gate.ts'
-import { mergeNotes, NoteList, NoteListWithLater } from './notes.ts'
+import { codeAt, isThere, lookUp } from '../repo/lines.ts'
+import type { Lines } from '../repo/types.ts'
+import { backedByCode, type Found, mergeNotes, NoteList, NoteListOnCode, NoteListWithLater } from './notes.ts'
 import { LineEdit, placeEdit } from './placing.ts'
 import * as prompts from './prompts.ts'
 import { steady, within } from './stream.ts'
@@ -35,6 +37,9 @@ const LOOK_LIMIT_MS = 120_000
 const LOOK_RETRY_MS = 15_000
 const WRITE_LIMIT_MS = 60_000
 const WRITE_TRIES = 3
+const LOOK_UPS_IN_A_ROW = 2
+// Lines around a piece of their code that come with it, to make sense of it.
+const AROUND = 15
 const TYPING_LIMIT_MS = 120_000
 const REPEAT_PROBLEM_MS = 60_000
 
@@ -105,7 +110,7 @@ class Session implements SessionControls {
   #startedAt = 0
   #ended = false
   #stopTick = () => {}
-  #ids = { said: 0, code: 0, note: 0, typing: 0 }
+  #ids = { said: 0, code: 0, note: 0, typing: 0, shown: 0 }
   #state: 'listening' | 'thinking' | 'speaking' = 'listening'
   #problems = new Map<string, number>()
 
@@ -143,6 +148,9 @@ class Session implements SessionControls {
   // The code
   #files = new Map<string, CodeFile>()
   #given = new Map<string, string>()
+  // Their own code: what is on the screen, and what the half that thinks has read of it.
+  #onScreen: Lines | null = null
+  #readLines: Lines[] = []
   #saved = new Map<string, string>()
   #savedAt = 0
   #version = 0
@@ -182,7 +190,7 @@ class Session implements SessionControls {
     this.#onEvent = parts.onEvent
     this.#speakerSystem = prompts.speakerSystem(parts.pack, parts.persona, Boolean(parts.targets?.length))
     this.#readerSystem = prompts.readerSystem(parts.pack, parts.targets)
-    this.#noteList = parts.targets?.length ? NoteListWithLater : NoteList
+    this.#noteList = parts.pack.own ? NoteListOnCode : parts.targets?.length ? NoteListWithLater : NoteList
     for (const [path, text] of Object.entries(parts.pack.files)) {
       const file = toFile(text, 'interviewer')
       this.#files.set(path, file)
@@ -198,11 +206,11 @@ class Session implements SessionControls {
     const now = this.#clock.now()
     this.#startedAt = this.#lastHeardAt = this.#lastSpokeAt = this.#savedAt = this.#lastLookAt = now
     this.#event({ type: 'started', packId: id, packHash: hash, personaId: this.#persona.id, date: new Date(now).toISOString() })
-    this.#update({ type: 'started', startedAt: now, minutes: meta.minutes, files: this.#texts(), open: meta.code?.open ?? null })
+    this.#update({ type: 'started', startedAt: now, minutes: meta.minutes, files: this.#texts(), open: meta.code?.open ?? null, own: this.#pack.own?.files ?? null })
     this.#speakerHistory.push({ role: 'user', content: '(The interview begins.)' })
     this.#readerHistory.push({
       role: 'user',
-      content: this.#files.size ? `The files they were given:\n\n${prompts.describeFiles(this.#files)}` : 'The interview begins.',
+      content: this.#files.size ? `The files they were given:\n\n${prompts.describeFiles(this.#files)}` : this.#ownCode() ?? 'The interview begins.',
     })
     this.#steps = [{ kind: 'line', text: meta.opening, from: 'opening' }, { kind: 'stage', index: 0 }]
     this.#background(() => this.#listen())
@@ -386,6 +394,7 @@ class Session implements SessionControls {
       this.#update({ type: 'statement', markdown: stage.statement })
     this.#tellBoth(prompts.stageBrief(this.#pack, stage, index))
     this.#steps.unshift({ kind: 'line', text: stage.say, from: 'stage' })
+    if (this.#pack.meta.walk && stage.chunks?.[0]) this.#show(stage.chunks[0].id)
     this.#pump()
   }
 
@@ -743,10 +752,11 @@ class Session implements SessionControls {
 
     const read = async (quit: AbortController): Promise<Answer> => {
       const stream = this.#models.stream('speaker', prompt, AbortSignal.any([utterance.signal, quit.signal]))
-      const { kind, told, note, words } = await readReply(steady(this.#clock, MODEL_STALL_MS, stream), allowed)
+      const { kind, told, note, show, words } = await readReply(steady(this.#clock, MODEL_STALL_MS, stream), allowed)
       const speaks = kind !== 'silent' && kind !== 'done' && (await this.#collect(utterance, words))
       if (!speaks) quit.abort()
-      const extras = [told.length && ` told=${told.join(',')}`, note && ` note=${note}`].filter(Boolean).join('')
+      else if (show) this.#show(show)
+      const extras = [told.length && ` told=${told.join(',')}`, note && ` note=${note}`, show && ` show=${show}`].filter(Boolean).join('')
       return kind === 'say' && !speaks
         ? { kind: 'silent', words: false, line: 'silent', told: [], note: null }
         : { kind, words: speaks, line: kind + extras, told, note }
@@ -846,11 +856,14 @@ class Session implements SessionControls {
     const seen = { news: this.#news, version: this.#version }
     this.#background(async () => {
       try {
-        const found = await this.#read<{ notes: Note[] }>(this.#lookPrompt(), this.#noteList, LOOK_LIMIT_MS, quit)
-        quit.signal.throwIfAborted()
-        const notes = mergeNotes(this.#notes, found.notes, () => `n${++this.#ids.note}`)
-        if (JSON.stringify(notes) !== JSON.stringify(this.#notes)) this.#event({ type: 'notes', notes })
-        this.#notes = notes
+        for (let round = 0, more = true; more; round++) {
+          const found = await this.#read<Found>(this.#lookPrompt(), this.#noteList, LOOK_LIMIT_MS, quit)
+          quit.signal.throwIfAborted()
+          const notes = mergeNotes(this.#notes, backedByCode(found.notes, this.#readLines), () => `n${++this.#ids.note}`)
+          if (JSON.stringify(notes) !== JSON.stringify(this.#notes)) this.#event({ type: 'notes', notes })
+          this.#notes = notes
+          more = round < LOOK_UPS_IN_A_ROW && this.#lookInCode(found.look_up)
+        }
         this.#seenNews = seen.news
         this.#seenVersion = seen.version
         this.#lookFailed = false
@@ -867,6 +880,40 @@ class Session implements SessionControls {
       if (this.#lookAgain && this.#changed() && !this.#lookFailed) this.#look()
       else this.#justLooked = true
     })
+  }
+
+  // ---- Their own code
+
+  // By the id of a piece from this stage or an earlier one, or of a note that has lines.
+  #show(id: string): void {
+    const pieces = this.#pack.stages.slice(0, this.#stageIndex + 1).flatMap((stage) => stage.chunks ?? [])
+    const at = pieces.find((piece) => piece.id === id) ?? this.#notes.find((note) => note.id === id)?.lines
+    const files = this.#pack.own?.files
+    if (!at || !files || !isThere(files, at)) return
+    const { path, first, last } = at
+    const now = this.#onScreen
+    if (now?.path === path && now.first === first && now.last === last) return
+    this.#onScreen = { path, first, last }
+    this.#event({ type: 'shown', id: `v${++this.#ids.shown}`, path, first, last, text: codeAt(files, this.#onScreen) })
+    this.#update({ type: 'shown', path, first, last })
+    this.#readerBacklog.push(`(On their screen now: ${path}, lines ${first} to ${last}.)`)
+  }
+
+  #ownCode(): string | null {
+    const files = this.#pack.own?.files
+    if (!files) return null
+    const pieces = this.#pack.stages.flatMap((stage) => stage.chunks ?? [])
+    this.#readLines = pieces.map(({ path, first, last }) => ({ path, first: Math.max(1, first - AROUND), last: last + AROUND }))
+    return prompts.describeOwnCode(files, pieces.map((piece) => codeAt(files, piece, AROUND)))
+  }
+
+  #lookInCode(asked: Found['look_up']): boolean {
+    const files = this.#pack.own?.files
+    if (!files || !asked?.length) return false
+    const { text, seen } = lookUp(files, asked)
+    this.#readLines.push(...seen)
+    this.#readerBacklog.push(`(You looked in their code.\n\n${text})`)
+    return true
   }
 
   #lookPrompt(): string {
@@ -976,6 +1023,7 @@ class Session implements SessionControls {
       stillToSay: next?.kind === 'line' ? next.text : null,
       letGo: this.#letGo.map(({ stage }) => stage),
       code: changed.size ? prompts.describeFiles(changed) : null,
+      onScreen: this.#onScreen && codeAt(this.#pack.own!.files, this.#onScreen),
       untouched: [...this.#files.keys()].filter((path) => !changed.has(path)),
       lastRun: this.#lastRun,
       notes: this.#notes.filter((note) => note.status !== 'later'),

@@ -1,0 +1,76 @@
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { checkedLink, readFolder } from '../src/repo/read.ts'
+import { backedByCode } from '../src/session/notes.ts'
+import type { Note } from '../src/session/types.ts'
+
+let root: string
+beforeAll(async () => void (root = await mkdtemp(join(tmpdir(), 'hotseat-repo-test-'))))
+afterAll(() => rm(root, { recursive: true, force: true }))
+
+test.for([
+  ['http://github.com/maya/tidewatch', 'https://'],
+  ['git@github.com:maya/tidewatch.git', 'https://'],
+  ['ext::sh -c touch% /tmp/x', 'https://'],
+  ['file:///etc', 'https://'],
+  ['--upload-pack=x', 'https://'],
+  ['https://maya:hunter2@github.com/maya/tidewatch', 'name and password'],
+  ['https://github.com/maya', 'repo'],
+])('refuses %s', ([link, why]) => expect(() => checkedLink(link!)).toThrow(why!))
+
+test('takes a link to a file as a link to its repo', () => {
+  expect(checkedLink(' https://github.com/maya/tidewatch/blob/main/src/a.py?plain=1#L3 ')).toEqual({ url: 'https://github.com/maya/tidewatch', name: 'tidewatch' })
+})
+
+// Put together here, so that nothing in this file looks like a secret itself.
+const token = ['ghp', 'x'.repeat(36)].join('_')
+const files: Record<string, string | Buffer> = {
+  'src/ingest.py': 'def ingest(batch):\n    password = os.environ["DB_PASSWORD"]\n    return token_count(batch)\n',
+  'README.md': '# Tidewatch\n',
+  '.env': 'A=1',
+  '.env.example': 'A=',
+  'deploy/server.pem': 'x',
+  'src/settings.py': `API_KEY = "${'k7'.repeat(10)}"\n`,
+  'src/db.py': `connect("postgres://tide:${'longpass'}@db/tide")\n`,
+  'config/prod.yaml': `db_password: ${'q8z'.repeat(6)}\n`,
+  'src/github.ts': `const t = '${token}'\n`,
+  'node_modules/left/index.js': 'x\n',
+  'package-lock.json': '{}\n',
+  'logo.png': Buffer.from([1, 0, 2]),
+  'ignored.txt': 'x\n',
+  '.gitignore': 'ignored.txt\n',
+}
+const SECRET = ['.env', '.env.example', 'config/prod.yaml', 'deploy/server.pem', 'src/db.py', 'src/github.ts', 'src/settings.py']
+
+test.for([true, false])('reads a folder without secrets, links and what is not theirs, git: %s', async (withGit) => {
+  const dir = join(root, withGit ? 'with' : 'without')
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(dir, path)), { recursive: true })
+    await writeFile(join(dir, path), content)
+  }
+  await writeFile(join(root, 'outside.txt'), 'private')
+  await symlink(join(root, 'outside.txt'), join(dir, 'inside.txt'))
+  if (withGit) {
+    const git = (...args: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=Maya', '-c', 'user.email=m@example.com', ...args], { stdio: 'ignore' })
+    git('init')
+    git('add', '-f', 'src', 'README.md', '.env', '.gitignore')
+    git('commit', '-m', 'x')
+    // A repo can name a program that git runs when it lists files.
+    git('config', 'core.fsmonitor', `touch ${join(root, 'ran')}; false`)
+  }
+  const repo = await readFolder(dir)
+  expect(Object.keys(repo.files).sort()).toEqual(['.gitignore', 'README.md', ...(withGit ? [] : ['ignored.txt']), 'src/ingest.py'])
+  expect(repo.secrets.toSorted()).toEqual(SECRET)
+  expect(repo.by['src/ingest.py']).toBe(withGit ? 'Maya' : undefined)
+  await expect(rm(join(root, 'ran'))).rejects.toThrow()
+})
+
+test('nothing is held against anyone over code that nobody read', () => {
+  const note = (kind: Note['kind'], first: number, last: number): Note => ({ id: `${first}`, kind, where: '', what: '', ask: '', status: 'open', lines: { path: 'a.py', first, last } })
+  const seen = [{ path: 'a.py', first: 1, last: 20 }]
+  const kept = backedByCode([note('bug', 5, 9), note('bug', 15, 25), note('question', 30, 31)], seen)
+  expect(kept.map(({ id, lines }) => [id, lines?.first])).toEqual([['5', 5], ['30', undefined]])
+})

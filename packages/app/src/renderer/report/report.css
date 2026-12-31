@@ -324,3 +324,11 @@
     font-size: 16.5px;
   }
 }
+
+.report-file {
+  overflow-wrap: anywhere;
+}
+
+.report-file ~ p {
+  margin-top: 8px;
+}

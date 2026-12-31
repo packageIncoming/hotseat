@@ -8,7 +8,7 @@ import { graderSystem, sessionPrompt } from './prompt.ts'
 import { findQuote, strayQuotes, unquoteStrays } from './quotes.ts'
 import type { Quotable } from './quotes.ts'
 import { inOrder } from './record.ts'
-import type { AreaGrade, Bug, Evidence, Report } from './types.ts'
+import type { AreaGrade, Bug, Evidence, Explained, Report } from './types.ts'
 
 const Quotes = z.array(z.object({ from: z.string(), quote: z.string() }))
 // The quotes and the reason come before the level so that the level follows from them.
@@ -21,14 +21,25 @@ const BugReply = z.object({
   case: z.string().nullable(),
 })
 
+const CodeReply = z.object({
+  shown: z.string(),
+  said: z.string(),
+  does: z.string(),
+  evidence: Quotes,
+  differs: z.string().nullable(),
+  line: z.string().nullable(),
+  resume: z.string().nullable(),
+})
+
 type Reply = {
   areas: Record<string, z.infer<typeof AreaReply>>
   bugs: z.infer<typeof BugReply>[]
+  code?: z.infer<typeof CodeReply>[]
   fix: string
   summary: string
 }
 
-type Judged = Pick<Report, 'areas' | 'bugs' | 'fix' | 'summary'>
+type Judged = Pick<Report, 'areas' | 'bugs' | 'code' | 'fix' | 'summary'>
 
 export async function gradeSession({ pack, personaName, events: saved, models }: {
   pack: Pack
@@ -94,6 +105,7 @@ async function judge(pack: Pack, reached: Stage[], events: SessionEvent[], model
   const schema = z.object({
     areas: z.object(Object.fromEntries(pack.rubric.areas.map((a) => [a.id, AreaReply]))),
     bugs: z.array(BugReply),
+    ...(pack.own && { code: z.array(CodeReply) }),
     fix: z.string(),
     summary: z.string(),
   })
@@ -101,11 +113,11 @@ async function judge(pack: Pack, reached: Stage[], events: SessionEvent[], model
     system: graderSystem(pack),
     messages: [{ role: 'user', content: sessionPrompt(pack, reached, events) }],
   }
-  const first: Reply = await models.json('grader', prompt, schema)
+  const first = (await models.json('grader', prompt, schema)) as Reply
   const checked = check(pack, reached, events, first)
   if (!checked.problems.length) return checked.judged
 
-  const second: Reply = await models.json(
+  const second = (await models.json(
     'grader',
     {
       ...prompt,
@@ -119,7 +131,7 @@ async function judge(pack: Pack, reached: Stage[], events: SessionEvent[], model
       ],
     },
     schema,
-  )
+  )) as Reply
   return check(pack, reached, events, second).judged
 }
 
@@ -167,10 +179,39 @@ function check(pack: Pack, reached: Stage[], events: SessionEvent[], reply: Repl
       },
     ]
   })
+  const code = reply.code?.flatMap((one): Explained[] => {
+    const shown = events.find((e) => e.type === 'shown' && e.id === one.shown)
+    if (shown?.type !== 'shown') {
+      problems.push(`code: nothing with the id ${one.shown} was on their screen`)
+      return []
+    }
+    const { path, first, last, at, text } = shown
+    const where = `${path}, lines ${first} to ${last}`
+    // The name of the file and the line numbers aren't code.
+    const lines = text.split('\n').slice(1).map((line) => line.replace(/^\d+\| /, ''))
+    const line = one.line && lines.find((real) => real.trim() !== '' && real.trim() === one.line!.replace(/^\s*\d+\| ?/, '').trim())
+    if (one.differs && !line) problems.push(`${where}: the line behind what differs is not in there, so that was taken out: ${one.line}`)
+    const flagged = pack.stages.some((stage) => stage.chunks?.some((piece) => piece.mismatch && piece.path === path && piece.first === first && piece.last === last))
+    return [
+      {
+        path,
+        first,
+        last,
+        at,
+        said: prose(where, one.said),
+        does: prose(where, one.does),
+        differs: one.differs && line ? prose(where, one.differs) : null,
+        line: one.differs && line ? line.trim() : null,
+        resume: one.resume && flagged ? prose(where, one.resume) : null,
+        evidence: evidence(where, one.evidence),
+      },
+    ]
+  })
   return {
     problems,
     judged: {
       areas,
+      ...(code && { code }),
       bugs: bugs.sort((a, b) => a.at - b.at),
       fix: prose('fix', reply.fix),
       summary: prose('summary', reply.summary),

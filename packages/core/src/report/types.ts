@@ -27,6 +27,21 @@ export type Bug = {
   evidence: Evidence[]
 }
 
+export type Explained = {
+  path: string
+  first: number
+  last: number
+  at: number
+  said: string
+  does: string
+  // Where what they said, or a claim in their resume, doesn't fit the lines.
+  differs: string | null
+  // The line that `differs` hangs on.
+  line: string | null
+  resume: string | null
+  evidence: Evidence[]
+}
+
 export type Report = {
   packTitle: string
   personaName: string
@@ -38,6 +53,8 @@ export type Report = {
   areas: AreaGrade[]
   stages: { title: string; startedAt: number; doneAt: number | null; moved: string | null; tests: TestResult | null }[]
   bugs: Bug[]
+  // Pieces of their own code that they were asked to explain. Only in a round about their projects.
+  code?: Explained[]
   neverAsked: { stage: string; about: string; answer: string }[]
   fix: string
 }

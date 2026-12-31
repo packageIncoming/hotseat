@@ -2,6 +2,7 @@ import { stringify } from 'yaml'
 import { z } from 'zod'
 import type { Models, Prompt } from '../models/types.ts'
 import { loadPack } from '../pack/load.ts'
+import { aboutCode, allCode, codeToRead, realChunks, WrittenChunk } from './own-code.ts'
 import { inDraftFolder, writeDraft, type Draft } from './draft.ts'
 import { projectsRubric } from './projects-rubric.ts'
 import type { Made, ProjectsRequest } from './types.ts'
@@ -15,7 +16,7 @@ const Written = z.object({
   // Set when the files have nothing to ask about.
   problem: z.string().nullable(),
   job: z.string().nullable(),
-  topics: z.array(z.object({ name: said, says: said, claims: z.array(Claim), say: said, last: said })),
+  topics: z.array(z.object({ name: said, says: said, claims: z.array(Claim), chunks: z.array(WrittenChunk), say: said, last: said })),
   key_terms: z.array(said),
 })
 type Written = z.infer<typeof Written>
@@ -27,9 +28,12 @@ type Options = { request: ProjectsRequest; models: Models; packsDir: string; sig
 // takes a few minutes and not twenty.
 export function makeFromProjects({ request, models, packsDir, signal }: Options): Promise<Made> {
   return inDraftFolder(packsDir, signal, async (dir) => {
-    const written = await models.json('writer', projectsPrompt(request), Written, signal)
+    const prompt = projectsPrompt(request)
+    const code = await codeToRead(request, prompt.messages[0]!.content, models, signal)
+    if (code) prompt.messages[0]!.content += `\n\n${code.text}`
+    const written = await models.json('writer', prompt, Written, signal)
     signal.throwIfAborted()
-    const topics = backedUp(written.topics, request).slice(0, mostTopics(request.minutes))
+    const topics = backedUp(written.topics, request, code?.read ?? new Set()).slice(0, mostTopics(request))
     if (topics.length === 0) {
       throw new Error(`There was nothing to ask about in what you gave it. ${written.problem ?? 'Add a file that says more about what you built.'}`)
     }
@@ -40,21 +44,33 @@ export function makeFromProjects({ request, models, packsDir, signal }: Options)
   })
 }
 
-// Ten minutes get to the bottom of one topic. In a short round, two still show more than one.
-const mostTopics = (minutes: number) => Math.max(2, Math.round(minutes / 10))
+// Ten minutes get to the bottom of one topic, and six to that of a few lines. In a short round, two still show more than one.
+const mostTopics = ({ minutes, walk }: ProjectsRequest) => Math.max(2, Math.round(minutes / (walk ? 6 : 10)))
 
 const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 // Nobody may be asked about a claim they never made. What a PDF says can't be looked up here.
-function backedUp(topics: Topic[], { resume, others }: ProjectsRequest): Topic[] {
+function backedUp(topics: Topic[], request: ProjectsRequest, read: Set<string>): Topic[] {
+  const { resume, others, walk } = request
+  const { files } = allCode(request)
   const sources = [resume, ...others]
   const text = sources.map((one) => ('text' in one ? letters(one.text) : '')).join('\n')
   const pdfs = sources.filter((one) => 'pdf' in one).map((one) => one.name)
-  const real = ({ file, quote }: Topic['claims'][number]) => pdfs.includes(file) || (letters(quote) !== '' && text.includes(letters(quote)))
-  return topics.map((topic) => ({ ...topic, claims: topic.claims.filter(real) })).filter(({ claims }) => claims.length > 0)
+  const says = (quote: string) => letters(quote) !== '' && text.includes(letters(quote))
+  const real = ({ file, quote }: Topic['claims'][number]) => pdfs.includes(file) || says(quote)
+  return topics
+    .map((topic) => ({
+      ...topic,
+      claims: topic.claims.filter(real),
+      chunks: realChunks(topic.chunks, files, read)
+        .map((one) => ({ ...one, mismatch: one.mismatch && (pdfs.length > 0 || says(one.mismatch.claim)) ? one.mismatch : null }))
+        .slice(0, walk ? 1 : 2),
+    }))
+    .filter(({ claims, chunks }) => chunks.length > 0 || (!walk && claims.length > 0))
 }
 
-export function projectsPrompt({ resume, others, posting, project, minutes, depth }: ProjectsRequest): Prompt {
+export function projectsPrompt(request: ProjectsRequest): Prompt {
+  const { resume, others, posting, project, minutes, depth, repos, walk } = request
   const sources = [resume, ...others]
   const parts = sources.map((one, i) => {
     const what = i === 0 ? 'their resume' : 'about one of their projects'
@@ -63,7 +79,7 @@ export function projectsPrompt({ resume, others, posting, project, minutes, dept
   if (posting.trim()) parts.push(`The job they want, as it was posted:\n<posting>\n${posting.trim()}\n</posting>`)
   parts.push(
     [
-      `The interview takes ${minutes} minutes, so there is room for ${mostTopics(minutes)} topics at most.`,
+      `The interview takes ${minutes} minutes, so there is room for ${mostTopics(request)} topics at most.`,
       project.trim()
         ? `They want to be asked about one project only: "${project.trim()}". Every topic is a different part of that one. If it isn't in their files, say so in "problem" and send no topics.`
         : 'It is about everything they have built. Each topic is one project or one job.',
@@ -71,7 +87,7 @@ export function projectsPrompt({ resume, others, posting, project, minutes, dept
     ].join('\n'),
   )
   return {
-    system: WRITER,
+    system: repos.length > 0 ? WRITER + aboutCode(walk) : WRITER,
     documents: sources.flatMap((one) => ('pdf' in one ? [{ title: one.name, pdf: one.pdf }] : [])),
     messages: [{ role: 'user', content: parts.join('\n\n') }],
     // Someone is waiting for it.
@@ -123,6 +139,7 @@ topics, in the order to ask them, the one with the most to it first. For each:
   - asks: exactly three questions that go down. The first opens it up: what it was, what it does there. The second goes into how that works or how they know. The third is at the bottom: what happens at the edge, what the other way would have been, what it costs. Each has to make sense after whatever they answered to the one before, so it can't assume an answer. One thing in each question.
   - knows: what someone who really did this could tell, in general terms: "which part was slow and how they found it, the time before and after, and under what load". You don't know the answer, so say what kind of thing it is.
   - hollow: what it sounds like when they didn't do it or didn't understand it: "only repeats that it was optimized, or names a tool without saying what it showed". Not knowing one detail and saying so is never a sign.
+- chunks: an empty list, unless you get code. Then there is more about them at the end.
 - say: the opening question, spoken word for word. It names the project the way a person would and asks for one thing: to walk through it from one end to the other, or for the first big decision. Under 45 words. It doesn't mention what will be picked at.
 - last: the question that ends the topic, spoken word for word. It asks what about this still isn't good, never worked, or would be built in another way today. Under 30 words. It has to fit whatever was said before.
 
@@ -138,6 +155,7 @@ function packFrom({ job, topics, key_terms }: Written, request: ProjectsRequest)
     title: PROJECTS_TITLE,
     type: 'behavioral',
     projects: true,
+    ...(request.walk && { walk: true }),
     difficulty: 'medium',
     minutes,
     statement: 'spoken',
@@ -148,7 +166,8 @@ function packFrom({ job, topics, key_terms }: Written, request: ProjectsRequest)
     closing: "That's everything I wanted to ask. Thanks for your time. You'll have your report in a minute.",
     stages: ids,
   }
-  const stages = topics.map(({ name, claims, say, last }, i): [string, string] => [
+  const { files } = allCode(request)
+  const stages = topics.map(({ name, claims, chunks, say, last }, i): [string, string] => [
     `stages/${ids[i]}.yaml`,
     stringify({
       title: name,
@@ -159,17 +178,25 @@ function packFrom({ job, topics, key_terms }: Written, request: ProjectsRequest)
       check: {
         ask: speakable(last),
         expect: [
+          ...chunks.map(
+            ({ path, first, last, covers, mismatch }) =>
+              `${path}, lines ${first} to ${last}, if it was on the screen: ${covers}${mismatch ? `\nTheir files say: ${mismatch.claim}\nThose lines show: ${mismatch.shows}` : ''}`,
+          ),
           ...claims.map(({ quote, knows }) => `Their files say: ${quote}\nIf that was asked about: ${knows}`),
           'In the last answer: one real thing, and why it is that way. That there was too little time, or that nothing is wrong with it, is not enough.',
         ].join('\n'),
       },
       probes: claims.map(({ quote, asks }) => `On "${quote}", one step at a time, skipping what they have told you: ${asks.map(speakable).join(' Then: ')}`),
+      ...(chunks.length > 0 && {
+        chunks: chunks.map(({ line: _, mismatch, asks, ...one }, n) => ({ id: `c${i + 1}${'ab'[n]}`, ...one, asks: asks.map(speakable), ...(mismatch && { mismatch }) })),
+      }),
     }),
   ])
   return new Map([
     ['pack.yaml', stringify(pack)],
     ['interviewer.md', interviewer(topics, job, each, depth)],
-    ['rubric.yaml', stringify(projectsRubric(depth))],
+    ['rubric.yaml', stringify(projectsRubric(depth, request.repos.length > 0))],
+    ...(request.repos.length > 0 ? [['code.json', JSON.stringify({ repos: request.repos.map(({ name, commit }) => ({ name, commit })), files })] as [string, string]] : []),
     ...stages,
   ])
 }

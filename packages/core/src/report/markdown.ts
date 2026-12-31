@@ -13,7 +13,7 @@ const MOVED: Record<string, string> = {
 const OUTCOME = { caught: 'You caught it.', told: 'You had to be told.', 'never knew': 'You never knew.' }
 
 export function reportMarkdown(report: Report): string {
-  const { areas, stages, bugs, neverAsked } = report
+  const { areas, stages, bugs, code = [], neverAsked } = report
   return blocks([
     `# ${report.packTitle}: ${report.score.toFixed(1)} out of 10`,
     `${new Date(report.date).toLocaleDateString('en-US', { dateStyle: 'long' })}, ${report.personaName}, ${length(report.minutes)}, ${ENDED[report.why]}`,
@@ -37,6 +37,16 @@ export function reportMarkdown(report: Report): string {
     ]),
     bugs.length > 0 && '## Bugs',
     ...bugs.flatMap((b) => [`**${clock(b.at)}** ${b.what} ${OUTCOME[b.outcome]}`, ...b.evidence.map(quote)]),
+    code.length > 0 && '## Your code',
+    ...code.flatMap((c) => [
+      `### ${c.path}, lines ${c.first} to ${c.last}`,
+      `**You said:** ${c.said}`,
+      ...c.evidence.map(quote),
+      `**It does:** ${c.does}`,
+      c.differs && `**Where that doesn't fit:** ${c.differs}`,
+      c.line && fenced(c.line),
+      c.resume && `**Your resume:** ${c.resume}`,
+    ]),
     neverAsked.length > 0 && '## What you should have asked',
     neverAsked.map((q) => `- ${q.about} (${q.stage}): ${q.answer}`).join('\n'),
     '## The one fix',

@@ -1,22 +1,40 @@
 import { z } from 'zod'
+import type { LookUp } from '../repo/lines.ts'
+import type { Lines } from '../repo/types.ts'
 import type { Note } from './types.ts'
 
 const listWith = <Status extends Note['status']>(statuses: Status[]) =>
+  z.object({ notes: z.array(noteWith(statuses)) })
+
+const noteWith = <Status extends Note['status']>(statuses: Status[]) =>
   z.object({
-    notes: z.array(
-      z.object({
-        id: z.string(),
-        kind: z.enum(['bug', 'question', 'strength']),
-        where: z.string(),
-        what: z.string(),
-        ask: z.string(),
-        status: z.enum(statuses),
-      }),
-    ),
+    id: z.string(),
+    kind: z.enum(['bug', 'question', 'strength']),
+    where: z.string(),
+    what: z.string(),
+    ask: z.string(),
+    status: z.enum(statuses),
   })
 
 export const NoteList = listWith(['open', 'raised', 'gone'])
 export const NoteListWithLater = listWith(['open', 'later', 'raised', 'gone'])
+
+// With their own code there, a note can point at lines, and more of it can be asked for.
+const LinesReply = z.object({ path: z.string(), first: z.number(), last: z.number() })
+export const NoteListOnCode = z.object({
+  notes: z.array(noteWith(['open', 'later', 'raised', 'gone']).extend({ lines: LinesReply.nullable() })),
+  look_up: z.array(z.object({ read: z.string().nullable(), from: z.number().nullable(), search: z.string().nullable() })),
+})
+export type Found = { notes: Note[]; look_up?: LookUp[] }
+
+// What doesn't fit the code may only be brought up with lines behind it that were really read.
+export function backedByCode(notes: Note[], seen: Lines[]): Note[] {
+  const wasRead = ({ path, first, last }: Lines) => first <= last && seen.some((one) => one.path === path && one.first <= first && last <= one.last)
+  return notes.flatMap((note) => {
+    if (!note.lines || wasRead(note.lines)) return [note]
+    return note.kind === 'bug' ? [] : [{ ...note, lines: null }]
+  })
+}
 
 // The app hands out ids and remembers what was raised, so neither depends on the model.
 export function mergeNotes(old: Note[], found: Note[], newId: () => string): Note[] {

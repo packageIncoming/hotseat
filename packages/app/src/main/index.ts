@@ -21,6 +21,7 @@ import { packEntries } from './packs.ts'
 import * as personas from './personas.ts'
 import { practise, progress, progressSoFar } from './progress.ts'
 import { scheduleCalls } from './schedule.ts'
+import * as repos from './repos.ts'
 import * as resume from './resume.ts'
 import { makeFolders, readSettings, saveSettings } from './settings.ts'
 import * as themes from './themes.ts'
@@ -125,6 +126,9 @@ const calls: Calls = {
   languages: making.languages,
   make: (request) => making.make(request, tellMaking),
   makeFromFiles: (asked) => making.makeFromFiles(asked, tellMaking),
+  addRepoLink: repos.addRepoLink,
+  addRepoFolder: () => repos.addRepoFolder(window!),
+  removeRepo: repos.removeRepo,
   keptResume: resume.keptResume,
   forgetResume: resume.forgetResume,
   making: async () => making.current(),

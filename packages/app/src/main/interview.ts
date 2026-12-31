@@ -185,7 +185,7 @@ async function prepare(
   })
   active = { controls: session, close }
   const { type, statement } = pack.meta
-  const card = { type, statement, persona: personaId === null ? null : { id: persona.id, name: persona.name } }
+  const card = { type, statement, own: Boolean(pack.own), persona: personaId === null ? null : { id: persona.id, name: persona.name } }
   return { ok: true, sessionId, card }
 }
 

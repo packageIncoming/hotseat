@@ -1,3 +1,4 @@
+import type { Lines } from '../repo/types.ts'
 import type { RunResult, TestResult } from '../run/types.ts'
 
 export type Who = 'you' | 'interviewer'
@@ -34,6 +35,8 @@ export type SessionEvent = { at: number } & (
   | { type: 'stage_done'; stageId: string; moved: 'passed' | 'broken' | 'untested' }
   | { type: 'sent_back'; stageId: string; how: 'tell' | 'nudge'; caseName: string }
   | { type: 'code'; id: string; path: string; text: string; authors: Authors }
+  // Lines of their own code that the interviewer put on their screen.
+  | { type: 'shown'; id: string; path: string; first: number; last: number; text: string }
   | { type: 'run'; result: RunResult }
   | { type: 'tests'; stageId: string; result: TestResult }
   | { type: 'told'; key: string }
@@ -51,6 +54,8 @@ export type Note = {
   ask: string
   // Later is one that the half that talks doesn't get yet. Only used when the interviewer is after something.
   status: 'open' | 'later' | 'raised' | 'gone'
+  // Where in their own code, when it is about that and the model has read it.
+  lines?: Lines | null
 }
 
 // A change made in the editor. Lines and columns start at 1, as in Monaco.
@@ -77,7 +82,9 @@ export type Typing = {
 
 // What the screen is told.
 export type SessionUpdate =
-  | { type: 'started'; startedAt: number; minutes: number; files: Record<string, string>; open: string | null }
+  | { type: 'started'; startedAt: number; minutes: number; files: Record<string, string>; open: string | null; own: Record<string, string> | null }
+  // The interviewer talks about these lines of their own code now.
+  | ({ type: 'shown' } & Lines)
   // One for each stage as it starts. What a stage is called comes with the report.
   | { type: 'statement'; markdown: string }
   | { type: 'hearing'; text: string }

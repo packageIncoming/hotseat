@@ -4,12 +4,13 @@ import { basename, resolve } from 'node:path'
 import { parseDocument } from 'yaml'
 import type { z } from 'zod'
 import { languagesOf } from '../make/languages.ts'
-import { PackFile, RubricFile, StageFile } from './schema.ts'
+import { isThere } from '../repo/lines.ts'
+import { CodeFile, PackFile, RubricFile, StageFile } from './schema.ts'
 import type { Pack, PackCard } from './schema.ts'
 import { readTree } from './tree.ts'
 
 const FILES_CAP = 600 * 1024
-const TOP_LEVEL = new Set(['pack.yaml', 'interviewer.md', 'rubric.yaml', 'stages', 'files', 'tests', 'reference'])
+const TOP_LEVEL = new Set(['pack.yaml', 'interviewer.md', 'rubric.yaml', 'stages', 'files', 'tests', 'reference', 'code.json'])
 
 export type LoadedPack = { ok: true; pack: Pack } | { ok: false; problems: string[] }
 
@@ -23,7 +24,7 @@ export async function loadPack(dir: string): Promise<LoadedPack> {
 
 export function cardOf(pack: Pack): PackCard {
   const { type, projects = false, statement, pair, difficulty, minutes } = pack.meta
-  return { id: pack.id, type, projects, language: languagesOf(pack.meta)[0] ?? null, statement, pair, difficulty, minutes }
+  return { id: pack.id, type, projects, own: Boolean(pack.own), language: languagesOf(pack.meta)[0] ?? null, statement, pair, difficulty, minutes }
 }
 
 async function load(dir: string): Promise<LoadedPack> {
@@ -73,6 +74,7 @@ async function load(dir: string): Promise<LoadedPack> {
 
   checkStages(meta.raw, stages, problems)
   const files = checkCode(meta.raw, stages, under, problems)
+  const own = ownCode(tree.get('code.json'), meta.raw, stages, problems)
 
   if (problems.length > 0 || !meta.value || !rubric.value) return { ok: false, problems }
   const hash = createHash('sha256')
@@ -88,8 +90,24 @@ async function load(dir: string): Promise<LoadedPack> {
       rubric: rubric.value,
       stages: stages.map((stage) => ({ ...stage.value!, id: stage.id })),
       files,
+      ...(own && { own }),
     },
   }
+}
+
+function ownCode(bytes: Buffer | undefined, meta: unknown, stages: RawStage[], problems: string[]): Pack['own'] {
+  const read = bytes ? parse('code.json', bytes, CodeFile, problems).value : undefined
+  if (bytes && get(meta, 'projects') !== true) problems.push('code.json can only be in a pack with projects: true.')
+  if (!bytes && get(meta, 'walk') === true) problems.push('pack.yaml: walk needs their code in code.json.')
+  const ids = stages.flatMap(({ id, raw }) =>
+    list(get(raw, 'chunks')).map((chunk) => {
+      const at = { path: String(get(chunk, 'path')), first: Number(get(chunk, 'first')), last: Number(get(chunk, 'last')) }
+      if (!isThere(read?.files ?? {}, at)) problems.push(`stages/${id}.yaml: there is no ${at.path}, lines ${at.first} to ${at.last}, in code.json.`)
+      return get(chunk, 'id')
+    }),
+  )
+  for (const id of repeated(ids)) problems.push(`The chunk "${id}" is in the pack more than once.`)
+  return read
 }
 
 type RawStage = { id: string; raw: unknown }

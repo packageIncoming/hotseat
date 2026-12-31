@@ -3,6 +3,7 @@ import { app, shell } from 'electron'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { AskAboutProjects } from '../shared/api.ts'
+import { attached } from './repos.ts'
 
 const folder = () => join(app.getPath('home'), 'Hotseat', 'resume')
 
@@ -14,8 +15,8 @@ export async function forgetResume() {
   for (const name of await kept()) await shell.trashItem(join(folder(), name))
 }
 
-export async function readAsked({ resume, keep, others, ...rest }: AskAboutProjects): Promise<ProjectsRequest> {
-  const request = { ...rest, resume: await readResume(resume), others: others.map(({ name, bytes }) => readSource(name, bytes)) }
+export async function readAsked({ resume, keep, others, repos, ...rest }: AskAboutProjects): Promise<ProjectsRequest> {
+  const request = { ...rest, repos: attached(repos), resume: await readResume(resume), others: others.map(({ name, bytes }) => readSource(name, bytes)) }
   if (resume && keep) {
     await forgetResume()
     await mkdir(folder(), { recursive: true })

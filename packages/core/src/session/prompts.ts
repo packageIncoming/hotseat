@@ -1,11 +1,12 @@
-import { hasCode, type Pack, type Stage } from '../pack/schema.ts'
+import { type Chunk, hasCode, type Pack, type Stage } from '../pack/schema.ts'
 import type { Persona } from '../persona/persona.ts'
 import { AFTER_THEM, LEAVE_IT_TO_THEM } from '../rematch/prompt.ts'
 import type { Target } from '../rematch/types.ts'
 import type { RunResult, TestResult } from '../run/types.ts'
 import { type CodeFile, numbered } from './code.ts'
 import type { Kind } from './directive.ts'
-import { NOTES_ON_PROJECTS, RULES_FOR_PROJECTS, TALKING_ABOUT_PROJECTS } from './projects.ts'
+import { linesIn } from '../repo/lines.ts'
+import { CODE_ON_SCREEN, NOTES_ON_OWN_CODE, NOTES_ON_PROJECTS, PIECE_BY_PIECE, RULES_FOR_PROJECTS, TALKING_ABOUT_PROJECTS } from './projects.ts'
 import type { Note } from './types.ts'
 
 // ---- The half that talks
@@ -133,7 +134,7 @@ On the first line, add told=key1,key2 when your words give answers from the answ
 say told=quantity
 No, it's always at least one.
 
-${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : talk ? TALKING_IN_A_CONVERSATION : TALKING_WHILE_CODING}
+${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : talk ? TALKING_IN_A_CONVERSATION : TALKING_WHILE_CODING}${pack.own ? CODE_ON_SCREEN : ''}${meta.walk ? PIECE_BY_PIECE : ''}
 
 # What you say
 - One or two sentences, the way a person talks. No lists, markdown or symbols.
@@ -207,7 +208,25 @@ At the end of the stage they get asked: "${stage.check.ask}"
 ${pack.meta.type === 'behavioral' ? 'What you should have heard by the end of it' : 'A good answer'}: ${stage.check.expect}
 
 Worth asking about when it fits:
-${probes || '- nothing in particular'})`
+${probes || '- nothing in particular'}${stage.chunks?.length ? `\n\nPieces of their code for this:\n${stage.chunks.map(describePiece).join('\n')}` : ''})`
+}
+
+const describePiece = ({ id, path, first, last, why, covers, asks, mismatch }: Chunk) =>
+  `- ${id}: ${path}, lines ${first} to ${last}. ${why}
+  What explaining it has in it: ${covers}
+  Then, one at a time: ${asks.join(' Then: ')}${mismatch ? `\n  Their files say "${mismatch.claim}". These lines show: ${mismatch.shows} Ask how the two go together, and leave room for a reason you can't see.` : ''}`
+
+const MOST_NAMED = 600
+
+export function describeOwnCode(files: Record<string, string>, pieces: string[]): string {
+  const all = Object.entries(files).map(([path, text]) => `${path}, ${linesIn(text).length} lines`)
+  const named = all.slice(0, MOST_NAMED).join('\n')
+  return `The interview begins. This is every file of their own code that you were given${all.length > MOST_NAMED ? `, the first ${MOST_NAMED} of ${all.length}` : ''}:
+${named}
+
+What you have read of it so far, which is the pieces you came to ask about and the lines around them:
+
+${pieces.join('\n\n') || 'Nothing yet.'}`
 }
 
 export type Situation = {
@@ -222,6 +241,8 @@ export type Situation = {
   stillToSay: string | null
   letGo: string[]
   code: string | null
+  // Lines of their own code, with where they are from.
+  onScreen: string | null
   untouched: string[]
   lastRun: RunResult | null
   notes: Note[]
@@ -247,6 +268,7 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
   if (now.code) parts.push(`Their code right now. Lines with a star came with the problem or were written by you.\n${now.code}`)
   if (now.untouched.length) parts.push(`Files they were given and haven't changed: ${now.untouched.join(', ')}. You can't see what's in them, so don't say what is or isn't there.`)
   if (now.lastRun) parts.push(`The last time they ran it:\n${describeRun(now.lastRun, 800)}`)
+  if (now.onScreen) parts.push(`On their screen, with these lines marked. It is all you can see of their code:\n${now.onScreen}`)
   parts.push(`Your notes:\n${describeNotes(now.notes)}`)
   if (now.notesAreOld) parts.push('They changed the code after those notes were written. Skip a note if the code no longer does that.')
   if (now.letGo.length)
@@ -343,7 +365,7 @@ status is one of:
 - raised: they were already asked about it
 - gone: it no longer holds, they dealt with it, or you were wrong about it
 
-Keep at most six open, the most important first. An empty list is a fine answer.${targets.length ? AFTER_THEM(targets) : ''}${meta.pair ? WRITING : ''}`
+Keep at most six open, the most important first. An empty list is a fine answer.${pack.own ? NOTES_ON_OWN_CODE : ''}${targets.length ? AFTER_THEM(targets) : ''}${meta.pair ? WRITING : ''}`
 }
 
 const NOTES_ON_CODE = `kind is one of:
@@ -444,7 +466,7 @@ function describeNotes(notes: Note[]): string {
   const live = notes.filter((note) => note.status !== 'gone')
   if (!live.length) return '- none'
   return live
-    .map((n) => `- ${n.id} (${n.kind}, ${n.status === 'raised' ? 'already raised' : 'open'}) ${n.where}: ${n.what}\n  To ask: ${n.ask}`)
+    .map((n) => `- ${n.id} (${n.kind}, ${n.status === 'raised' ? 'already raised' : 'open'}) ${n.where}: ${n.what}${n.lines ? ` (${n.lines.path}, lines ${n.lines.first} to ${n.lines.last}, show=${n.id})` : ''}\n  To ask: ${n.ask}`)
     .join('\n')
 }
 

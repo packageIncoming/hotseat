@@ -1,14 +1,7 @@
 import { execFileSync } from 'node:child_process'
+import { SECRETS } from '../packages/core/src/repo/secrets.ts'
 
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 })
-
-const SECRETS: [string, RegExp][] = [
-  ['an Anthropic key', /sk-ant-[\w-]{20,}/],
-  ['an ElevenLabs key', /\bsk_[0-9a-f]{40,}\b/],
-  ['a GitHub token', /\b(gh[pousr]_\w{30,}|github_pat_\w{30,})\b/],
-  ['a LeetCode session', /\beyJ[\w-]{20,}\.eyJ[\w-]{20,}\.[\w-]{20,}/],
-  ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-]
 
 // Real packs stay private. These are the ones that come with the app, the same list as in .gitignore.
 const PRIVATE_FILES =

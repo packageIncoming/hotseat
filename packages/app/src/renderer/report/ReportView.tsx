@@ -22,7 +22,7 @@ const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eig
 // Everything under the score. The chart and the one thing to fix are next to it, in the page.
 // `children` go after the bugs.
 export function ReportView({ report, children }: { report: Report; children?: ReactNode }) {
-  const { areas, stages, bugs, neverAsked, why } = report
+  const { areas, stages, bugs, code = [], neverAsked, why } = report
   const allWeight = areas.reduce((sum, area) => sum + area.weight, 0)
   // A round that is only talk has no hidden tests to say anything about.
   const tested = stages.some((stage) => stage.tests)
@@ -73,6 +73,44 @@ export function ReportView({ report, children }: { report: Report; children?: Re
             >
               <p className="bug-what">{bug.what}</p>
               <Quotes list={bug.evidence} />
+            </Row>
+          ))}
+        </section>
+      )}
+
+      {code.length > 0 && (
+        <section className="report-part">
+          <h2>Your code</h2>
+          {code.map((one) => (
+            <Row
+              key={one.at}
+              mark={
+                <>
+                  <strong className="when">{at(one.at)}</strong>
+                  <span>{one.first === one.last ? `Line ${one.first}` : `Lines ${one.first} to ${one.last}`}</span>
+                </>
+              }
+            >
+              <h4 className="report-file">
+                <code>{one.path}</code>
+              </h4>
+              <p>
+                <b>You said:</b> {one.said}
+              </p>
+              <Quotes list={one.evidence} />
+              <p>
+                <b>It does:</b> {one.does}
+              </p>
+              {one.differs && (
+                <p>
+                  <b>Where that doesn't fit:</b> {one.differs} <code>{one.line}</code>
+                </p>
+              )}
+              {one.resume && (
+                <p>
+                  <b>Your resume:</b> {one.resume}
+                </p>
+              )}
             </Row>
           ))}
         </section>

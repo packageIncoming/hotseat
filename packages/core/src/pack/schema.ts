@@ -9,6 +9,8 @@ export const PackFile = z.strictObject({
   type: z.enum(['coding', 'technical', 'repo', 'behavioral']),
   // Behavioral only. It is about what the person built, from their own resume and files.
   projects: z.boolean().optional(),
+  // Only with code.json. Each stage is one piece of their code, on the screen from its start.
+  walk: z.boolean().optional(),
   difficulty: z.enum(['easy', 'medium', 'hard']),
   minutes: z.number().int().min(5).max(180),
   statement: z.enum(['shown', 'spoken']),
@@ -40,6 +42,20 @@ export const PackFile = z.strictObject({
     .optional(),
 })
 
+// A piece of the person's own code that a stage can put on their screen. Only with code.json.
+const Chunk = z.strictObject({
+  id,
+  path: text,
+  first: z.number().int().positive(),
+  last: z.number().int().positive(),
+  why: text,
+  // What explaining it has to have in it.
+  covers: text,
+  asks: z.array(text),
+  // Words from their resume that this code shows something else for.
+  mismatch: z.strictObject({ claim: text, shows: text }).optional(),
+})
+
 export const StageFile = z.strictObject({
   title: text,
   // Minutes from the start of the session by which this stage should be finished.
@@ -67,6 +83,13 @@ export const StageFile = z.strictObject({
       }),
     )
     .default([]),
+  chunks: z.array(Chunk).optional(),
+})
+
+// The person's own code, as it was when the interview was made.
+export const CodeFile = z.strictObject({
+  repos: z.array(z.strictObject({ name: text, commit: z.string().nullable() })),
+  files: z.record(z.string(), z.string()),
 })
 
 export const LEVELS = ['miss', 'thin', 'solid', 'strong'] as const
@@ -88,6 +111,7 @@ export const RubricFile = z.strictObject({
 export type Level = (typeof LEVELS)[number]
 export type PackMeta = z.infer<typeof PackFile>
 export type Stage = z.infer<typeof StageFile> & { id: string }
+export type Chunk = z.infer<typeof Chunk>
 export type Case = Stage['cases'][number]
 export type Rubric = z.infer<typeof RubricFile>
 
@@ -105,6 +129,8 @@ export type Pack = {
   stages: Stage[]
   // Starter files by path relative to files/, with forward slashes.
   files: Record<string, string>
+  // Their own code, for a round about their projects. They read it on the screen and can't change it.
+  own?: z.infer<typeof CodeFile>
 }
 
 // All that the candidate may see before the report. The title comes with the report.
@@ -113,6 +139,8 @@ export type PackCard = {
   type: PackMeta['type']
   // About the person's own projects.
   projects: boolean
+  // Their own code can come up on the screen.
+  own: boolean
   // The one it opens on. Null without code.
   language: Language | null
   statement: PackMeta['statement']

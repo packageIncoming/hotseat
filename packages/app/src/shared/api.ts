@@ -49,7 +49,7 @@ export type PackEntry = { card: ListedPack; problems: [] } | { card: null; id: s
 export type PersonaCard = Pick<Persona, 'id' | 'name' | 'blurb'> & { own: boolean; problems: string[] }
 
 // All that the page may know about the interview it is in. No persona means that it is a surprise.
-export type SessionCard = Pick<PackCard, 'type' | 'statement'> & { persona: Pick<Persona, 'id' | 'name'> | null }
+export type SessionCard = Pick<PackCard, 'type' | 'statement' | 'own'> & { persona: Pick<Persona, 'id' | 'name'> | null }
 
 // Holds every setting. Those that aren't on a screen have to go back in as they came. An empty blurb
 // means that the first sentence of the text is shown.
@@ -68,7 +68,16 @@ export type Making = { request: PackRequest; fromFiles: boolean; step: MakingSte
 export type PersonsFile = { name: string; bytes: Uint8Array }
 
 // No resume means the one that is kept.
-export type AskAboutProjects = Omit<ProjectsRequest, 'resume' | 'others'> & { resume: PersonsFile | null; keep: boolean; others: PersonsFile[] }
+export type AskAboutProjects = Omit<ProjectsRequest, 'resume' | 'others' | 'repos'> & {
+  resume: PersonsFile | null
+  keep: boolean
+  others: PersonsFile[]
+  // The ids of what was added.
+  repos: string[]
+}
+
+// `secrets` were left out, because there may be one in them.
+export type RepoCard = { id: string; name: string; files: number; secrets: string[] }
 
 // Exposed to the window as `window.hotseat`. Keys go in and never come back out.
 export type Api = {
@@ -132,6 +141,10 @@ export type Api = {
   make(request: PackRequest): Promise<void>
   // The same, from the person's resume and other files. Fails right away if one of them can't be read.
   makeFromFiles(asked: AskAboutProjects): Promise<void>
+  // Gets the code behind a link, or reads a folder that they pick. Null if they cancel. Nothing is sent anywhere yet.
+  addRepoLink(link: string): Promise<RepoCard>
+  addRepoFolder(): Promise<RepoCard | null>
+  removeRepo(id: string): Promise<void>
   // The name of the resume that is kept on this computer.
   keptResume(): Promise<string | null>
   // Moves it to the system's trash.
