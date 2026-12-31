@@ -15,6 +15,7 @@ import type {
 } from '@hotseat/core'
 import type { Theme } from './theme.ts'
 import type { LeetcodeApi } from './leetcode.ts'
+import type { ScheduleApi } from './schedule.ts'
 
 export type KeyName = 'anthropic' | 'elevenlabs'
 
@@ -147,4 +148,5 @@ export type Api = {
   // The text for the pack maker that aims at one weak point.
   practise(topicName: string): Promise<string>
   leetcode: LeetcodeApi
+  schedule: ScheduleApi
 }

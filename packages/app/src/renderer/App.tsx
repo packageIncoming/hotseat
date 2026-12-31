@@ -9,6 +9,7 @@ import { PersonasPage } from './personas/PersonasPage.tsx'
 import { ProgressPage } from './progress/ProgressPage.tsx'
 import { ReportPage } from './ReportPage.tsx'
 import { Session } from './Session.tsx'
+import { CalendarPage } from './schedule/index.ts'
 import { SessionsPage } from './past/SessionsPage.tsx'
 import { FirstKeys } from './settings/FirstKeys.tsx'
 import { SettingsPage } from './settings/SettingsPage.tsx'
@@ -19,6 +20,7 @@ type Screen =
   | { at: 'home' }
   | { at: 'settings' }
   | { at: 'make'; about?: string; projects?: boolean }
+  | { at: 'calendar' }
   | { at: 'personas' }
   | { at: 'leetcode' }
   | { at: 'progress' }
@@ -29,6 +31,7 @@ type Screen =
 
 const PLACES: Record<Place, Screen> = {
   home: { at: 'home' },
+  calendar: { at: 'calendar' },
   interviewers: { at: 'personas' },
   progress: { at: 'progress' },
   settings: { at: 'settings' },
@@ -115,6 +118,8 @@ export function App() {
             onOpened={(opened) => setScreen({ at: 'session', ...opened })}
           />
         )
+      case 'calendar':
+        return <CalendarPage />
       case 'personas':
         return <PersonasPage />
       case 'progress':

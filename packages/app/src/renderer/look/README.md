@@ -15,7 +15,7 @@ Two chairs facing each other. The h is yours. Theirs depends on who you picked. 
 ## Pieces, all from `look/index.ts`
 | For | Use |
 |---|---|
-| A screen | `<Split nav={<Nav at="progress" />} side={...}>`. The left scrolls by itself. `wide` for the report. `Nav` knows where to go by itself: `home`, `interviewers`, `progress`, `settings`, and `at` is the one this screen belongs to |
+| A screen | `<Split nav={<Nav at="progress" />} side={...}>`. The left scrolls by itself. `wide` for the report. `Nav` knows where to go by itself: `home`, `calendar`, `interviewers`, `progress`, `settings`, and `at` is the one this screen belongs to |
 | Unsaved changes | `useAskBeforeLeaving(changed ? (leave) => ... : null)`. Called when someone uses the navigation. Call `leave()` if they want to go anyway |
 | Its heading | `<Title right={<button className="btn">}>`. Takes the focus on a new screen |
 | The right side | `<div className="side-top">`, or `side-scroll` when it is long to read, then `Floor` if there are chairs, then `Slab` |

@@ -88,8 +88,8 @@ export async function pickedPack(id: string): Promise<Room | Problems> {
 }
 
 // One that doesn't work is passed over without a word, since what is wrong with it would name it.
-export async function surprisePack(): Promise<Room | Problems> {
-  const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok ? [[id, loaded.pack]] : [])))
+export async function surprisePack(among?: string[]): Promise<Room | Problems> {
+  const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok && (among?.includes(id) ?? true) ? [[id, loaded.pack]] : [])))
   for (const id of surpriseOrder([...packs.keys()], (await hadBefore()).map(({ packId }) => packId))) {
     const room = await setUp(packs.get(id)!).catch(() => [])
     if (!Array.isArray(room)) return room

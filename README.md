@@ -92,6 +92,14 @@ The interviewer knows only what you gave it and what you say, so it can't check 
 
 Press **LeetCode problem** to be interviewed on one, either one you look up or one drawn for you by topic, difficulty, acceptance rate, rating and whether you've solved it. You connect it with the session from your own browser, and the app shows you where to find it. LeetCode runs and judges the code from your account. It has no official way for other apps to do this, and its terms may not allow it, so that's your call.
 
+## Plan for an interview
+
+Give **Calendar** the date of an interview, and it plans what to practice until then. Say how many of each kind you want, or only give the date and it picks the numbers from the days left, the time you have and your scores, and says why. You can change what it picked.
+
+What is due today is at the top of the first page, and a finished interview ticks itself off. A missed day is spread over the days that are left. Kinds that go badly come up more often. The day before the interview stays light. You can move anything to another day, by dragging or with the keyboard, skip it, or add your own.
+
+The plan is a file on your computer. Hotseat never reads or changes any other calendar.
+
 ## What it costs
 
 Hotseat is free. You pay Anthropic and ElevenLabs for what an interview uses. As a rough estimate, one hour costs $3 to $8:
@@ -115,6 +123,7 @@ Current prices: [Anthropic](https://platform.claude.com/docs/en/about-claude/pri
 | Interviews you added | `Hotseat/packs` in your home folder |
 | Your resume, if you keep it | `Hotseat/resume` in your home folder |
 | Interviewers you added | `Hotseat/personas` in your home folder |
+| Your practice plan | `Hotseat/plan.json` in your home folder |
 | Themes you made or added | `Hotseat/themes` in your home folder |
 | Settings and keys | `%APPDATA%\Hotseat` on Windows, `~/Library/Application Support/Hotseat` on macOS, `~/.config/Hotseat` on Linux |
 

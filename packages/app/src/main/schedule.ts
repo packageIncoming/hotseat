@@ -1,0 +1,128 @@
+import {
+  changePlan,
+  dayFrom,
+  emptyPlan,
+  followPlan,
+  kindOf,
+  kindsFrom,
+  openStore,
+  PlanFile,
+  readRecord,
+  slipsFrom,
+  weekdayOf,
+  type Item,
+  type Facts,
+  type Plan,
+  type Practised,
+} from '@hotseat/core'
+import { app } from 'electron'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Schedule, ScheduleApi } from '../shared/schedule.ts'
+import { pickedPack, surprisePack, type Problems, type Room } from './interview.ts'
+import { writeJson } from './json.ts'
+import { readKey } from './keys.ts'
+import { allPacks } from './packs.ts'
+import { progressSoFar } from './progress.ts'
+import { readSettings } from './settings.ts'
+
+const file = () => join(app.getPath('home'), 'Hotseat', 'plan.json')
+
+// One that can't be read is never written over.
+async function readPlan(): Promise<Plan> {
+  const text = await readFile(file(), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (text === null) return emptyPlan(new Date())
+  try {
+    return PlanFile.parse(JSON.parse(text))
+  } catch {
+    throw new Error(`Your plan can't be read. Put ${file()} right, or delete it to start over.`)
+  }
+}
+
+// How a session ended never changes, so it is only looked up once.
+const ended = new Map<string, { why: string; minutes: number }>()
+
+async function lookAround(): Promise<Facts> {
+  const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok ? [[id, loaded.pack.meta]] : [])))
+  const store = openStore((await readSettings()).sessionsDir)
+  const sessions = store.list().flatMap(({ id, score }): Practised[] => {
+    const started = store.started(id)
+    const record = readRecord(store.folder(id))
+    const meta = record?.pack.meta ?? packs.get(started?.packId ?? '')
+    if (!started || !meta) return []
+    if (!ended.has(id)) {
+      const last = store.events(id).findLast(({ type }) => type === 'ended')
+      if (last?.type === 'ended') ended.set(id, { why: last.why, minutes: last.at / 60_000 })
+    }
+    const end = ended.get(id)
+    return [
+      {
+        id,
+        packId: started.packId,
+        kind: record ? 'leetcode' : kindOf(meta),
+        day: dayFrom(new Date(started.date)),
+        at: started.date,
+        score,
+        // One that was given up before half of it was over isn't practice.
+        counts: end !== undefined && (end.why !== 'stopped' || end.minutes >= meta.minutes / 2),
+      },
+    ]
+  })
+  const lengths = [...packs.values()].map((meta) => ({ kind: kindOf(meta), minutes: meta.minutes }))
+  return {
+    today: dayFrom(new Date()),
+    kinds: kindsFrom(lengths, (await readKey('leetcode')) !== null),
+    sessions,
+    slips: slipsFrom((await progressSoFar()).weak, sessions),
+  }
+}
+
+let facts: Facts | null = null
+
+// One after the other, so that no change is lost to another one.
+let line: Promise<unknown> = Promise.resolve()
+function inLine<T>(work: () => Promise<T>): Promise<T> {
+  const mine = line.then(work)
+  line = mine.catch(() => {})
+  return mine
+}
+
+const follow = (change: (plan: Plan, facts: Facts) => ReturnType<typeof followPlan>) =>
+  inLine(async (): Promise<Schedule> => {
+    facts = await lookAround()
+    const before = await readPlan()
+    const { plan, counts } = change(before, facts)
+    const empty = plan.interviews.length + plan.items.length === 0
+    if (JSON.stringify(plan) !== JSON.stringify(before) && !(empty && before.items.length + before.interviews.length === 0)) await writeJson(file(), plan)
+    return { ...facts, plan, counts }
+  })
+
+// The interview for one that is planned: the one they chose, or any of its kind that fits the day.
+async function roomFor({ kind, packId, minutes, day }: Item, plan: Plan): Promise<Room | Problems> {
+  if (packId) return pickedPack(packId)
+  const most = Math.max(minutes, plan.minutes[weekdayOf(day)]!)
+  const packs = (await allPacks()).flatMap(({ loaded }) => (loaded.ok && kindOf(loaded.pack.meta) === kind ? loaded.pack : []))
+  const fits = packs.filter(({ meta }) => meta.minutes <= most)
+  return surprisePack((fits.length > 0 ? fits : packs).map(({ id }) => id))
+}
+
+type Outside = { open(choose: () => Promise<Room | Problems>, personaId: string | null, rematch: boolean): ReturnType<ScheduleApi['open']> }
+
+export const scheduleCalls = ({ open }: Outside): ScheduleApi => ({
+  now: () => follow(followPlan),
+  change: (change) => follow((plan, facts) => changePlan(plan, change, facts)),
+  async preview(draft) {
+    facts ??= await lookAround()
+    const { counts, plan } = changePlan(await readPlan(), { type: 'interview', draft }, facts)
+    return counts[draft.id ?? plan.interviews.at(-1)!.id]!
+  },
+  async open(itemId, personaId, rematch) {
+    const plan = await readPlan()
+    const item = plan.items.find(({ id }) => id === itemId)
+    if (!item) return { ok: false, problems: ['That is no longer in your plan.'] }
+    return open(() => roomFor(item, plan), personaId, rematch)
+  },
+})

@@ -69,6 +69,12 @@ const api: Api = {
   progress: () => ask('progress'),
   progressSoFar: () => ask('progressSoFar'),
   practise: (topicName) => ask('practise', topicName),
+  schedule: {
+    now: () => ask('schedule.now'),
+    change: (change) => ask('schedule.change', change),
+    preview: (draft) => ask('schedule.preview', draft),
+    open: (itemId, personaId, rematch) => ask('schedule.open', itemId, personaId, rematch),
+  },
   leetcode: {
     account: () => ask('leetcode.account'),
     connect: (session, csrftoken) => ask('leetcode.connect', session, csrftoken),

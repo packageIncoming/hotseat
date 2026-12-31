@@ -7,6 +7,7 @@ import { useElapsed, useMaking } from './make/useMaking.ts'
 import { Problems, messageOf } from './parts.tsx'
 import { dayOf } from './report/when.ts'
 import { RematchSwitch } from './rematch/index.ts'
+import { DueToday } from './schedule/index.ts'
 import { PickInterviewer, StartSlab, useStart, type Opened } from './start/index.ts'
 import './home.css'
 
@@ -100,6 +101,11 @@ export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersona
             <Problems list={problems} />
           </div>
         )}
+        <DueToday
+          disabled={opening || personaId === undefined}
+          onStart={(open) => void start(() => open(personaId!, picked.rematch ?? false))}
+          onGet={(kind) => (kind === 'leetcode' ? onLeetcode() : kind === 'projects' ? onProjects() : onMake())}
+        />
         <MakingRow disabled={opening} onOpen={onMake} onPick={(packId) => onPick({ ...picked, packId })} onAdded={reload} />
         <Interviews
           cards={cards}

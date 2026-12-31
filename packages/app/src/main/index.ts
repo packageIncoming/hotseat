@@ -20,6 +20,7 @@ import { isOurs, lockNavigation, PAGE, registerScheme, servePage } from './page.
 import { packEntries } from './packs.ts'
 import * as personas from './personas.ts'
 import { practise, progress, progressSoFar } from './progress.ts'
+import { scheduleCalls } from './schedule.ts'
 import * as resume from './resume.ts'
 import { makeFolders, readSettings, saveSettings } from './settings.ts'
 import * as themes from './themes.ts'
@@ -69,7 +70,7 @@ const tellMaking = (now: Making | null) => {
   if (window && !window.isDestroyed()) window.webContents.send('making', now)
 }
 
-type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode'> & { 'session.start': SessionControls['start'] }
+type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode' | 'schedule'> & { 'session.start': SessionControls['start'] }
 
 const calls: Calls = {
   packs: packEntries,
@@ -109,7 +110,7 @@ const calls: Calls = {
     return canceled ? null : (filePaths[0] ?? null)
   },
   open: (packId, personaId, rematch) =>
-    interview.openInterview(packId === null ? interview.surprisePack : () => interview.pickedPack(packId), personaId, rematch, (update) => {
+    interview.openInterview(packId === null ? () => interview.surprisePack() : () => interview.pickedPack(packId), personaId, rematch, (update) => {
       if (window && !window.isDestroyed()) window.webContents.send('update', update)
     }),
   cancelOpening: interview.cancelOpening,
@@ -142,9 +143,16 @@ const leetcode = leetcodeCalls({
       if (window && !window.isDestroyed()) window.webContents.send('update', update)
     }),
 })
+const schedule = scheduleCalls({
+  open: (choose, personaId, rematch) =>
+    interview.openInterview(choose, personaId, rematch, (update) => {
+      if (window && !window.isDestroyed()) window.webContents.send('update', update)
+    }),
+})
 const itsCalls = Object.entries(leetcode).map(([name, call]) => [`leetcode.${name}`, call] as const)
+const planCalls = Object.entries(schedule).map(([name, call]) => [`schedule.${name}`, call] as const)
 
-for (const [name, call] of [...Object.entries(calls), ...itsCalls]) {
+for (const [name, call] of [...Object.entries(calls), ...itsCalls, ...planCalls]) {
   ipcMain.handle(name, async (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<Reply> => {
     try {
       if (!isOurs(event.senderFrame?.url ?? '')) throw new Error('Not allowed.')

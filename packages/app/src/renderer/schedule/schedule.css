@@ -1,0 +1,259 @@
+/* A calendar needs the width more than what is next to it. */
+.split:has(.month) {
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 28vw, 460px);
+}
+
+.sheet > .month {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 330px;
+}
+
+.sheet:has(> .month) {
+  overflow: hidden auto;
+}
+
+.month-head,
+.month-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.month-head {
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: var(--small);
+}
+
+.month-head span {
+  padding-left: 12px;
+}
+
+.month-weeks {
+  flex: 1;
+  display: grid;
+  min-height: 0;
+}
+
+.month-week {
+  min-height: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.month-week:last-child {
+  border-bottom: 0;
+}
+
+.month-day {
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 6px 0 12px;
+  border-left: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 21px;
+  cursor: pointer;
+}
+
+.month-day:first-child {
+  border-left: 0;
+}
+
+.month-day:hover {
+  background: var(--surface-2);
+}
+
+.month-day.the-day {
+  background: var(--surface-4);
+}
+
+.month-day.other {
+  color: var(--text-muted);
+}
+
+.month-day.over {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.month-day:focus-visible {
+  outline-offset: -6px;
+}
+
+.month-day[aria-selected='true'] {
+  --text: var(--on-highlight);
+  --text-muted: var(--on-highlight);
+  --edge: var(--on-highlight);
+  --chair: var(--on-highlight);
+  --focus: var(--on-highlight);
+  background: var(--highlight);
+  color: var(--on-highlight);
+}
+
+.month-number {
+  display: inline-block;
+  min-width: 20px;
+  color: var(--text-muted);
+}
+
+.month-day.today .month-number {
+  border-bottom: 3px solid var(--text);
+  color: var(--text);
+  font-weight: 750;
+  line-height: 19px;
+}
+
+.month-day li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.month-day li > span:not(.unseen),
+.month-day li > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.month-day li.planned {
+  font-weight: 550;
+  cursor: grab;
+}
+
+.month-day li:is(.missed, .done, .extra, .more) {
+  color: var(--text-muted);
+}
+
+.month-day li b {
+  color: var(--text);
+}
+
+.month-day .chair {
+  width: 13px;
+  height: 17px;
+}
+
+.month-day .disc {
+  width: 11px;
+}
+
+.plan-side {
+  display: grid;
+  align-content: start;
+  gap: 32px;
+}
+
+.one-day,
+.one-day ul,
+.one-day li,
+.plan-side > section {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.one-day ul {
+  gap: 22px;
+  width: 100%;
+}
+
+.one-day li {
+  gap: 8px;
+}
+
+.one-day li > .entry,
+.one-day li > p {
+  max-width: 100%;
+}
+
+.one-day li > .muted {
+  margin-top: -6px;
+}
+
+.ahead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
+.ahead .btn {
+  flex: none;
+}
+
+.buttons > .btn.plan-round[aria-pressed='true'] {
+  border-color: var(--highlight);
+  background: var(--highlight);
+  color: var(--on-highlight);
+}
+
+.plan-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.plan-week {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px;
+}
+
+.plan-week label {
+  font-size: var(--small);
+}
+
+.plan-counts {
+  display: grid;
+  gap: 16px;
+}
+
+.plan-counts li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.plan-counts b {
+  font-size: 27px;
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.plan-side .btn {
+  justify-self: start;
+}
+
+/* Home sets the columns for its own rows on a small screen. */
+.home .list.due {
+  --columns: minmax(0, 1fr) 96px 96px !important;
+  margin-bottom: 14px;
+}
+
+.due .list-head {
+  padding-top: 4px;
+}
+
+.due .btn {
+  justify-self: end;
+}
+
+.due-problem {
+  padding-bottom: 16px;
+}
+
+@media (max-width: 1180px) {
+  .month-day,
+  .month-head span {
+    padding-left: 7px;
+  }
+
+  .month-day {
+    padding-right: 3px;
+    font-size: 13px;
+  }
+}

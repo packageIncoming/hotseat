@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { Logo } from './logo.tsx'
 
-export type Place = 'home' | 'interviewers' | 'progress' | 'settings'
+export type Place = 'home' | 'calendar' | 'interviewers' | 'progress' | 'settings'
 
 const PLACES: [Place, string][] = [
   ['home', 'Interviews'],
+  ['calendar', 'Calendar'],
   ['interviewers', 'Interviewers'],
   ['progress', 'Progress'],
   ['settings', 'Settings'],
