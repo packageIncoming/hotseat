@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises'
-import Anthropic, { AnthropicError, APIConnectionError, APIError, APIUserAbortError } from '@anthropic-ai/sdk'
+import Anthropic, { AnthropicError, APIConnectionError, APIConnectionTimeoutError, APIError, APIUserAbortError } from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import type { ZodType } from 'zod'
 import { whyUnreachable } from '../network.ts'
@@ -26,8 +26,8 @@ const JSON_LIMITS = {
 } as const
 
 // How long a reply may take to begin, and an answer that takes no thinking. The SDK gives everything ten
-// minutes, three times over.
-const BEGIN_MS = 180_000
+// minutes, three times over. A large PDF can need that on a slow connection.
+const BEGIN_MS = 120_000
 const QUICK_MS = 10_000
 const LOOK_UP_MS = 5_000
 
@@ -44,7 +44,6 @@ const connect = (apiKey: string, longestWait = LONGEST_WAIT_S) =>
   new Anthropic({
     apiKey,
     baseURL: 'https://api.anthropic.com',
-    timeout: BEGIN_MS,
     async fetch(url, init) {
       const response = await fetch(url, init)
       const asked = response.headers.get('retry-after')
@@ -127,7 +126,7 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
           thinking,
           output_config: { effort, format: { type, schema: shape } },
         },
-        { signal },
+        { signal, ...(!prompt.documents?.length && { timeout: BEGIN_MS }) },
       )
       const reply = await coming.finalMessage().catch((error) => {
         throw explain(error, model, coming.currentMessage !== undefined)
@@ -146,7 +145,8 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
       try {
         return await ask(messages)
       } catch (error) {
-        if (signal?.aborted || !(error instanceof PassingError)) throw error
+        const waitedLong = error instanceof PassingError && !error.begun && error.cause instanceof APIConnectionTimeoutError
+        if (signal?.aborted || !(error instanceof PassingError) || waitedLong) throw error
         await wait(TRY_AGAIN_MS, undefined, { signal })
         return ask(messages)
       }
