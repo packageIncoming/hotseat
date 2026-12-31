@@ -672,6 +672,10 @@ function NewFile({ paths, open, onAdd, onCancel }: NewFileProps) {
 
 function nameProblem(name: string, paths: string[]) {
   if (paths.includes(name)) return 'That file is already there.'
+  // The same name for a file and a folder could never be built.
+  const file = paths.find((path) => name.startsWith(`${path}/`))
+  if (file) return `${file} is a file, so it can't be a folder too.`
+  if (paths.some((path) => path.startsWith(`${name}/`))) return `${name} is a folder, so it can't be a file too.`
   const plain = name.split('/').every((part) => /^[\w.+-]+$/.test(part) && !/^\.+$/.test(part))
   return plain ? null : 'Use letters, digits, dots, dashes and / for folders.'
 }
