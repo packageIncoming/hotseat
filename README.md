@@ -194,7 +194,7 @@ There are 16 in Settings, and you can make, save and share your own. A theme is 
 
 | What | Where |
 | --- | --- |
-| Interviews you took: transcript, code, report, recording | `Hotseat/sessions` in your home folder |
+| Interviews you took: transcript, code, report, recording, and a copy of the interview to grade it with | `Hotseat/sessions` in your home folder |
 | Interviews you made or added | `Hotseat/packs` in your home folder |
 | Interviewers you added | `Hotseat/personas` in your home folder |
 | Themes you made or added | `Hotseat/themes` in your home folder |

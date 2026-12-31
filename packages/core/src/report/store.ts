@@ -1,5 +1,6 @@
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, close, closeSync, existsSync, fsync, mkdirSync, openSync, readdirSync, readFileSync, readSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
+import { fileTrouble, replaceFile } from '../files.ts'
 import { isOpen } from '../onsite/plan.ts'
 import type { Onsite, Scorecard } from '../onsite/types.ts'
 import type { SessionPatterns } from '../progress/types.ts'
@@ -18,6 +19,7 @@ type Started = Extract<SessionEvent, { type: 'started' }>
 export type Store = {
   // Picks a folder name. Nothing is written until the first event.
   create(): string
+  // Throws when it can't be written, and then writes it with the next one. Until then it is only in memory.
   append(id: string, event: SessionEvent): void
   events(id: string): SessionEvent[]
   started(id: string): Started | null
@@ -39,9 +41,6 @@ export type Store = {
   folder(id: string): string
 }
 
-// More bytes than the first line ever has.
-const FIRST_LINE = 4096
-
 export function openStore(dir: string): Store {
   function folder(id: string): string {
     if (!id || id !== basename(id) || id.startsWith('.')) throw new Error(`Not a session: ${id}`)
@@ -49,48 +48,50 @@ export function openStore(dir: string): Store {
   }
 
   function append(id: string, event: SessionEvent): void {
-    const home = folder(id)
-    mkdirSync(home, { recursive: true })
-    appendFileSync(join(home, 'events.jsonl'), `${JSON.stringify(event)}\n`)
+    const file = join(folder(id), 'events.jsonl')
+    const left = unwritten.get(file)
+    const text = `${left ?? ''}${JSON.stringify(event)}\n`
+    unwritten.set(file, text)
+    mkdirSync(dirname(file), { recursive: true })
+    // Half a line can be at the end of it, from a full disk or from before a crash.
+    addTo(file, left === '' || !existsSync(file) ? text : `\n${text}`)
+    unwritten.set(file, '')
     if (event.type === 'ended') writeReadable(id)
   }
 
   function events(id: string): SessionEvent[] {
+    const file = join(folder(id), 'events.jsonl')
+    const left = unwritten.get(file) ?? ''
     const all: SessionEvent[] = []
-    for (const line of readFileSync(join(folder(id), 'events.jsonl'), 'utf8').split('\n')) {
+    // A line can be there twice when it was written and the ones after it weren't.
+    for (const line of new Set(`${left && !existsSync(file) ? '' : readFileSync(file, 'utf8')}\n${left}`.split('\n'))) {
       try {
         all.push(parse(line))
       } catch {
-        // The file is only ever added to, so a line that doesn't parse is where it ends:
-        // the empty string after the last newline, or a line cut off by a crash.
-        break
+        // Empty, or cut off by a crash or a full disk. What comes after it is whole again.
       }
     }
     return all
   }
 
-  // The first event, without going through all the others. Lists need it from every session, and an
-  // hour of one is close to a megabyte.
+  // The first event. The rest of the file can be long, and the lists need this from every session.
   function started(id: string): Started | null {
-    const start = Buffer.alloc(FIRST_LINE)
+    const file = join(folder(id), 'events.jsonl')
     try {
-      const file = openSync(join(folder(id), 'events.jsonl'), 'r')
-      try {
-        return parse(start.toString('utf8', 0, readSync(file, start)).split('\n', 1)[0]!)
-      } finally {
-        closeSync(file)
-      }
+      const top = `${existsSync(file) ? topOf(file) : ''}\n${unwritten.get(file) ?? ''}`
+      return top.split('\n').flatMap(ifStarted)[0] ?? null
     } catch {
       return null
     }
   }
 
   function report(id: string): Report | null {
-    return read(id, 'report.json')
+    return read(id, 'report.json', ({ packTitle, score, date, areas, stages, bugs, neverAsked }) =>
+      typeof packTitle === 'string' && Number.isFinite(score) && isDate(date) && [areas, stages, bugs, neverAsked].every(isList))
   }
 
   function patterns(id: string): SessionPatterns | null {
-    return read(id, 'patterns.json')
+    return read(id, 'patterns.json', ({ patterns }) => isList(patterns))
   }
 
   function savePatterns(id: string, found: SessionPatterns): void {
@@ -98,82 +99,89 @@ export function openStore(dir: string): Store {
   }
 
   function rematch(id: string): Rematch | null {
-    return read(id, 'rematch.json')
+    return read(id, 'rematch.json', ({ targets, found }) => isList(targets) && (found === null || isList(found)))
   }
 
   function saveRematch(id: string, rematch: Rematch): void {
-    if (rematch.found) appendFileSync(join(folder(id), 'report.md'), `\n${rematchMarkdown(rematch.found)}`)
     write(id, 'rematch.json', rematch)
+    if (rematch.found) quietly(() => appendFileSync(join(folder(id), 'report.md'), `\n${rematchMarkdown(rematch.found!)}`))
   }
 
   // One that is damaged counts as missing, so it hides nothing else and can be made again.
-  function read(id: string, name: string) {
+  function read(id: string, name: string, whole: (found: any) => boolean) {
     const file = join(folder(id), name)
     if (!existsSync(file)) return null
-    const json = readFileSync(file, 'utf8')
+    let json: string
     try {
-      return parse(json)
+      json = readFileSync(file, 'utf8')
+    } catch (error) {
+      throw new Error(`${file} can't be read. ${fileTrouble(error)}`)
+    }
+    try {
+      const found = parse(json)
+      return whole(found) ? found : null
     } catch {
       return null
     }
   }
 
-  // In one step, so that a file that is there is whole.
-  function write(id: string, name: string, value: unknown): void {
-    const file = join(folder(id), name)
-    writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 2))
-    renameSync(`${file}.tmp`, file)
-  }
+  const write = (id: string, name: string, value: unknown) => replaceFile(join(folder(id), name), JSON.stringify(value, null, 2))
 
   function saveReport(id: string, graded: Report): void {
     if (report(id)) throw new Error('This session already has a report. A session is graded once.')
-    const home = folder(id)
-    writeReadable(id)
-    writeFileSync(join(home, 'report.md'), reportMarkdown(graded))
+    // They are there since the end of the interview, unless it crashed, and people write in them.
+    if (!existsSync(join(folder(id), 'transcript.md'))) writeReadable(id)
+    copy(join(folder(id), 'report.md'), reportMarkdown(graded))
     // Last, since report.json is what marks a session as graded.
     write(id, 'report.json', graded)
   }
 
   function writeReadable(id: string): void {
-    const home = folder(id)
     const all = events(id)
-    writeFileSync(join(home, 'transcript.md'), transcriptMarkdown(all))
-    const code = join(home, 'code')
+    copy(join(folder(id), 'transcript.md'), transcriptMarkdown(all))
+    const code = join(folder(id), 'code')
     const last = new Map(all.filter((e) => e.type === 'code').map((e) => [join(code, e.path), e.text]))
-    for (const [file, text] of last) {
-      if (!file.startsWith(code + sep)) continue
-      try {
-        mkdirSync(dirname(file), { recursive: true })
-        writeFileSync(file, text)
-      } catch {
-        // Only a copy to look at. A name this system can't have, like aux.hpp on Windows, must not
-        // cost them the report.
-      }
+    for (const [file, text] of last) if (file.startsWith(code + sep)) copy(file, text)
+  }
+
+  // Only to look at, and it must not cost them the report. A file can be open in another program, or have
+  // a name that this system can't have, like aux.hpp on Windows.
+  function copy(file: string, text: string): void {
+    quietly(() => {
+      mkdirSync(dirname(file), { recursive: true })
+      replaceFile(file, text)
+    })
+  }
+
+  function inside(): string[] {
+    try {
+      return readdirSync(dir)
+    } catch (error) {
+      throw new Error(`Your sessions folder can't be opened: ${dir}. ${fileTrouble(error)}`)
     }
   }
 
   function list(): SessionSummary[] {
-    if (!existsSync(dir)) return []
     const sealed = new Set(onsites().filter((one) => isOpen(one)).flatMap(({ rounds }) => rounds.map(({ sessionId }) => sessionId)))
-    return readdirSync(dir)
+    return inside()
       .filter((id) => existsSync(join(dir, id, 'events.jsonl')))
       .sort()
       .reverse()
       .flatMap((id): SessionSummary[] => {
-        const graded = sealed.has(id) ? null : report(id)
+        // One that another program is holding must not take the list with it. Opening it says so.
+        const graded = sealed.has(id) ? null : quietly(() => report(id))
         if (graded) return [{ id, packTitle: graded.packTitle, date: graded.date, score: graded.score }]
-        const date = started(id)?.date
+        const date = started(id)?.date ?? dateOf(id)
         return date ? [{ id, packTitle: null, date, score: null }] : []
       })
   }
 
   function onsites(): Onsite[] {
-    if (!existsSync(dir)) return []
-    return readdirSync(dir)
+    return inside()
       .filter((id) => id.endsWith(ONSITE))
       .sort()
       .reverse()
-      .flatMap((id): Onsite[] => read(id, 'onsite.json') ?? [])
+      .flatMap((id): Onsite[] => quietly(() => read(id, 'onsite.json', (one) => one.id === id && isDate(one.date) && isList(one.rounds) && one.rounds.length > 0)) ?? [])
   }
 
   function saveOnsite(onsite: Onsite): void {
@@ -182,11 +190,20 @@ export function openStore(dir: string): Store {
   }
 
   function scorecard(onsiteId: string): Scorecard | null {
-    return read(onsiteId, 'scorecard.json')
+    return read(onsiteId, 'scorecard.json', ({ score, rounds, repeated }) => Number.isFinite(score) && isList(rounds) && isList(repeated))
   }
 
   function saveScorecard(onsiteId: string, card: Scorecard): void {
     write(onsiteId, 'scorecard.json', card)
+  }
+
+  function create(): string {
+    const name = nameOf(new Date())
+    // The clock can have been put back.
+    for (let n = 1; ; n++) {
+      const id = n === 1 ? name : `${name}-${n}`
+      if (!existsSync(join(dir, id)) && !existsSync(join(dir, id + ONSITE))) return id
+    }
   }
 
   return { create, append, events, started, report, saveReport, patterns, savePatterns, rematch, saveRematch, list, onsites, saveOnsite, scorecard, saveScorecard, folder }
@@ -206,11 +223,66 @@ function parse(json: string) {
   }
 }
 
+// What still has to be written, by file, and empty once the file ends with a whole line. For every store,
+// so that a session can be graded while its last lines are only here.
+const unwritten = new Map<string, string>()
+
+// Onto the disk itself, or a power cut takes the last half minute with it. That part isn't waited for,
+// since the interview goes on in the same process.
+function addTo(file: string, text: string): void {
+  const open = openSync(file, 'a')
+  try {
+    writeFileSync(open, text)
+  } catch (error) {
+    closeSync(open)
+    throw error
+  }
+  fsync(open, () => close(open, () => {}))
+}
+
+// More bytes than the first line ever has.
+const TOP = 16_384
+function topOf(file: string): string {
+  const open = openSync(file, 'r')
+  try {
+    const bytes = Buffer.alloc(TOP)
+    return bytes.toString('utf8', 0, readSync(open, bytes))
+  } finally {
+    closeSync(open)
+  }
+}
+
+function ifStarted(line: string): Started | [] {
+  try {
+    const event = parse(line)
+    return event.type === 'started' && isDate(event.date) ? event : []
+  } catch {
+    return []
+  }
+}
+
+const isList = (value: unknown) => Array.isArray(value) && value.every((one) => typeof one === 'object' && one !== null)
+const isDate = (value: unknown) => typeof value === 'string' && !Number.isNaN(Date.parse(value))
+
+function quietly<T>(work: () => T): T | null {
+  try {
+    return work()
+  } catch {
+    return null
+  }
+}
+
 // Sorts by time and reads as one, like 2026-12-30_14-05-33. It goes to the window, so it doesn't say
 // which pack it was.
-function create(): string {
-  const now = new Date()
+function nameOf(now: Date): string {
   const [year, ...rest] = [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()]
   const [month, day, hour, minute, second] = rest.map((n) => String(n).padStart(2, '0'))
   return `${year}-${month}-${day}_${hour}-${minute}-${second}`
+}
+
+// For one whose first line is damaged. Without a date it would silently be gone from the list.
+function dateOf(id: string): string | null {
+  const [, day, hour, minute, second] = /^(\d{4}-\d\d-\d\d)_(\d\d)-(\d\d)-(\d\d)/.exec(id) ?? []
+  const date = `${day}T${hour}:${minute}:${second}`
+  return isDate(date) ? new Date(date).toISOString() : null
 }

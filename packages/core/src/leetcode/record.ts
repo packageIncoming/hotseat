@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { replaceFile } from '../files.ts'
 import type { SessionEvent } from '../session/types.ts'
 import { TOO_SLOW } from './judge.ts'
 import type { Attempt, LeetcodeRecord } from './types.ts'
@@ -10,16 +11,14 @@ const NAME = 'leetcode.json'
 // so that deleting the session's folder takes it out of what was done.
 export function saveRecord(folder: string, record: LeetcodeRecord): void {
   mkdirSync(folder, { recursive: true })
-  writeFileSync(join(folder, NAME), JSON.stringify(record, null, 2))
+  replaceFile(join(folder, NAME), JSON.stringify(record, null, 2))
 }
 
 // Null for a session that wasn't one of LeetCode's. One that is damaged must not take the whole list with it.
 export function readRecord(folder: string): LeetcodeRecord | null {
-  const file = join(folder, NAME)
-  if (!existsSync(file)) return null
-  const json = readFileSync(file, 'utf8')
   try {
-    return JSON.parse(json)
+    const record = JSON.parse(readFileSync(join(folder, NAME), 'utf8'))
+    return record.problem.slug && record.pack.meta ? record : null
   } catch {
     return null
   }

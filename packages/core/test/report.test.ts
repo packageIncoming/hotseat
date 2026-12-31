@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -157,14 +157,39 @@ test('a line cut off by a crash loses only that line', () => {
   try {
     const store = openStore(dir)
     const id = store.create()
-    for (const event of events.slice(0, 4)) store.append(id, event)
-    appendFileSync(join(store.folder(id), 'events.jsonl'), '{"at":7000,"type":"sa')
-    expect(openStore(dir).events(id)).toEqual(events.slice(0, 4))
-    expect(openStore(dir).list()).toEqual([{ id, packTitle: null, date: '2026-12-30T10:00:00Z', score: null }])
+    mkdirSync(store.folder(id))
+    const lines = events.slice(0, 4).map((event) => JSON.stringify(event))
+    writeFileSync(join(store.folder(id), 'events.jsonl'), `${lines.join('\n')}\n{"at":7000,"type":"sa`)
+    expect(store.events(id)).toEqual(events.slice(0, 4))
+    expect(store.list()).toEqual([{ id, packTitle: null, date: '2026-12-30T10:00:00Z', score: null }])
+    // What is added when it is graded comes on a line of its own.
+    for (const event of events.slice(4, 6)) store.append(id, event)
+    expect(openStore(dir).events(id)).toEqual(events.slice(0, 6))
   } finally {
     rmSync(dir, { recursive: true })
   }
 })
+
+test('what could not be written comes with the next line, and counts in the meantime', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hotseat-'))
+  try {
+    const store = openStore(dir)
+    const id = store.create()
+    const file = join(store.folder(id), 'events.jsonl')
+    // Stands for a full disk.
+    mkdirSync(file, { recursive: true })
+    for (const event of events.slice(0, 2)) expect(() => store.append(id, event)).toThrow()
+    rmSync(file, { recursive: true })
+    expect(openStore(dir).started(id)).toEqual(events[0])
+    expect(openStore(dir).events(id)).toEqual(events.slice(0, 2))
+    store.append(id, events[2]!)
+    expect(readFileSync(file, 'utf8')).toBe(events.slice(0, 3).map((event) => `${JSON.stringify(event)}\n`).join(''))
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+})
+
+const WHOLE = '"score":5,"date":"2026-12-30T10:00:00Z","areas":[],"stages":[],"bugs":[],"neverAsked":[]'
 
 test('a session from when personas were called styles still opens, under the new names', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hotseat-'))
@@ -172,7 +197,7 @@ test('a session from when personas were called styles still opens, under the new
     const home = join(dir, 'old')
     mkdirSync(home)
     writeFileSync(join(home, 'events.jsonl'), '{"type":"started","packId":"book","packHash":"","styleId":"asshole","date":"2026-12-30T10:00:00Z","at":0}\n')
-    writeFileSync(join(home, 'report.json'), '{"packTitle":"Order book","styleName":"Asshole","score":5}')
+    writeFileSync(join(home, 'report.json'), `{"packTitle":"Order book","styleName":"Asshole",${WHOLE}}`)
     expect(openStore(dir).events('old')).toMatchObject([{ type: 'started', personaId: 'rude' }])
     expect(openStore(dir).report('old')).toMatchObject({ personaName: 'Rude', score: 5 })
   } finally {
@@ -183,12 +208,12 @@ test('a session from when personas were called styles still opens, under the new
 test('a damaged report hides no other session, and that one can be graded again', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hotseat-'))
   try {
-    for (const [id, report] of [['one', '{"packTitle":"Order bo'], ['two', '{"packTitle":"Order book","score":5}']] as const) {
+    for (const [id, report] of [['one', '{"packTitle":"Order bo'], ['three', '{"score":5}'], ['two', `{"packTitle":"Order book",${WHOLE}}`]] as const) {
       mkdirSync(join(dir, id))
       writeFileSync(join(dir, id, 'events.jsonl'), '{"type":"started","packId":"book","packHash":"","personaId":"direct","date":"2026-12-30T10:00:00Z","at":0}\n')
       writeFileSync(join(dir, id, 'report.json'), report)
     }
-    expect(openStore(dir).list()).toMatchObject([{ id: 'two', score: 5 }, { id: 'one', score: null }])
+    expect(openStore(dir).list()).toMatchObject([{ id: 'two', score: 5 }, { id: 'three', score: null }, { id: 'one', score: null }])
     expect(openStore(dir).report('one')).toBeNull()
   } finally {
     rmSync(dir, { recursive: true })

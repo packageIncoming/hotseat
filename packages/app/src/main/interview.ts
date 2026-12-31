@@ -6,8 +6,10 @@ import {
   createRunner,
   createSession,
   createShell,
+  fileTrouble,
   gradeSession,
   listModelIds,
+  loadPack,
   nameFrom,
   openStore,
   readRecord,
@@ -23,6 +25,8 @@ import {
   type SessionUpdate,
   type Target,
 } from '@hotseat/core'
+import { cpSync, existsSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import type { Api, PastSession } from '../shared/api.ts'
 import { readKey } from './keys.ts'
 import { judgeFor } from './leetcode.ts'
@@ -30,7 +34,7 @@ import { allPacks, checkOnce, failedBefore, findPack } from './packs.ts'
 import { allPersonas, findPersona } from './personas.ts'
 import { readNew } from './progress.ts'
 import { goOver, pickFor } from './rematch.ts'
-import { readSettings } from './settings.ts'
+import { readSettings, whyNotSaved } from './settings.ts'
 
 type Active = { controls: SessionControls; close(): Promise<void> }
 
@@ -134,6 +138,8 @@ async function prepare(
   if (!elevenlabs) return no('The ElevenLabs key is missing or can no longer be read. Enter it again in Settings.')
 
   const settings = await readSettings()
+  const notSaved = await whyNotSaved(settings.sessionsDir)
+  if (notSaved) return no(notSaved)
   const usable = await listModelIds(anthropic)
   // The writer only makes packs.
   const { background, speaker, grader } = settings.models
@@ -168,6 +174,15 @@ async function prepare(
   const sessions = await store()
   const sessionId = sessions.create()
 
+  // What a session needs besides its events, once its folder is there.
+  let begin: (() => void) | null = () => {
+    const folder = sessions.folder(sessionId)
+    keep?.(folder)
+    // Graded later, it has to be against this one, and an update or a change by hand can have replaced it.
+    if (existsSync(pack.dir)) cpSync(pack.dir, join(folder, 'pack'), { recursive: true, filter: (from) => dirname(from) !== pack.dir || !basename(from).startsWith('.') })
+    if (targets) sessions.saveRematch(sessionId, { targets, found: null })
+  }
+
   let closed: Promise<void> | undefined
   const close = () =>
     (closed ??= (async () => {
@@ -187,11 +202,10 @@ async function prepare(
       try {
         // First, since a session without its first line is lost, whatever else goes wrong.
         sessions.append(sessionId, event)
-        if (event.type !== 'started') return
-        keep?.(sessions.folder(sessionId))
-        if (targets) sessions.saveRematch(sessionId, { targets, found: null })
+        begin?.()
+        begin = null
       } catch (error) {
-        const message = `The interview isn't being saved. ${(error as Error).message}`
+        const message = `The interview isn't being saved right now. ${fileTrouble(error)} Nothing is lost while Hotseat stays open.`
         onUpdate({ type: 'problem', message, fatal: false })
       }
     },
@@ -253,11 +267,12 @@ function keepSent(sessionId: string, models: Models, grader: string): Models {
 // What a session is graded from.
 async function whatHappened(sessionId: string) {
   const sessions = await store()
-  const events = sessions.events(sessionId)
   const started = sessions.started(sessionId)
-  if (!started) throw new Error('This session has nothing in it to grade.')
+  if (!started) throw new Error("The record of this interview is gone, or its beginning is damaged, so it can't be graded. What is left is in its folder.")
+  const events = sessions.events(sessionId)
   const record = readRecord(sessions.folder(sessionId))
-  const loaded = record ? { ok: true as const, pack: record.pack } : await findPack(started.packId)
+  const kept = await loadPack(join(sessions.folder(sessionId), 'pack'))
+  const loaded = record ? { ok: true as const, pack: record.pack } : kept.ok && kept.pack.hash === started.packHash ? kept : await findPack(started.packId)
   // It stays unnamed until the report, but there has to be a way to find out which one to put right.
   const which = "The first line of events.jsonl in this session's folder says which pack it was."
   if (!loaded.ok) throw new Error(`This session can't be graded, because its pack is gone or can't be used any more. ${which}`)
@@ -277,7 +292,11 @@ async function grade(sessionId: string): Promise<Report> {
 
   const late = await testLastCode(pack, events, () => (record ? judgeFor(record) : createRunner(pack, createShell())))
   if (late) {
-    sessions.append(sessionId, late)
+    try {
+      sessions.append(sessionId, late)
+    } catch {
+      // It counts all the same. Saving the report says so if there is still no room.
+    }
     events.push(late)
   }
 
@@ -285,7 +304,11 @@ async function grade(sessionId: string): Promise<Report> {
   const models = keepSent(sessionId, createModels(key, choice), choice.grader)
   const personaName = (await findPersona(started.personaId))?.persona.name ?? nameFrom(started.personaId)
   const report = await gradeSession({ pack, personaName, events, models })
-  sessions.saveReport(sessionId, report)
+  try {
+    sessions.saveReport(sessionId, report)
+  } catch (error) {
+    throw new Error(`The report is done, but it couldn't be saved. ${fileTrouble(error)} Then try again, and leave Hotseat open until it worked.`)
+  }
   sent.delete(sessionId)
   // The report stands without it, and the page asks again if it failed.
   await goOver(sessions, sessionId, async () => ({ pack, events })).catch(() => {})
