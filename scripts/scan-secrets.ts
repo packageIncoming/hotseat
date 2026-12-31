@@ -5,7 +5,7 @@ const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8',
 
 // Real packs stay private. These are the ones that come with the app, the same list as in .gitignore.
 const PRIVATE_FILES =
-  /(^|\/)(\.env[^/]*|keys\.json|events\.jsonl|transcript\.md|report\.(md|json)|(patterns|rematch|onsite|scorecard|plan)\.json|recording\.ogg|leetcode(-problems)?\.json)$|^packs\/(?!(warm-up|first-questions|front-of-house|it-went-wrong|nobody-asked|one-project|the-whole-round|two-ways|small-numbers|the-busy-hour|the-other-end)\/)/
+  /(^|\/)(\.env[^/]*|keys\.json|events\.jsonl|transcript\.md|report\.(md|json)|(patterns|rematch|onsite|scorecard|plan|paid|unheard)\.json|recording\.ogg|unheard\.pcm|leetcode(-problems)?\.json)$|^packs\/(?!(warm-up|first-questions|front-of-house|it-went-wrong|nobody-asked|one-project|the-whole-round|two-ways|small-numbers|the-busy-hour|the-other-end)\/)/
 
 const problems: string[] = []
 for (const path of git('diff', '--cached', '--name-only', '--diff-filter=d', '-z').split('\0').filter(Boolean)) {
