@@ -40,7 +40,7 @@ test('shows only lines of code that are there', async () => {
     mismatch: { claim: first === 1 ? 'Handles 2 million readings a day' : 'Made of gold', shows: 'It counts to eighty.' },
   })
   const chunks = [chunk(70, 90, 'line_71 = 71'), chunk(5, 9, 'line_40 = 40'), chunk(1, 79, 'line_2 = 2'), chunk(1, 9, 'line_2 = 2', 'tide/none.py'), chunk(1, 9, 'line_2 = 2'), chunk(20, 24, 'line_21 = 21')]
-  const repo = { name: 'tide', commit: 'abc', files: { 'app.py': `${code}\n` }, secrets: ['.env'], by: {} }
+  const repo = { name: 'tide', commit: 'abc', files: { 'app.py': `${code}\n` }, secrets: ['.env'], tooLong: [], by: {} }
   const made = await make({ problem: null, job: null, topics: [{ ...topic('Tidewatch', 'sub-second dashboards'), chunks }], key_terms: [] }, { repos: [repo] })
   const loaded = await loadPack(made.ok ? made.dir : '')
   if (!loaded.ok) throw new Error(loaded.problems.join('\n'))

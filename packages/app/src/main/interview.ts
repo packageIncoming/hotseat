@@ -18,7 +18,7 @@ import {
   PassingError,
   readRecord,
   surpriseOrder,
-  testLastCode,
+  testMissed,
   tryVoice,
   type Found,
   type Pack,
@@ -312,6 +312,9 @@ async function whatHappened(sessionId: string) {
   return { sessions, events, started, record, pack: loaded.pack }
 }
 
+// Sessions whose report was held back once for a new LeetCode session.
+const waitedFor = new Set<string>()
+
 async function grade(sessionId: string): Promise<Report> {
   const done = (await store()).report(sessionId)
   if (done) return done
@@ -322,19 +325,25 @@ async function grade(sessionId: string): Promise<Report> {
   const key = await readKey('anthropic')
   if (!key) throw new Error('The Anthropic key is missing or can no longer be read. Enter it again in Settings.')
 
-  const late = await testLastCode(pack, events, async () => {
-    if (record) return judgeFor(record)
+  let ranOut = false
+  const late = await testMissed(pack, events, async () => {
+    if (record) return judgeFor(record, () => (ranOut = true))
     // Somebody else's session can be in the folder too, with its interview in it.
     if ((await allowed([pack])).length === 0) throw new Error("You said no to running this interview's code.")
     return createRunner(pack, createShell())
   })
-  if (late) {
+  // Only once. Without a new session there would never be a report.
+  if (ranOut && !waitedFor.has(sessionId)) {
+    waitedFor.add(sessionId)
+    throw new Error('LeetCode still has to check your code, and your session there has run out. Paste a new one, then try again. If you try again without one, the report goes by what happened in the interview.')
+  }
+  for (const event of late) {
     try {
-      sessions.append(sessionId, late)
+      sessions.append(sessionId, event)
     } catch {
       // It counts all the same. Saving the report says so if there is still no room.
     }
-    events.push(late)
+    events.push(event)
   }
 
   const choice = (await readSettings()).models

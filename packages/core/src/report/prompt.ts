@@ -15,6 +15,7 @@ Grading
 - Code lines marked C were written by the candidate. Lines marked N were not: they came with the problem, or the interviewer typed them. N lines earn the candidate nothing, but whether the candidate read, questioned or tested them does count.
 - A stage can have several hidden test runs. The last one counts.
 - A stage with no line saying it is over was cut off when the session ended. Its hidden tests were then run on the last code. If they pass, the code works but the stage was not finished: say both, and don't call the stage finished or the code broken.
+- A stage that was over without hidden tests can still have them at the end of the record. The app couldn't run them at the time, and later did, on the code as it was when the stage was over. They count like any other.
 - What the interviewer gave away, such as the name of a function or what is wrong, is not the candidate's own work. Say what it was in the area it helped with. Answers to questions about the problem are not help.
 - Nothing that the app, the network or the interviewer got wrong counts against the candidate. A question that got no answer still counts as asked, and code that the app couldn't run counts as run. If the interviewer told them something false and they went by it, judge what they did as if it had been true, hidden tests included, and say so.
 - The candidate's words come from speech recognition. Ignore odd spellings and filler.

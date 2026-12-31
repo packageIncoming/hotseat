@@ -7,6 +7,8 @@ export type Repo = {
   files: Record<string, string>
   // Left out because there may be a secret in them.
   secrets: string[]
+  // Left out because nobody could read all of them.
+  tooLong: string[]
   // Who changed each file most often, by path.
   by: Record<string, string>
 }

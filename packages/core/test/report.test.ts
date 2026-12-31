@@ -6,7 +6,7 @@ import type { Models, Prompt } from '../src/models/types.ts'
 import type { Level, Pack } from '../src/pack/schema.ts'
 import { gradeSession } from '../src/report/grade.ts'
 import { totalScore } from '../src/report/score.ts'
-import { testLastCode } from '../src/report/last-tests.ts'
+import { testMissed } from '../src/report/last-tests.ts'
 import { reportMarkdown } from '../src/report/markdown.ts'
 import { openStore } from '../src/report/store.ts'
 import type { SessionEvent } from '../src/session/types.ts'
@@ -142,7 +142,7 @@ test('a stage the clock cut off still shows how its last code did', async () => 
   const coding = { ...pack, meta: { ...pack.meta, code: { open: 'book.cpp', build: '', run: '' } } } as Pack
   const cutOff = events.map((e): SessionEvent => (e.type === 'ended' ? { ...e, why: 'time' } : e))
   const tested: unknown[] = []
-  const late = await testLastCode(coding, cutOff, async () => ({
+  const late = await testMissed(coding, cutOff, async () => ({
     run: () => Promise.reject(new Error('not used')),
     async test(files, stageId) {
       tested.push([files['book.cpp'], stageId])
@@ -151,7 +151,7 @@ test('a stage the clock cut off still shows how its last code did', async () => 
     dispose: async () => {},
   }))
   expect(tested).toEqual([['int best() {\n    return bids.begin()->first;\n}', 'one']])
-  const report = await gradeSession({ pack: coding, personaName: 'Plain', events: [...cutOff, late!], models: fakeGrader(reply) })
+  const report = await gradeSession({ pack: coding, personaName: 'Plain', events: [...cutOff, ...late], models: fakeGrader(reply) })
   expect(report.stages).toMatchObject([{ doneAt: null, tests: { built: true } }])
   expect(reportMarkdown(report)).toContain('not finished in time, but your last code passes 1 of 1 hidden tests')
 })
@@ -161,6 +161,33 @@ test('a session with nothing said or written has no score and never asks the gra
   const report = await gradeSession({ pack, personaName: 'Plain', events: events.filter((e) => e.type !== 'code' && !(e.type === 'said' && e.who === 'you')), models })
   expect(models.prompts).toHaveLength(0)
   expect(report.score).toBeNull()
+})
+
+test('hidden tests that could not run in the interview run before the report, on the code of that moment', async () => {
+  const coding = { ...pack, meta: { ...pack.meta, code: { open: 'book.cpp', build: '', run: '' } } } as Pack
+  const code = (at: number, text: string): SessionEvent => ({ at, type: 'code', id: `c${at}`, path: 'book.cpp', text, authors: ['you'] })
+  const missed: SessionEvent[] = [
+    ...events.slice(0, 2),
+    code(9000, 'first'),
+    { at: 20000, type: 'stage_done', stageId: 'one', moved: 'untested' },
+    { at: 21000, type: 'stage_started', stageId: 'two' },
+    code(30000, 'second'),
+    { at: 40000, type: 'stage_done', stageId: 'two', moved: 'passed' },
+    { at: 41000, type: 'ended', why: 'finished' },
+  ]
+  const tested: unknown[] = []
+  const late = await testMissed(coding, missed, async () => ({
+    run: () => Promise.reject(new Error('not used')),
+    async test(files, stageId) {
+      tested.push([files['book.cpp'], stageId])
+      return { built: true, buildOutput: '', cases: [{ name: 'one-empty', stage: 'one', try: 'an empty book', status: 'fail', detail: '' }] }
+    },
+    dispose: async () => {},
+  }))
+  expect(tested).toEqual([['first', 'one']])
+  expect(late).toMatchObject([{ type: 'tests', stageId: 'one', at: 20000 }])
+  const report = await gradeSession({ pack: coding, personaName: 'Plain', events: [...missed, ...late], models: fakeGrader(reply) })
+  expect(report.stages).toMatchObject([{ moved: 'broken' }, { moved: 'passed' }])
 })
 
 test('a line cut off by a crash loses only that line', () => {

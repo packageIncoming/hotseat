@@ -20,7 +20,7 @@ export async function readTree(top: string, wants: (path: string) => boolean = (
       const path = folder + entry.name
       if (JUNK.has(entry.name) || !wants(path)) continue
       if (entry.isFile()) bytesLeft -= (await stat(join(top, path))).size
-      if (--entriesLeft < 0 || bytesLeft < 0) throw new Error('There is far more in that folder than an interview can have.')
+      if (--entriesLeft < 0 || bytesLeft < 0) throw new Error("There is far more in that folder than an interview can have. Take out what isn't part of it.")
       if (entry.isDirectory()) await read(`${path}/`)
       else if (!entry.isFile()) throw new Error(`${path} is a link. A pack may only have ordinary files.`)
       else files.set(path, await readFile(join(top, path)))

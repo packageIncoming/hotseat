@@ -40,7 +40,7 @@ export function FileDrop({ label, empty, files, about, most, onFiles, onRemove }
     const unreadable = list.find(({ name }) => !READABLE.test(name))
     if (unreadable) return `${unreadable.name} can't be read. Use a PDF, .docx, .md or .txt file.`
     const large = list.find(({ size }) => size > MOST_BYTES)
-    if (large) return `${large.name} is too large. The most is 20 MB.`
+    if (large) return `${large.name} is too large. The most is 20 MB, so make one with only the pages about your own work.`
     if (most === 1) return list.length > 1 ? 'Add one file here.' : null
     return new Set([...files, ...list.map(({ name }) => name)]).size > most ? `The most is ${most} files.` : null
   }

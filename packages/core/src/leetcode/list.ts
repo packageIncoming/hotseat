@@ -21,18 +21,19 @@ export async function fetchList(
   const topicNames: Record<string, string> = {}
   for (let got = 0, total = 1; got < total; ) {
     const page = await client.page(got, PAGE)
-    if (!page.data.length) break
+    if (!page.asked) break
+    const before = problems.size
     for (const one of toProblems(page, measured)) problems.set(one.slug, one)
-    for (const { slug, name } of page.data.flatMap((one) => one.topicTags ?? [])) topicNames[slug] = name
-    got += page.data.length
-    total = page.totalNum
+    for (const { slug, name } of page.rows.flatMap((one) => one.topicTags ?? [])) topicNames[slug] = name
+    got += page.asked
+    total = page.total ?? (problems.size > before ? got + 1 : got)
     onPage({ got, total })
   }
   return { problems: [...problems.values()], topicNames, contestRating, fetchedAt: new Date().toISOString() }
 }
 
-function toProblems({ data }: ListPage, measured: Map<string, number>): Problem[] {
-  return data.map((one) => {
+function toProblems({ rows }: ListPage, measured: Map<string, number>): Problem[] {
+  return rows.map((one) => {
     const contest = measured.get(one.titleSlug)
     return {
       slug: one.titleSlug,

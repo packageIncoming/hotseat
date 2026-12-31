@@ -69,6 +69,24 @@ test('the session goes to leetcode.com and nowhere else, and no error repeats it
   }
 })
 
+test('a change in what is not needed breaks nothing, and one in what is needed says so', async () => {
+  const site = standIn()
+  // Every answer of LeetCode's, as a text that can be changed on its way.
+  const changed = (from: RegExp, to: string) =>
+    connect(async (url, init) => {
+      const reply = await site.fetch(url, init)
+      return new Response((await reply.text()).replace(from, to), reply)
+    })
+  const [first] = (await changed(/"(acRate|isPaidOnly|status)":[^,]+/g, '"$1":{"new":1}').page(0, 100)).rows
+  expect(first).toMatchObject({ title: 'Heavy Jars', isPaidOnly: false })
+  expect((await changed(/"difficulty":"Easy"/, '"difficulty":"Brutal"').page(0, 100)).rows).toHaveLength(5)
+  await expect(changed(/"titleSlug"/g, '"slug"').page(0, 100)).rejects.toThrow('changed how its site works')
+
+  const handed = { slug: 'heavy-jars', questionId: '9001', language: 'javascript' as const, code: 'var solve = (jars, k) => jars.length' }
+  expect(await changed(/"compare_result":"\d+"/, '"compare_result":7').run(handed, '[4,9,2]\n3')).toMatchObject({ correct_answer: false })
+  await expect(changed(/"status_code"/, '"verdict"').submit(handed)).rejects.toThrow('changed how its site works')
+})
+
 test('a problem is found by number, name or link', async () => {
   const { problems } = (await listed()).list
   for (const query of ['103', 'ferry queue', 'https://leetcode.com/problems/ferry-queue/description/', 'ferry']) {

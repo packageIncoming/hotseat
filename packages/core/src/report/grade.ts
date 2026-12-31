@@ -239,12 +239,15 @@ function stageResult(pack: Pack, stage: Stage, reached: Stage[], events: Session
   const known = new Set(reached.map((s) => s.id))
   // On a stage that was cut off, a run from before the last change says nothing about how it ended.
   const counts = done || testedLast(events, stage.id)
+  // They can have run after the interview, when they couldn't in it.
+  const ran = tests?.type === 'tests' ? tests.result.cases.filter((c) => c.status !== 'skipped') : []
+  const moved = done?.type === 'stage_done' && done.moved === 'untested' && ran.length > 0 ? (ran.every((c) => c.status === 'pass') ? 'passed' : 'broken') : done?.type === 'stage_done' && done.moved
   return {
     title: stage.title,
     startedAt: events.find((e) => e.type === 'stage_started' && e.stageId === stage.id)!.at,
     doneAt: done?.at ?? null,
     // With no code there never were any hidden tests to say something about.
-    moved: done?.type !== 'stage_done' ? null : hasCode(pack.meta.type) || done.moved === 'skipped' ? done.moved : 'talked',
+    moved: !moved ? null : hasCode(pack.meta.type) || moved === 'skipped' ? moved : 'talked',
     tests: tests?.type === 'tests' && counts ? { ...tests.result, cases: tests.result.cases.filter((c) => known.has(c.stage)) } : null,
   }
 }

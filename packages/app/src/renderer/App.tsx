@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import type { KeyName } from '../shared/api.ts'
 import { FirstSoundCheck } from './audio/index.ts'
 import { Home, type Picked } from './Home.tsx'
-import { LeetcodePage } from './leetcode/index.ts'
+import { LeetcodePage, RanOut } from './leetcode/index.ts'
 import { Navigation, type Place } from './look/index.ts'
 import { MakePage } from './make/index.ts'
 import { lastChoices, rememberChoices, TYPES as MADE } from './make/choices.ts'
@@ -186,6 +186,7 @@ export function App() {
   return (
     <Navigation value={{ go, asking }}>
       <Fragment key={visit}>{page()}</Fragment>
+      <RanOut />
     </Navigation>
   )
 }

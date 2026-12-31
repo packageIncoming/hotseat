@@ -163,6 +163,7 @@ const calls: Calls = {
 
 const leetcode = leetcodeCalls({
   onListing: (so) => tell('leetcode.listing', so),
+  onSignedOut: () => tell('leetcode.signedOut', null),
   open: (which, setup, personaId, rematch) => interview.openInterview(() => preparedProblem(which, setup), personaId, rematch, onUpdate),
 })
 const schedule = scheduleCalls({ open: (choose, personaId, rematch) => interview.openInterview(choose, personaId, rematch, onUpdate) })

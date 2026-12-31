@@ -83,8 +83,9 @@ export type AskAboutProjects = Omit<ProjectsRequest, 'resume' | 'others' | 'repo
   repos: { id: string; out: string[] }[]
 }
 
-// `files` can all be sent. `secrets` are left out, because there may be one in them.
-export type RepoCard = { id: string; name: string; files: string[]; secrets: string[] }
+// `files` can all be sent. `secrets` are left out, because there may be one in them, and `tooLong` because
+// they are too large.
+export type RepoCard = { id: string; name: string; files: string[]; secrets: string[]; tooLong: string[] }
 
 // Exposed to the window as `window.hotseat`. Keys go in and never come back out.
 export type Api = {

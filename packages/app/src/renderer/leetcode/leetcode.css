@@ -36,6 +36,26 @@
   gap: 20px;
 }
 
+/* Over an interview, or over the wait for its report. */
+
+.leetcode-ran-out {
+  width: min(640px, 92vw);
+  padding: 26px 28px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.leetcode-ran-out[open] {
+  display: grid;
+  gap: 16px;
+}
+
+.leetcode-ran-out::backdrop {
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
 /* Picking a problem. It scrolls by itself, so that the setup stays in view under it. */
 
 .sheet > .leetcode-pick {

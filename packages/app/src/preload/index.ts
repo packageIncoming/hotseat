@@ -116,6 +116,11 @@ const api: Api = {
       ipcRenderer.on('leetcode.listing', forward)
       return () => ipcRenderer.off('leetcode.listing', forward)
     },
+    onSignedOut(listener) {
+      const forward = () => listener()
+      ipcRenderer.on('leetcode.signedOut', forward)
+      return () => ipcRenderer.off('leetcode.signedOut', forward)
+    },
     count: (filter) => ask('leetcode.count', filter),
     find: (query) => ask('leetcode.find', query),
     open: (which, setup, personaId, rematch) => ask('leetcode.open', which, setup, personaId, rematch),

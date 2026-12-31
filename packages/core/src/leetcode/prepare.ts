@@ -31,8 +31,10 @@ export async function fetchProblem(client: LeetcodeClient, slug: string, languag
   if (!statement.replaceAll(PICTURE, '').trim()) throw new Unusable("That problem is only a picture on LeetCode, so it can't be used here.")
   const starter = question.codeSnippets?.find(({ langSlug }) => langSlug === language)?.code
   if (!starter) return null
-  const inputs = question.exampleTestcases || question.sampleTestCase || ''
-  return { statement, starter, inputs, inputNames: namesIn(question.metaData) }
+  const inputs = (question.exampleTestcases || question.sampleTestCase || '').trim()
+  const names = namesIn(question.metaData)
+  // A problem with a judge of its own can take its input in another way than its arguments.
+  return { statement, starter, inputs, inputNames: names.length && inputs.split('\n').length % names.length ? [] : names }
 }
 
 function namesIn(metaData: string | null | undefined): string[] {

@@ -32,18 +32,18 @@ export function readSource(name: string, bytes: Uint8Array): Source {
 
 function checked(name: string, text: string): string {
   if (!text.trim()) throw new Error(`${name} has no text in it. If it is a picture of a page, save it as a PDF.`)
-  if (text.length > MOST_TEXT) throw new Error(`${name} is too long. Keep only the parts about your own work.`)
+  if (text.length > MOST_TEXT) throw new Error(`${name} is too long. Copy the parts about your own work into a new file, and use that one.`)
   return text.trim()
 }
 
 // What the API would refuse, or would only take for a lot of money.
 function checkedPdf(name: string, file: Buffer): Buffer {
   if (!file.includes('%PDF-') || !file.includes('startxref')) throw new Error(`${name} is not a real PDF, or a part of it is missing. Save it as a PDF again.`)
-  if (file.length > MOST_PDF) throw new Error(`${name} is too large. The most is 20 MB, so save it with smaller pictures.`)
+  if (file.length > MOST_PDF) throw new Error(`${name} is too large. The most is 20 MB, so print only the pages about your own work to a new PDF, and use that one.`)
   const raw = file.toString('latin1')
   if (/\/Encrypt\s*(\d+ \d+ R|<<)/.test(raw)) throw new Error(`${name} is protected, so it can't be read. Open it, print it to a new PDF, and use that one.`)
   const pages = pagesIn(file, raw)
-  if (pages > MOST_PAGES) throw new Error(`${name} has ${pages} pages, and the most is ${MOST_PAGES}. Keep only the parts about your own work.`)
+  if (pages > MOST_PAGES) throw new Error(`${name} has ${pages} pages, and the most is ${MOST_PAGES}. Print only the ones about your own work to a new PDF, and use that one.`)
   return file
 }
 

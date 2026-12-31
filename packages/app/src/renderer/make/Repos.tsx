@@ -67,7 +67,7 @@ export function Repos({ repos, onAdd, onLeaveOut, onRemove }: Props) {
       <p className="muted" role="status">
         {busy && `${busy}. This can take a minute.`}
       </p>
-      {repos.map(({ id, name, files, out, secrets }) => (
+      {repos.map(({ id, name, files, out, secrets, tooLong }) => (
         <div key={id} className="make-repo">
           <h4>{name}</h4>
           <button type="button" className="txt" aria-label={`Remove ${name}`} onClick={() => onRemove(id)}>
@@ -77,15 +77,22 @@ export function Repos({ repos, onAdd, onLeaveOut, onRemove }: Props) {
             {out.length > 0 ? `${files.length - out.length} of ${files.length} files` : files.length === 1 ? '1 file' : `${files.length} files`} it can use.{' '}
             {secrets.length === 0 ? 'None looked like it holds a secret.' : `${secrets.length} left out, because there may be a secret in ${secrets.length === 1 ? 'it' : 'them'}:`}
           </p>
-          {secrets.length > 0 && (
-            <p>
-              <code>{secrets.slice(0, MOST_NAMED).join(', ')}</code>
-              {secrets.length > MOST_NAMED && ` and ${secrets.length - MOST_NAMED} more`}
-            </p>
+          <Named paths={secrets} />
+          {tooLong.length > 0 && (
+            <p>{tooLong.length} left out for being too large. To be asked about one, put the part that matters in a smaller file and add the folder again:</p>
           )}
+          <Named paths={tooLong} />
           <Files files={files} out={out} onChange={(next) => onLeaveOut(id, next)} />
         </div>
       ))}
     </div>
   )
 }
+
+const Named = ({ paths }: { paths: string[] }) =>
+  paths.length > 0 && (
+    <p>
+      <code>{paths.slice(0, MOST_NAMED).join(', ')}</code>
+      {paths.length > MOST_NAMED && ` and ${paths.length - MOST_NAMED} more`}
+    </p>
+  )

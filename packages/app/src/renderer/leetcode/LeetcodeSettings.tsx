@@ -92,7 +92,7 @@ function Connection({ account, onCheck }: { account: LeetcodeAccount; onCheck():
   )
 }
 
-function Paste({ onConnected, onCancel }: { onConnected(account: LeetcodeAccount): void; onCancel?(): void }) {
+export function Paste({ onConnected, onCancel }: { onConnected(account: LeetcodeAccount): void; onCancel?(): void }) {
   const form = useConnect(onConnected)
   return (
     <ConnectForm form={form}>

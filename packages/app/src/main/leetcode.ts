@@ -117,12 +117,19 @@ async function problems(again = false, onPage: (so: { got: number; total: number
   if (kept?.username !== own.username) kept = null
   if (kept && !again && Date.now() - Date.parse(kept.list.fetchedAt) < LIST_LASTS_MS) return kept.list
   fetching ??= fetchAll(own.username, onPage).finally(() => (fetching = null))
-  return (await fetching).list
+  return fetching.then(
+    ({ list }) => list,
+    (error) => {
+      // Last week's is better than none.
+      if (kept && !again) return kept.list
+      throw error
+    },
+  )
 }
 
 async function fetchAll(username: string, onPage: (so: { got: number; total: number }) => void): Promise<Kept> {
   // Without a session that works, the list comes without what they solved.
-  if ((await account()).session === 'expired') throw new SignedOut('Your LeetCode session has run out. Paste a new one in Settings.')
+  if ((await account()).session === 'expired') throw new SignedOut('Your LeetCode session has run out. Paste a new one.')
   kept = { username, list: await fetchList(await client(), username, kept?.list ?? null, onPage) }
   await writeJson(listFile(), kept)
   return kept
@@ -173,7 +180,7 @@ const hasPremium = async () => (await saved())?.premium ?? false
 export async function preparedProblem(which: Parameters<LeetcodeApi['open']>[0], setup: Setup): Promise<Room | Problems> {
   const now = await account()
   if (now.session === 'none') return ['Connect LeetCode first.']
-  if (now.session === 'expired') return ['Your LeetCode session has run out. Paste a new one in Settings.']
+  if (now.session === 'expired') return ['Your LeetCode session has run out. Paste a new one.']
   if (now.session === 'unchecked') return [now.problem]
   const leetcode = await client()
   const all = await problems()
@@ -182,7 +189,7 @@ export async function preparedProblem(which: Parameters<LeetcodeApi['open']>[0],
 
   const key = (await readKey('anthropic'))!
   const record = await prepareInterview({ ...chosen, setup, models: createModels(key, (await readSettings()).models) })
-  return { pack: record.pack, runner: createJudge(leetcode, record), keep: (folder) => saveRecord(folder, record) }
+  return { pack: record.pack, runner: judgeFor(record), keep: (folder) => saveRecord(folder, record) }
 }
 
 async function choose(leetcode: LeetcodeClient, all: ProblemList, which: Parameters<LeetcodeApi['open']>[0], { language }: Setup, premium: boolean) {
@@ -210,32 +217,50 @@ async function choose(leetcode: LeetcodeClient, all: ProblemList, which: Paramet
   return ['No problem that fits can be used in this language. Change the filters or the language.']
 }
 
-export const judgeFor = async (record: LeetcodeRecord) => createJudge(await client(), record)
+// The window asks for a new session when it hears of this, also in the middle of an interview.
+let tellSignedOut = () => {}
+
+// Always with the session that is saved now.
+export function judgeFor(record: LeetcodeRecord, onSignedOut = () => {}) {
+  const heard = (error: unknown) => {
+    if (error instanceof SignedOut) {
+      checked = null
+      onSignedOut()
+      tellSignedOut()
+    }
+    throw error
+  }
+  return createJudge({ run: async (...args) => (await client()).run(...args).catch(heard), submit: async (handed) => (await client()).submit(handed).catch(heard) }, record)
+}
 
 // ---- What the window may call
 
 type Outside = {
   onListing(so: { got: number; total: number }): void
+  onSignedOut(): void
   open: LeetcodeApi['open']
 }
 
-export const leetcodeCalls = ({ onListing, open }: Outside): Omit<LeetcodeApi, 'onListing'> => ({
-  account,
-  connect,
-  disconnect,
-  list: (again) => list(again, onListing),
-  async count(filter) {
-    const all = await problems()
-    return matching({ problems: all.problems, standing: standing ?? (await countUp(all)), filter, premium: await hasPremium() }).length
-  },
-  find,
-  open,
-  async problemOf(sessionId) {
-    const sessions = openStore((await readSettings()).sessionsDir)
-    return sessions.report(sessionId) ? (readRecord(sessions.folder(sessionId))?.problem ?? null) : null
-  },
-  async showProblem(slug) {
-    if (!/^[\w-]+$/.test(slug)) throw new Error('That is not a LeetCode problem.')
-    await shell.openExternal(`https://leetcode.com/problems/${slug}/`)
-  },
-})
+export function leetcodeCalls({ onListing, onSignedOut, open }: Outside): Omit<LeetcodeApi, 'onListing' | 'onSignedOut'> {
+  tellSignedOut = onSignedOut
+  return {
+    account,
+    connect,
+    disconnect,
+    list: (again) => list(again, onListing),
+    async count(filter) {
+      const all = await problems()
+      return matching({ problems: all.problems, standing: standing ?? (await countUp(all)), filter, premium: await hasPremium() }).length
+    },
+    find,
+    open,
+    async problemOf(sessionId) {
+      const sessions = openStore((await readSettings()).sessionsDir)
+      return sessions.report(sessionId) ? (readRecord(sessions.folder(sessionId))?.problem ?? null) : null
+    },
+    async showProblem(slug) {
+      if (!/^[\w-]+$/.test(slug)) throw new Error('That is not a LeetCode problem.')
+      await shell.openExternal(`https://leetcode.com/problems/${slug}/`)
+    },
+  }
+}

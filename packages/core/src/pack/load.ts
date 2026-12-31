@@ -219,7 +219,7 @@ function checkCode(
   }
   const total = [...files.values()].reduce((sum, bytes) => sum + bytes.length, 0)
   if (total > FILES_CAP) {
-    problems.push(`files/ holds ${Math.ceil(total / 1024)} KB. The most allowed is 600 KB, because the interviewer reads all of it.`)
+    problems.push(`files/ holds ${Math.ceil(total / 1024)} KB. The most allowed is 600 KB, because the interviewer reads all of it. Take out what the interview can do without.`)
   }
 
   const order = stages.map((stage) => stage.id)
@@ -291,7 +291,7 @@ function fromJson(path: string, text: string, problems: string[]): unknown {
 }
 
 function fromYaml(path: string, text: string, problems: string[]): unknown {
-  if (text.length > YAML_CAP) return void problems.push(`${path} is too long. The most allowed is 100 KB.`)
+  if (text.length > YAML_CAP) return void problems.push(`${path} is too long. The most allowed is 100 KB. Shorten it.`)
   // The first line of a YAML error has the reason and the place. The rest is a picture of the text.
   const invalid = (error: Error) => problems.push(`${path} is not valid YAML. ${error.message.split('\n')[0]}`)
   const document = parseDocument(text)
@@ -334,7 +334,7 @@ export function explain(path: string, issue: z.core.$ZodIssue, raw: unknown): st
     return say(`must be ${issue.inclusive ? 'at least' : 'more than'} ${issue.minimum}.`)
   }
   if (issue.code === 'too_big') {
-    if (issue.origin === 'string') return say(`is longer than ${issue.maximum} characters.`)
+    if (issue.origin === 'string') return say(`is longer than ${issue.maximum} characters. Shorten it.`)
     return say(issue.origin === 'array' ? `has more than ${issue.maximum}.` : `must be at most ${issue.maximum}.`)
   }
   return say(`is not right: ${issue.message}.`)

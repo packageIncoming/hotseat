@@ -9,7 +9,7 @@ let count = 0
 function keep(repo: Repo): RepoCard {
   const id = `r${++count}`
   repos.set(id, repo)
-  return { id, name: repo.name, files: Object.keys(repo.files), secrets: repo.secrets }
+  return { id, name: repo.name, files: Object.keys(repo.files), secrets: repo.secrets, tooLong: repo.tooLong }
 }
 
 export const addRepoLink = async (link: string) => keep(await cloneRepo(link))

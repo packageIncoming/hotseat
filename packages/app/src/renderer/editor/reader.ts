@@ -16,7 +16,7 @@ export function createReader(host: HTMLElement, changed: (path: string) => void)
   function open(path: string) {
     let model = models.get(path)
     if (!model) {
-      model = editor.createModel(files[path]!, path.endsWith('.h') ? 'cpp' : undefined, Uri.from({ scheme: 'own', path: `/${path}` }))
+      model = editor.createModel(files[path]!, path.endsWith('.h') ? 'cpp' : path.endsWith('.ipynb') ? 'python' : undefined, Uri.from({ scheme: 'own', path: `/${path}` }))
       models.set(path, model)
     }
     if (code.getModel() !== model) code.setModel(model)

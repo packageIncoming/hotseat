@@ -11,8 +11,8 @@ const JUDGE_LIMIT_MS = 60_000
 const GAPS = { read: 1000, judge: 5000, poll: 500 }
 const POLLS = [1000, 1000, 2000, 2000, 3000]
 
-const RAN_OUT = 'Your LeetCode session has run out. Paste a new one in Settings.'
-const CHANGED = 'LeetCode has probably changed how its site works. Look for a newer version of Hotseat.'
+const RAN_OUT = 'Your LeetCode session has run out. Paste a new one.'
+export const CHANGED = 'LeetCode has probably changed how its site works. Look for a newer version of Hotseat.'
 
 export type LeetcodeSession = { session: string; csrftoken: string }
 
@@ -28,24 +28,28 @@ const User = z.object({
 const Contests = z.object({
   userContestRanking: z.object({ rating: z.number().nullish(), attendedContestsCount: z.number().nullish() }).nullish(),
 })
+// None of this is written down anywhere, and it changes. What an interview can do without is left out when
+// it isn't what it was, so that only a change to the rest is one that somebody notices.
+const Row = z.object({
+  questionId: z.string(),
+  questionFrontendId: z.string(),
+  title: z.string(),
+  titleSlug: z.string(),
+  difficulty: z.enum(['Easy', 'Medium', 'Hard']),
+  acRate: z.number().catch(50),
+  isPaidOnly: z.boolean().catch(false),
+  status: z.string().nullish().catch(null),
+  topicTags: z.array(z.object({ name: z.string(), slug: z.string() })).nullish().catch(null),
+})
 const Page = z.object({
   questionList: z.object({
-    totalNum: z.number(),
-    data: z.array(
-      z.object({
-        questionId: z.string(),
-        questionFrontendId: z.string(),
-        title: z.string(),
-        titleSlug: z.string(),
-        difficulty: z.enum(['Easy', 'Medium', 'Hard']),
-        acRate: z.number(),
-        isPaidOnly: z.boolean(),
-        status: z.string().nullish(),
-        topicTags: z.array(z.object({ name: z.string(), slug: z.string() })).nullish(),
-      }),
-    ),
+    // Null goes on until a page is empty.
+    totalNum: z.number().nullable().catch(null),
+    // One problem of a new kind must not take the others with it.
+    data: z.array(Row.nullable().catch(null)).refine((rows) => rows.length === 0 || rows.some(Boolean)),
   }),
 })
+const optional = z.string().nullish().catch(null)
 const Detail = z.object({
   question: z
     .object({
@@ -53,40 +57,41 @@ const Detail = z.object({
       titleSlug: z.string(),
       content: z.string().nullish(),
       codeSnippets: z.array(z.object({ langSlug: z.string(), code: z.string() })).nullish(),
-      exampleTestcases: z.string().nullish(),
-      sampleTestCase: z.string().nullish(),
-      metaData: z.string().nullish(),
+      exampleTestcases: optional,
+      sampleTestCase: optional,
+      metaData: optional,
     })
     .nullable(),
 })
 const id = z.union([z.string(), z.number()])
 const Started = z.union([z.object({ interpret_id: id }), z.object({ submission_id: id })])
-const text = z.string().nullish()
-const texts = z.array(z.string()).nullish()
-const Judged = z.object({
-  state: z.string(),
-  status_code: z.number().nullish(),
+// It has changed between a text and a list before.
+const text = z.union([z.string(), z.array(z.string()).transform((lines) => lines.join('\n'))]).nullish().catch(null)
+const texts = z.union([z.array(z.string()), z.string().transform((one) => [one])]).nullish().catch(null)
+const count = z.number().nullish().catch(null)
+const Verdict = z.object({
+  status_code: z.number(),
   compile_error: text,
   full_compile_error: text,
   runtime_error: text,
   full_runtime_error: text,
-  total_correct: z.number().nullish(),
-  total_testcases: z.number().nullish(),
+  total_correct: count,
+  total_testcases: count,
   last_testcase: text,
   expected_output: text,
-  // Text for a submission, a list for a run.
-  code_output: z.union([z.string(), z.array(z.string())]).nullish(),
+  code_output: text,
   // Only for a run. A code that ran is accepted, right or not.
-  correct_answer: z.boolean().nullish(),
+  correct_answer: z.boolean().nullish().catch(null),
   compare_result: text,
   code_answer: texts,
   expected_code_answer: texts,
   std_output_list: texts,
 })
+const Judged = z.union([Verdict.extend({ state: z.literal('SUCCESS') }), z.object({ state: z.string().refine((state) => state !== 'SUCCESS') })])
 
-export type ListPage = z.infer<typeof Page>['questionList']
+export type ListPage = { total: number | null; asked: number; rows: z.infer<typeof Row>[] }
 export type Question = NonNullable<z.infer<typeof Detail>['question']>
-export type Judged = z.infer<typeof Judged>
+export type Judged = z.infer<typeof Verdict>
 export type Handed = { slug: string; questionId: string; language: LeetcodeLanguage; code: string }
 
 export type LeetcodeClient = {
@@ -186,6 +191,7 @@ export function createLeetcode({ session: { session, csrftoken }, userAgent, fet
     const found = reply.ok && schema.safeParse(data)
     if (found && found.success) return found.data
     const said = refusal(data)
+    if (/cannot query field|unknown (type|argument)/i.test(said)) throw new Error(CHANGED)
     throw new Error(said ? `LeetCode refused that. It said: ${said}` : `LeetCode's answer (HTTP ${reply.status}) isn't one that Hotseat knows. ${CHANGED}`)
   }
 
@@ -218,7 +224,8 @@ export function createLeetcode({ session: { session, csrftoken }, userAgent, fet
     for (let n = 0; ; n++) {
       try {
         const judged = await ask('poll', `/submissions/detail/${id}/check/`, referer, Judged, undefined, signal)
-        if (judged.state === 'SUCCESS') return judged
+        if ('status_code' in judged) return judged
+        if (/^(FAIL|REVOKED)/i.test(judged.state)) throw new Error("LeetCode's judge had a problem of its own. Try again.")
       } catch (error) {
         // It is already with LeetCode, so a dropped connection must not hand it in again.
         if (!(error instanceof Unreachable)) throw error
@@ -245,7 +252,8 @@ export function createLeetcode({ session: { session, csrftoken }, userAgent, fet
         }
       }`
       const filters = search ? { searchKeywords: search } : {}
-      return (await query(text, { skip, limit, filters }, '/problemset/', Page)).questionList
+      const { totalNum, data } = (await query(text, { skip, limit, filters }, '/problemset/', Page)).questionList
+      return { total: totalNum, asked: data.length, rows: data.filter((row) => row !== null) }
     },
     async question(slug) {
       const text = `query ($slug: String!) {

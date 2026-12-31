@@ -22,6 +22,8 @@ export type LeetcodeApi = {
   connect(session: string, csrftoken: string): Promise<LeetcodeAccount>
   // Forgets the session. What was done stays.
   disconnect(): Promise<void>
+  // LeetCode wouldn't run or check their code, because the session has run out.
+  onSignedOut(listener: () => void): () => void
   // Fetching it takes about a minute, once a week. `again` does it now.
   list(again: boolean): Promise<LeetcodeList>
   onListing(listener: (so: { got: number; total: number }) => void): () => void

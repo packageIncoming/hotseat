@@ -31,6 +31,7 @@ const token = ['ghp', 'x'.repeat(36)].join('_')
 const files: Record<string, string | Buffer> = {
   'src/ingest.py': 'def ingest(batch):\n    password = os.environ["DB_PASSWORD"]\n    return token_count(batch)\n',
   'README.md': '# Tidewatch\n',
+  'levels.ipynb': JSON.stringify({ cells: [{ cell_type: 'markdown', source: ['# Levels'] }, { cell_type: 'code', source: ['a = 1\n', 'a'], outputs: ['x'.repeat(300_000)] }] }),
   '.env': 'A=1',
   '.env.example': 'A=',
   'deploy/server.pem': 'x',
@@ -107,7 +108,8 @@ test.for([true, false])('reads a folder without secrets, links and what is not t
     git('config', 'core.fsmonitor', `touch ${join(root, 'ran')}; false`)
   }
   const repo = await readFolder(dir)
-  expect(Object.keys(repo.files).sort()).toEqual(['.gitignore', 'README.md', ...(withGit ? [] : ['ignored.txt']), 'src/ingest.py'])
+  expect(Object.keys(repo.files).sort()).toEqual(['.gitignore', 'README.md', ...(withGit ? [] : ['ignored.txt']), 'levels.ipynb', 'src/ingest.py'])
+  expect(repo.files['levels.ipynb']).toBe('# %%\na = 1\na\n')
   expect(repo.secrets.toSorted()).toEqual(SECRET)
   expect(repo.by['src/ingest.py']).toBe(withGit ? 'Maya' : undefined)
   await expect(rm(join(root, 'ran'))).rejects.toThrow()

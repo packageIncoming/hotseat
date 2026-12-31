@@ -260,7 +260,16 @@ Rules for the tests:
   three rules can't tell anyone which one is broken.
 - **Don't measure time.** The sanitizers make everything several times slower. To catch a slow
   solution, pick a size where the slow one takes at least ten times `timeout_seconds` and yours takes
-  under a tenth of it.
+  under a tenth of it. Or count what makes it slow: an `operator new` of your own in the test program counts
+  allocations, and an element or a comparator that counts copies and comparisons shows a scan or a copy
+  where there should be none. A count is the same on every computer.
+- **Don't wait for a race to happen.** It passes on most runs. ThreadSanitizer reports one even when the
+  result came out right, also when an atomic with too weak an order hands over plain data. It can't be in
+  one program with the address sanitizer, so build a second one without `$CXXFLAGS`:
+  `g++ -std=c++20 -O1 -g -pthread -fsanitize=thread tests/threads.cpp -o threads`. Then let `tests.run` go by
+  the name: `case {case} in race_*) ./threads {case};; *) ./cases {case};; esac`. It doesn't understand
+  `atomic_thread_fence`, so rule that out in what the candidate is told. Some computers have two cores: a
+  thread that waits calls `std::this_thread::yield()`, and ten thousand items are plenty.
 - **Leave nothing behind.** Cases share a folder and run one after another. A case that writes a file
   uses its own file name.
 - Memory errors and leaks end the program with a failing exit code. Undefined behavior such as signed

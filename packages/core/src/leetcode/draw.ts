@@ -12,9 +12,12 @@ const FROM_NEAREST = 5
 
 type Pile = { problems: Problem[]; standing: Standing; filter: Filter; premium: boolean }
 
+// These are never in a language that an interview is in.
+const NO_CODE = ['database', 'shell']
+
 export function matching({ problems, standing: { had }, filter, premium }: Pile): Problem[] {
   return problems.filter((one) => {
-    if ((one.premium && !premium) || !fits(one, filter)) return false
+    if ((one.premium && !premium) || one.topics.some((topic) => NO_CODE.includes(topic)) || !fits(one, filter)) return false
     const status = statusOf(one, had)
     if (filter.status === 'new') return one.status !== 'solved' && !had.has(one.slug)
     return filter.status === 'any' || status === filter.status

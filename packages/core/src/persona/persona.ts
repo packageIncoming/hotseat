@@ -45,7 +45,7 @@ export function readPersona(id: string, bytes: Buffer): { persona: Persona; prob
   if (front === null) problems.push(`${file}: the settings at the top never end. Put a line with only --- below them.`)
   if (problems.length === 0 && !manner) problems.push(`${file} doesn't say who this person is. Write that below the settings.`)
   if (manner.length > MOST_CHARACTERS) {
-    problems.push(`${file} is too long, at ${manner.length} characters. The most allowed is ${MOST_CHARACTERS}, because the interviewer reads all of it before every reply.`)
+    problems.push(`${file} is too long, at ${manner.length} characters. The most allowed is ${MOST_CHARACTERS}, because the interviewer reads all of it before every reply. Shorten it.`)
   }
 
   const defaults = { name: nameFrom(id) }
@@ -91,7 +91,7 @@ function split(file: string): { front: string | null; manner: string } {
 
 function settingsIn(file: string, front: string, problems: string[]): Record<string, unknown> {
   if (front.length > MOST_CHARACTERS) {
-    problems.push(`${file}: the settings at the top are too long.`)
+    problems.push(`${file}: the settings at the top are too long. Shorten them.`)
     return {}
   }
   const document = parseDocument(front)
