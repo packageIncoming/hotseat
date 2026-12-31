@@ -227,6 +227,15 @@ test('it finishes a sentence that only a noise cut off', async () => {
   expect(s.spoken().at(-1)).toBe('After that comes the question of who gets what.')
 })
 
+test('a "yeah, okay" over a sentence gets it finished', async () => {
+  const s = await begin({})
+  await s.say('how big does it get?', 'say\nIt depends on the size. After that comes the question of who gets what.', 3000)
+  await s.say('yeah, okay', 'silent')
+  expect(s.prompts.at(-1)).toContain('never heard the end of this: "After that comes the question of who gets what."')
+  await s.say('so I start with a map', 'silent')
+  expect(s.prompts.at(-1)).not.toContain('never heard the end')
+})
+
 test('its own voice coming out of the speakers is not taken for theirs', async () => {
   const s = await begin({})
   await s.say('how big does it get?', 'say\nDo you want the small one or the big one?', 1500)

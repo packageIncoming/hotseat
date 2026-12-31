@@ -262,6 +262,8 @@ export type Situation = {
   question: { text: string; secondsAgo: number; endsStage: boolean; again: boolean; goesOn: boolean } | null
   // The app reads the rest of the stage's opening line after this reply.
   stillToSay: string | null
+  // They talked over the end of this, and have only just said what.
+  brokenOff: string | null
   letGo: string[]
   code: string | null
   board: SeenBoard | null
@@ -324,6 +326,10 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
   } else parts.push('You have no question open, so nothing they say is an answer to you.')
   if (now.stillToSay)
     parts.push(`You were in the middle of saying something and will go on with it right after this reply, so don't repeat it: "${now.stillToSay}"`)
+  if (now.brokenOff)
+    parts.push(
+      `They talked over you, so they never heard the end of this: "${now.brokenOff}" If all they said is that they are with you, like yeah, okay or right, they are waiting for the rest: use say and finish it. If they asked you to wait, went on thinking or already answered it, leave it.`,
+    )
   if (now.minute >= now.minutes - 1) parts.push('Less than a minute is left, so start on nothing new.')
   parts.push(describeOccasion(occasion, pack.meta.type, persona))
   return parts.join('\n\n')

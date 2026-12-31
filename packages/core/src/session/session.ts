@@ -160,6 +160,8 @@ class Session implements SessionControls {
   #question: Question | null = null
   // There is never more than one.
   #utterance: Utterance | null = null
+  // What they talked over before it was all out, until they have been heard out.
+  #brokenOff: string | null = null
   // The last two that made a sound.
   #aloud: Utterance[] = []
   #speakerSystem: string
@@ -762,6 +764,7 @@ class Session implements SessionControls {
       })
       this.#lastSpokeAt = this.#clock.now()
       this.#unanswered = []
+      this.#brokenOff = null
       this.#readerBacklog.push(`Interviewer: "${outcome.heard}"`)
     }
     return outcome
@@ -829,6 +832,7 @@ class Session implements SessionControls {
       return this.#release(utterance)
     }
 
+    this.#brokenOff = null
     if (!quiet) this.#waiting.splice(0, lines.length)
     if (!quiet && !spoken) {
       this.#unanswered.push(...lines)
@@ -1216,6 +1220,7 @@ class Session implements SessionControls {
         goesOn: this.#goesOn(),
       },
       stillToSay: next?.kind === 'line' ? next.text : null,
+      brokenOff: this.#brokenOff,
       letGo: this.#letGo.map(({ stage }) => stage),
       code: changed.size ? prompts.describeFiles(changed) : null,
       board: this.#seenBoard(),
@@ -1269,7 +1274,9 @@ class Session implements SessionControls {
   // It is dropped as soon as they turn out to have said something.
   #finishLater({ heard, rest }: Outcome): void {
     const text = /^.*[.!?]/s.exec(`${heard.slice(startOfLastSentence(heard))} ${rest}`)?.[0].trim()
-    if (rest && text && !this.#waiting.length) this.#postpone({ kind: 'line', text, from: 'rest' })
+    if (!rest || !text) return
+    this.#brokenOff = text
+    if (!this.#waiting.length) this.#postpone({ kind: 'line', text, from: 'rest' })
   }
 
   // ---- Small things
