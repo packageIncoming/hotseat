@@ -152,7 +152,7 @@ can't import `main`. In Rust each case is a program of its own that names the ca
 | `title` | text | Only in the report. On screen the parts have no names. |
 | `target_minute` | number | Minutes from the start of the interview by which this stage should be done. Each one later than the last, none past `minutes`. |
 | `say` | text | Spoken word for word when the stage starts. |
-| `statement` | markdown | Needed in every stage when `statement: shown`, and not allowed when it's `spoken`. |
+| `statement` | markdown | Needed in every stage when `statement: shown`, and not allowed when it's `spoken`. The screen can't show tables, pictures or HTML. |
 | `answers` | list | `key`, `about`, `answer`. Can be an empty list, `[]`. |
 | `check` | `ask` and `expect` | The question asked when the candidate says the stage is done. |
 | `probes` | list of text | Questions to ask when something in particular happens. Can be `[]`. |

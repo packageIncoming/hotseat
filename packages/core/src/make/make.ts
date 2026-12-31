@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { type Models, PassingError, type Prompt } from '../models/types.ts'
 import type { Shell } from '../run/types.ts'
 import { check } from './check.ts'
-import { allowed, inDraftFolder, type Draft } from './draft.ts'
+import { allowed, inDraftFolder, writeDraft, type Draft } from './draft.ts'
 import { toolchains } from './languages.ts'
 import { doubted, failed, goOn, parts, READER, readAll, readGuide, writerSystem } from './prompt.ts'
 import type { Made, MakingStep, PackRequest } from './types.ts'
@@ -39,7 +39,7 @@ export function makePack(options: MakeOptions): Promise<Made> {
       await writer.send(ask)
     }
     await writer.correct()
-    await writer.readCold()
+    await writer.polish()
     return writer.title()
   })
 }
@@ -95,6 +95,20 @@ export function createWriter({ request, models, shell, onStep, signal }: MakeOpt
     }
   }
 
+  // By now everything passes. When the last reading can't be finished, that version is still worth
+  // more than the half hour and the money it took.
+  async function polish(): Promise<void> {
+    const passed = [...draft]
+    try {
+      await readCold()
+    } catch (error) {
+      if (signal.aborted) throw error
+      draft.clear()
+      for (const [path, content] of passed) draft.set(path, content)
+      await writeDraft(draft, dir)
+    }
+  }
+
   // The model reads the pack in a new conversation, where it knows nothing but what the files say.
   async function readCold(): Promise<void> {
     onStep('reading')
@@ -109,5 +123,5 @@ export function createWriter({ request, models, shell, onStep, signal }: MakeOpt
 
   const title = () => (parse(draft.get('pack.yaml')!) as { title: string }).title
 
-  return { send, correct, readCold, title }
+  return { send, correct, polish, title }
 }

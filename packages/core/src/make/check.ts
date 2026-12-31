@@ -9,11 +9,14 @@ import type { PackRequest } from './types.ts'
 
 // Everything about a draft that code can decide. Returns what is wrong with it.
 export async function check(draft: Draft, dir: string, request: PackRequest, shell: Shell): Promise<string[]> {
+  const paths = [...draft.keys()]
+  const twice = paths.filter((path) => paths.some((other) => other.startsWith(`${path}/`)))
+  if (twice.length > 0) return twice.map((path) => `${path} is both a file and a folder. Take one of them away.`)
   await writeDraft(draft, dir)
   const loaded = await loadPack(dir)
   if (!loaded.ok) return loaded.problems
   const { pack } = loaded
-  const problems = [...asAsked(pack, request), ...unspeakable(pack)]
+  const problems = [...asAsked(pack, request), ...unspeakable(pack), ...unshowable(pack)]
   if (!pack.meta.code) return problems
   return [...problems, ...(await checkCode(draft, pack, shell))]
 }
@@ -46,6 +49,13 @@ function unspeakable({ meta, stages }: Pack): string[] {
     const found = NOT_SPEECH.exec(text)
     return found ? [`${where} is read out loud, but it has "${found[0].trim()}" in it. Write it the way a person says it.`] : []
   })
+}
+
+// The screen would show the signs these are made of, all on one line.
+function unshowable({ stages }: Pack): string[] {
+  return stages
+    .filter(({ statement = '' }) => /^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|/m.test(statement))
+    .map(({ id }) => `stages/${id}.yaml: statement has a table in it, which the screen can't show. Use a list.`)
 }
 
 async function checkCode(draft: Draft, pack: Pack, shell: Shell): Promise<string[]> {

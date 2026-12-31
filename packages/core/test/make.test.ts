@@ -126,6 +126,14 @@ test('gives up on a pack that stays broken, says nothing about it, and leaves no
   expect(await readdir(packsDir)).toEqual([])
 })
 
+test('keeps an interview that passes everything when the last reading comes to nothing', async () => {
+  const { models } = scripted([send(good), send({}), send({})])
+  const json = models.json as (role: string, prompt: { messages: { content: string }[] }) => Promise<unknown>
+  const failing = { json: (role: string, prompt: Parameters<typeof json>[1]) => (prompt.messages[0]!.content.includes('The pack:') ? Promise.reject(new Error('No credit.')) : json(role, prompt)) }
+  expect((await make(failing as unknown as Models)).ok).toBe(true)
+  expect((await loadPack(join(packsDir, 'parrot'))).ok).toBe(true)
+})
+
 test('leaves nothing behind when it is stopped in the middle', async () => {
   const stop = new AbortController()
   const { models } = scripted([send(good), () => (stop.abort(), send({}))])

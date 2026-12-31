@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import { shipped } from '../shipped.ts'
 import type { Made } from './types.ts'
 
 // Everything the writer has sent, by path. What is under wrong/ is only for checking and never
@@ -61,9 +62,11 @@ function reason(error: unknown, packsDir: string): string {
 // Gives the finished draft a visible name of its own. The title is already free of spoilers.
 async function publish(dir: string, packsDir: string, title: string): Promise<string> {
   const base = title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '') || 'interview'
-  const taken = new Set((await readdir(packsDir)).map((name) => name.toLowerCase()))
+  // One with the name of an interview that comes with the app would take its place in the list.
+  const names = [...(await readdir(packsDir)), ...(await readdir(shipped('packs')).catch(() => []))]
+  const taken = new Set(names.map((name) => name.toLowerCase()))
   let id = base
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
+  for (let n = 2; taken.has(id) || DEVICE.test(id); n++) id = `${base}-${n}`
   for (let tries = 5; ; tries--) {
     try {
       await rename(dir, join(packsDir, id))
