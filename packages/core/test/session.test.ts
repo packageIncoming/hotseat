@@ -255,7 +255,7 @@ test.each([
   const s = await begin({ broken: true, persona: persona({ broken_done }) })
   await s.say('okay I think that is it', 'done')
   expect(s.spoken().at(-1)).toBe('How fast is adding?')
-  await s.say('constant time', ['answered', 'say\nWhat happens with an empty book?'])
+  await s.say('constant time', ['answered', 'say\nWhat happens with an empty book?'], 14_000)
 
   if (expected === 'sent_back') {
     expect(s.of('sent_back')).toMatchObject([{ stageId: 'adding', how: broken_done, caseName: 'adding_empty' }])
@@ -263,7 +263,7 @@ test.each([
     expect(s.spoken().at(-1)).toBe('What happens with an empty book?')
 
     // Out of chances, it moves on.
-    await s.say('done now', 'done')
+    await s.say('done now', 'done', 14_000)
     expect(s.of('stage_done')).toMatchObject([{ moved: 'broken' }])
   } else {
     expect(s.of('sent_back')).toEqual([])
@@ -438,9 +438,22 @@ test('the question that ends a stage is asked again when they dodge it, and not 
   expect(s.of('stage_done')).toEqual([])
   await s.say('constant time', 'answered\nOkay.', 12_000)
   expect(s.spoken().slice(-4)).toEqual(['How fast is adding?', 'But how fast?', 'Okay.', 'Please build cancelling.'])
-  await s.say('done, and it is as fast as I said', 'done asked')
+  await s.say('done, and it is as fast as I said', 'done asked', 14_000)
   expect(s.of('stage_done')).toHaveLength(2)
-  expect(s.spoken().at(-1)).toBe('Thanks, goodbye.')
+  expect(s.spoken().at(-1)).toBe("We're done a little early. Thanks, goodbye.")
+})
+
+test('a stage does not end on a sentence that hangs, and the time left goes to what is still open', async () => {
+  const note = { id: 'x', kind: 'question', where: 'the list', what: 'They did it alone.', ask: 'Who else was there?', status: 'open' }
+  const s = await begin({ pack: pack({ type: 'behavioral', code: undefined, tests: undefined }), background: () => ({ notes: [note] }) })
+  await s.say('That is how it went.', 'done', 12_000)
+  expect(s.spoken().at(-1)).toBe('How fast is adding?')
+  await s.say('Quick, but then the list, hm.', 'answered\nOkay.', 3_000)
+  await s.say('It got long.', ['answered\nOkay.', 'say note=n1\nWho else was there?'], 16_000)
+  expect(s.of('stage_done')).toEqual([])
+  expect(s.spoken().slice(-3)).toEqual(['How fast is adding?', 'Okay.', 'Who else was there?'])
+  await s.say('Only me.', 'answered', 14_000)
+  expect(s.of('stage_done')).toHaveLength(1)
 })
 
 test('a noise over the question that ends a stage does not keep the stage from ending', async () => {

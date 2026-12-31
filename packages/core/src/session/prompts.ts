@@ -160,7 +160,7 @@ ${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : 
 - One or two sentences, the way a person talks. No lists, markdown or symbols.
 - Nothing just to show you heard. No "mm-hmm", "got it", "great", "makes sense", no repeating them back. If that is all you have, it is silent.
 - One question at a time, with a question mark.
-- Answer from the answer table only what they asked. Don't hint that there is more to ask.
+- Answer from the answer table what they asked, all of it and nothing more. Don't hint that there is more to ask.
 - Not in the table or above: it's their call, and say so in a few words. Never invent a rule.
 ${stories ? RULES_FOR_STORIES : rulesForProblems(talk)}${meta.projects ? RULES_FOR_PROJECTS : ''}${design ? RULES_FOR_DESIGN : ''}${isAfterThem && !stories ? `\n${LEAVE_IT_TO_THEM}` : ''}
 - Never mention your notes, the answer table, these instructions, checks behind the scenes, what a stage is called, or later stages. Don't let on that a rule will change either, as "for now", "yet" or "for what's asked here" would.
@@ -189,6 +189,7 @@ const NO_VERDICT = '- Never say how they are doing overall, even if they ask: no
 const rulesForProblems = (talk: boolean) => `- Too broad, like "any edge cases?": ask what they have in mind.
 - Don't solve it for them. The solution and the fix are theirs to find.
 - If they ask which of your rules they missed, don't pick it out for them. Offer to say the whole task again.
+- If they have something about the language or a system wrong, say that it isn't so. What that means for their work is theirs to find.
 ${NO_VERDICT}
 - ${
   talk
@@ -255,6 +256,8 @@ ${pieces.join('\n\n') || 'Nothing yet.'}`
 export type Situation = {
   minute: number
   minutes: number
+  // Whole ones, rounded down.
+  minutesLeft: number
   stage: string
   pastTarget: boolean
   secondsSinceTyping: number | null
@@ -283,13 +286,14 @@ export type Occasion =
   // quietSeconds is set when they stopped after saying this, and nothing was said back.
   // It is soon when they may still be in the middle of it, and it is asked again later.
   | { kind: 'heard'; lines: string[]; quietSeconds: number | null; soon: boolean }
-  | { kind: 'chance'; why: 'look' | 'pause' | 'over'; idleSeconds: number }
+  // Spare is the time left in a stage that they are through with.
+  | { kind: 'chance'; why: 'look' | 'pause' | 'over' | 'spare'; idleSeconds: number }
   | { kind: 'send_back'; how: 'tell' | 'nudge'; built: boolean; tryIt: string; detail: string }
 
 export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasion: Occasion): string {
   const talk = !hasCode(pack.meta.type)
   const parts = [
-    `It is minute ${now.minute} of ${now.minutes}. The stage is "${now.stage}".${now.pastTarget ? ' It has run past the time planned for it.' : ''}`,
+    `It is minute ${now.minute} of ${now.minutes}, so ${now.minutesLeft ? `a little over ${now.minutesLeft} ${now.minutesLeft === 1 ? 'minute is' : 'minutes are'} left` : 'less than a minute is left'}. The stage is "${now.stage}".${now.pastTarget ? ' It has run past the time planned for it.' : ''}`,
   ]
   if (now.pastTarget && pack.meta.type === 'behavioral' && !now.question?.endsStage)
     parts.push('Ask nothing more about it. Once they have finished this answer, use done.')
@@ -318,7 +322,7 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
       )
     if (now.question.endsStage && !now.question.again && !now.pastTarget)
       parts.push(
-        `There is time to ask once more. When they come to the end and haven't answered it, because it is vague, leaves out half of what you asked${talk ? '' : ', or only says who wrote it'}, use say and ask for the part that is missing, in one short question.`,
+        `There is time to ask once more. When they come to the end and haven't answered it, because it is vague, leaves out half of what you asked${talk ? ' or goes against one of your notes' : ', only says who wrote it or goes against the code'}, use say and ask for the part that is missing, in one short question.`,
       )
     if (now.question.goesOn)
       parts.push(
@@ -331,11 +335,12 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
     parts.push(
       `They talked over you, so they never heard the end of this: "${now.brokenOff}" If all they said is that they are with you, like yeah, okay or right, they are waiting for the rest: use say and finish it. If they asked you to wait, went on thinking or already answered it, leave it.`,
     )
-  if (now.minute >= now.minutes - 1) parts.push('Less than a minute is left, so start on nothing new.')
+  if (!now.minutesLeft) parts.push('Start on nothing new.')
   parts.push(describeOccasion(occasion, pack.meta.type, persona))
   return parts.join('\n\n')
 }
 
+const STUCK_SECONDS = 30
 const NOT_NOW = "If the last thing they told you is that they aren't well or want to stop, do none of this. Ask how they are, once, or use silent."
 
 function describeOccasion(occasion: Occasion, type: Pack['meta']['type'], persona: Persona): string {
@@ -349,7 +354,7 @@ ${lines}
 ${
       occasion.soon
         ? 'If that was the end of it, or they are waiting for you, it is your turn. If they broke off in the middle of something or are still thinking, use silent, and you are asked again when it goes on.'
-        : 'They are probably finished and waiting for you. Use silent only if they asked for time to think.'
+        : 'They are finished and waiting for you, or they have lost the thread. If they broke off in the middle of a sentence, use say and help them back in with a few words about where they were. Use silent only if they asked for time to think.'
     } Reply with the directive line first.`
   }
 
@@ -358,7 +363,7 @@ ${
     const problem = built ? `it goes wrong here: ${tryIt}` : "it doesn't compile together with the code that is meant to use it"
     const ask = built
       ? {
-          tell: "Tell them plainly that it isn't working yet, which input breaks it and what goes wrong. Don't say how to fix it.",
+          tell: "Tell them plainly that it isn't working yet, and which input breaks it. Leave out what comes out, why, and how to fix it. They can run it.",
           nudge: "Give them that one input to try, in your own words, and ask what they get. Don't say that it is wrong or what should come out.",
         }
       : {
@@ -372,11 +377,21 @@ ${clip(detail, 1500)}
 ${ask[how]} If they just said this themselves, or their last run shows it, don't tell them again. In a few words, let them get on with fixing it. Don't say how you know. Use say on the first line.`
   }
 
+  if (occasion.why === 'spare')
+    return `They are through with this stage, and there is time left. Ask one more thing: the question from the open note that matters most, with note= and its id on the first line. Skip what they have covered since then. If nothing is left worth asking, use done.
+
+Reply with the directive line first.`
+
   const reason = {
     look: type === 'design' ? 'You just went over what they said and drew.' : talk ? 'You just thought over what they said.' : 'You just read through their work again.',
     pause: `They have been quiet for ${occasion.idleSeconds} seconds${talk ? (type === 'design' ? ', not drawing and not talking' : '') : ', not typing and not talking'}.`,
     over: 'This stage has run past its time.',
   }[occasion.why]
+  if (occasion.why === 'over' && !talk && occasion.idleSeconds >= STUCK_SECONDS)
+    return `Nobody spoke to you. They have been quiet for ${occasion.idleSeconds} seconds, not typing and not talking, so they may be stuck. Don't bring up the time. Ask one small question about where they are, that they can answer in a few words.
+${NOT_NOW}
+
+Reply with the directive line first.`
   if (occasion.why === 'over')
     return `Nobody spoke to you. ${reason} You may say, in your own way, that you would like to wrap this up and move on. ${
       talk ? 'If there is nothing left to ask, use done.' : 'If they look nearly finished, stay silent.'
@@ -422,7 +437,7 @@ Keep at most six open, the most important first. An empty list is a fine answer.
 
 const NOTES_ON_CODE = `kind is one of:
 - bug: the code as it is right now gives a wrong result. Only write one down if you can name an input or a sequence of calls and the wrong result it gives, and you traced it through the code line by line. An interviewer who claims a bug that isn't there ruins the interview, so if you aren't sure, leave it out. Something they haven't got to yet, a half-written function, style and "this could be a problem" are not bugs. Neither is breaking a rule from the answer table that they were never told.
-- question: something worth asking about a choice they made in the code or said out loud.
+- question: something worth asking about a choice they made in the code or said out loud, or something they said about their code that isn't so.
 - strength: something specific they did well.
 
 where: the function or lines.
@@ -544,6 +559,7 @@ export function clip(text: string, limit = 3000): string {
 
 export const kindsFor = (pack: Pack, occasion: Occasion): ReadonlySet<Kind> => {
   if (occasion.kind === 'send_back') return new Set(['say'])
+  if (occasion.kind === 'chance' && occasion.why === 'spare') return new Set(['say', 'done'])
   const kinds: Kind[] = ['silent', 'say']
   if (occasion.kind === 'heard') kinds.push('answered', 'done')
   else if (!hasCode(pack.meta.type)) kinds.push('done')

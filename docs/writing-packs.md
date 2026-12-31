@@ -97,7 +97,7 @@ reached stay out of the report, so the pack can be taken again.
 | `pace` | number, 0.25 to 5, optional, 1 if left out | Multiplies how long the interviewer waits before speaking up. At 1 a normal interviewer waits for a 10 second pause, and 90 seconds between comments. Use about 2 when there is a lot to read or think about in silence, 1.5 for design and behavioral, and about 0.5 for quick back and forth. |
 | `key_terms` | list of text, at most 100 | Words the speech recognizer would get wrong: type names, function names, trade terms. Write them as they are said or spelled, without angle brackets. |
 | `opening` | text | Spoken first. A greeting, how long it takes, and what is on the screen. Don't describe the problem here, since the first stage's `say` does that. |
-| `closing` | text | Spoken after the last stage, whether that is early or just in time, so it has to fit both. No verdict on how it went. |
+| `closing` | text | Spoken after the last stage, whether that is early or just in time, so it has to fit both and can't say that time is up. No verdict on how it went. |
 | `stages` | list of ids | The order they run in. |
 | `code` | set of fields | Coding and repo only. See below. |
 | `tests` | set of fields | Coding and repo only. See below. |
@@ -637,7 +637,7 @@ opening: >-
   Hi, good to meet you. We've got about twenty five minutes and one problem that grows a little as we
   go. There's a small header open in front of you. Talk to me while you work.
 closing: >-
-  That's time. Thanks, I enjoyed that. You'll get your report in a minute.
+  That's all I had. Thanks, I enjoyed that. You'll get your report in a minute.
 stages:
   - window
   - late
