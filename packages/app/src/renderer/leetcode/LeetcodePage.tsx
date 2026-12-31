@@ -150,7 +150,7 @@ function Choose({ personaId, onPersona, rematch, onRematch, onPersonas, onOpened
   const notYet = listProblem ? (
     <Slab title="No problems yet" note="LeetCode's list has to come in first." is="wait" />
   ) : !list && so ? (
-    <Slab title="Getting the list of problems" note={`${count(so.got)} of ${count(so.total)}`} is="busy" />
+    <Slab title="Getting the list of problems" note={`${count(so.got)} of ${count(so.total)}`} is="busy" counts />
   ) : drawing && fits === 0 ? (
     <Slab title="Nothing fits" note="Take off a topic, or widen a range." is="wait" />
   ) : null

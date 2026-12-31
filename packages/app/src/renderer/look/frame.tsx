@@ -93,6 +93,8 @@ type SlabProps = {
   // `wait` is an outline: something is missing, or there is nothing to do yet.
   // `busy` has the moving bar: something is going on and nobody knows how long it takes.
   is?: 'ready' | 'wait' | 'busy'
+  // What it says changes all the time, and a screen reader would read out every change.
+  counts?: boolean
   // Buttons that belong to it, when the slab itself isn't one.
   children?: ReactNode
 }
@@ -107,7 +109,7 @@ const onceOnly = {
   },
 }
 
-export function Slab({ title, note, onClick, form, autoFocus, is = 'ready', children }: SlabProps) {
+export function Slab({ title, note, onClick, form, autoFocus, is = 'ready', counts = false, children }: SlabProps) {
   const words = (
     <>
       <strong>{title}</strong>
@@ -122,7 +124,7 @@ export function Slab({ title, note, onClick, form, autoFocus, is = 'ready', chil
     )
   }
   return (
-    <section className={`slab ${is}`} role={is === 'ready' ? undefined : 'status'} {...onceOnly}>
+    <section className={`slab ${is}`} role={is === 'ready' || counts ? undefined : 'status'} {...onceOnly}>
       {is === 'busy' && <i className="moving" aria-hidden="true" />}
       {words}
       {children}

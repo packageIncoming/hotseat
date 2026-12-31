@@ -153,7 +153,7 @@ function Elapsed({ since }: { since: number }) {
     const timer = setInterval(() => setNow(Date.now()), 500)
     return () => clearInterval(timer)
   }, [])
-  return <Slab is="busy" title={`${clock(Math.max(0, now - since) / 1000)} so far`} note="What you said and wrote is already saved." />
+  return <Slab is="busy" counts title={`${clock(Math.max(0, now - since) / 1000)} so far`} note="What you said and wrote is already saved." />
 }
 
 // When each one that is being graded was first asked for, since people leave and come back.

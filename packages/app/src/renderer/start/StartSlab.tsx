@@ -30,7 +30,7 @@ export function StartSlab({ title = 'Start interview', missing, expect, onStart,
       )}
       {opening ? (
         <Slab title="Getting ready" note={doing} is="busy">
-          <button className="btn" autoFocus onClick={onCancel}>
+          <button className="btn" autoFocus aria-description={`Getting ready. ${doing}`} onClick={onCancel}>
             Cancel
           </button>
         </Slab>
