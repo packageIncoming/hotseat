@@ -10,17 +10,24 @@ import type { Pack, PackCard } from './schema.ts'
 import { readTree } from './tree.ts'
 
 const FILES_CAP = 600 * 1024
+// Reading YAML takes longer with the square of its length, and the list of interviews waits for all of them.
+const YAML_CAP = 100 * 1024
 const TOP_LEVEL = new Set(['pack.yaml', 'interviewer.md', 'rubric.yaml', 'stages', 'files', 'tests', 'reference', 'code.json'])
 
 export type LoadedPack = { ok: true; pack: Pack } | { ok: false; problems: string[] }
 
 export async function loadPack(dir: string): Promise<LoadedPack> {
   try {
-    return await load(resolve(dir))
+    const loaded = await load(resolve(dir))
+    return loaded.ok ? loaded : { ok: false, problems: loaded.problems.map(inOneLine) }
   } catch (error) {
     return { ok: false, problems: [`The pack could not be read. ${(error as Error).message}`] }
   }
 }
+
+// Somebody else's file must not start a line in here. The window shows one that starts with "$ " as a
+// command from Hotseat, with a button to copy it.
+export const inOneLine = (problem: string) => problem.replace(/\s*[\r\n]\s*/g, ' ')
 
 export function cardOf(pack: Pack): PackCard {
   const { type, projects = false, statement, pair, assistant = false, difficulty, minutes } = pack.meta
@@ -262,17 +269,8 @@ const repeated = (values: unknown[]) =>
   new Set(values.filter((one, at) => typeof one === 'string' && values.indexOf(one) !== at))
 
 function parse<T>(path: string, bytes: Buffer, schema: z.ZodType<T>, problems: string[]) {
-  // The first line of a YAML error has the reason and the place. The rest is a picture of the text.
-  const invalid = (error: Error) => problems.push(`${path} is not valid YAML. ${error.message.split('\n')[0]}`)
-  const document = parseDocument(textOf(path, bytes, problems))
-  // The ones after that mostly come from the first.
-  document.errors.slice(0, 3).forEach(invalid)
-  let raw: unknown
-  try {
-    if (document.errors.length === 0) raw = document.toJS()
-  } catch (error) {
-    invalid(error as Error)
-  }
+  const text = textOf(path, bytes, problems)
+  const raw = path.endsWith('.json') ? fromJson(path, text, problems) : fromYaml(path, text, problems)
   if (raw === undefined) return { value: undefined, raw }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     problems.push(`${path} ${raw === null ? 'is empty' : 'must be a set of fields'}.`)
@@ -282,6 +280,29 @@ function parse<T>(path: string, bytes: Buffer, schema: z.ZodType<T>, problems: s
   if (result.success) return { value: result.data, raw }
   for (const issue of result.error.issues) problems.push(...explain(path, issue, raw))
   return { value: undefined, raw }
+}
+
+function fromJson(path: string, text: string, problems: string[]): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    problems.push(`${path} is not valid JSON.`)
+  }
+}
+
+function fromYaml(path: string, text: string, problems: string[]): unknown {
+  if (text.length > YAML_CAP) return void problems.push(`${path} is too long. The most allowed is 100 KB.`)
+  // The first line of a YAML error has the reason and the place. The rest is a picture of the text.
+  const invalid = (error: Error) => problems.push(`${path} is not valid YAML. ${error.message.split('\n')[0]}`)
+  const document = parseDocument(text)
+  // The ones after that mostly come from the first.
+  document.errors.slice(0, 3).forEach(invalid)
+  if (document.errors.length > 0) return
+  try {
+    return document.toJS()
+  } catch (error) {
+    invalid(error as Error)
+  }
 }
 
 const KINDS: Record<string, string> = {

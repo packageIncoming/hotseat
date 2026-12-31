@@ -52,6 +52,7 @@ export function checkedLink(text: string): { url: string; name: string } {
   let link: URL
   try {
     link = new URL(text.trim())
+    decodeURIComponent(link.pathname)
   } catch {
     throw new Error('That is not a link. Copy it from the address bar, starting with https://.')
   }

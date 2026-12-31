@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import Markdown from 'react-markdown'
 import type { PersonaCard, PersonaDraft, PersonaToEdit } from '../../shared/api.ts'
 import { Chair, Nav, Slab, Split, Title } from '../look/index.ts'
-import { Problems, messageOf } from '../parts.tsx'
+import { Problems, TextOnly, messageOf } from '../parts.tsx'
 import { Ask } from './Ask.tsx'
 import { factsOf } from './choices.ts'
 import { useFile } from './useFile.ts'
@@ -98,7 +97,7 @@ export function Wall({ picked, onPick, onAdd, onEdit, onCopy, onFile, onFileProb
                   ))}
                 </dl>
                 <article>
-                  <Markdown>{shown.draft.manner}</Markdown>
+                  <TextOnly>{shown.draft.manner}</TextOnly>
                 </article>
               </>
             )}

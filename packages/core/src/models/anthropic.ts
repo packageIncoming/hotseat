@@ -38,12 +38,14 @@ const LONGEST_WAIT_TALKING_S = 5
 // Long enough for a short gap in the network to be over.
 const TRY_AGAIN_MS = 10_000
 
-// Without an address, the SDK takes one from ANTHROPIC_BASE_URL and sends the key there. People set
-// that for other tools.
-const connect = (apiKey: string, longestWait = LONGEST_WAIT_S) =>
-  new Anthropic({
+// The SDK also goes by settings that people make for other tools. It would send the key to the address in
+// ANTHROPIC_BASE_URL, put the key of another tool in its place, and print the whole interview for ANTHROPIC_LOG.
+function connect(apiKey: string, longestWait = LONGEST_WAIT_S): Anthropic {
+  delete process.env.ANTHROPIC_CUSTOM_HEADERS
+  return new Anthropic({
     apiKey,
     baseURL: 'https://api.anthropic.com',
+    logLevel: 'warn',
     async fetch(url, init) {
       const response = await fetch(url, init)
       const asked = response.headers.get('retry-after')
@@ -53,6 +55,7 @@ const connect = (apiKey: string, longestWait = LONGEST_WAIT_S) =>
       return new Response(response.body, { status: response.status, headers })
     },
   })
+}
 
 export function createModels(apiKey: string, choice: ModelChoice): Models {
   const client = connect(apiKey)

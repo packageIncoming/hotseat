@@ -2,7 +2,8 @@ import { app, net, protocol, session, systemPreferences, type WebContents } from
 import { join, normalize, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const DEV_URL = process.env.ELECTRON_RENDERER_URL
+// Set by electron-vite, for this app or for another one that somebody works on. An installed Hotseat only shows its own page.
+const DEV_URL = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
 const ORIGIN = DEV_URL ? new URL(DEV_URL).origin : 'app://hotseat'
 export const PAGE = `${ORIGIN}/${DEV_URL ? '' : 'index.html'}`
 

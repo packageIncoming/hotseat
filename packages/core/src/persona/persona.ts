@@ -1,6 +1,6 @@
 import { parseDocument } from 'yaml'
 import { z } from 'zod'
-import { explain, textOf } from '../pack/load.ts'
+import { explain, inOneLine, textOf } from '../pack/load.ts'
 
 const text = z.string().trim().min(1)
 
@@ -49,7 +49,7 @@ export function readPersona(id: string, bytes: Buffer): { persona: Persona; prob
   const checked = Settings.safeParse({ ...defaults, ...written })
   if (checked.success) return { persona: { id, ...checked.data, manner }, problems }
 
-  problems.push(...checked.error.issues.flatMap((issue) => explain(file, issue, written)))
+  problems.push(...checked.error.issues.flatMap((issue) => explain(file, issue, written)).map(inOneLine))
   if (Object.keys(written).some((key) => !isSetting(key))) problems.push(`${file}: the settings are ${KEYS.join(', ')}.`)
   const usable = Object.entries(written).filter(([key, value]) => isSetting(key) && Settings.shape[key].safeParse(value).success)
   return { persona: { id, ...Settings.parse({ ...defaults, ...Object.fromEntries(usable) }), manner }, problems }
@@ -86,6 +86,10 @@ function split(file: string): { front: string | null; manner: string } {
 }
 
 function settingsIn(file: string, front: string, problems: string[]): Record<string, unknown> {
+  if (front.length > MOST_CHARACTERS) {
+    problems.push(`${file}: the settings at the top are too long.`)
+    return {}
+  }
   const document = parseDocument(front)
   const found = fieldsOf(document)
   if (found) return Object.fromEntries(Object.entries(found).filter(([, value]) => value !== null))
