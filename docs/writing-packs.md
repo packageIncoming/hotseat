@@ -248,6 +248,8 @@ Rules for the tests:
   is its own process with nothing on standard input, and one crashing doesn't affect the rest.
 - **Print what was expected and what came back**, with the input, on a failure. The interviewer and
   the grader read it. If there's a lot of output, only its start and end are kept.
+- **Fail a case name that doesn't exist.** The app tries one. If it passes, their code ended the program
+  before your test could check anything, and then no case counts as passed.
 - **Check behavior, not one implementation.** Use only the functions the candidate was told about.
   Never look at private members, internal types, a container's order, or the exact text of an error
   message that nobody specified. If two answers are both allowed, accept both.
