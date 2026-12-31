@@ -8,6 +8,8 @@ export type Failure = {
   message: string
   // Trying again might work.
   retry: boolean
+  // It hung up, which can also be its way to say no.
+  hungUp?: boolean
 }
 
 export const NO_NETWORK: Failure = {
@@ -136,7 +138,7 @@ export function connect(
   })
   socket.on('error', (error) => fail({ message: whyUnreachable('ElevenLabs', error), retry: true }))
   socket.on('close', (_code, reason) =>
-    fail(reason.length ? { message: `ElevenLabs closed the connection: ${reason}`, retry: true } : NO_NETWORK),
+    fail({ ...(reason.length ? { message: `ElevenLabs closed the connection: ${reason}`, retry: true } : NO_NETWORK), hungUp: true }),
   )
 
   return {

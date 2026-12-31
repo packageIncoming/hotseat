@@ -61,9 +61,12 @@ export function createEars(apiKey: string, host = API): Ears {
 
 // Never gives up by itself, since what they say in the meantime would be lost.
 function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyTerms: string[] }, events: EarsEvents, onStarted: () => void) {
-  let url = listenUrl(host, keyTerms, { enable_session_resume: 'true' })
-  // For when ElevenLabs won't take one of the terms, or doesn't let this account go on with a session.
-  const plainUrl = listenUrl(host, [])
+  // ElevenLabs may not take all of this together, one of the terms, or going on with a session from this
+  // account. So these ask for less and less, and the first one that brings back words is kept. It can't
+  // go on with a session that leaves out background voices.
+  const urls = [listenUrl(host, keyTerms, { filter_background_audio: 'true' }), listenUrl(host, keyTerms, { enable_session_resume: 'true' }), listenUrl(host, [])]
+  let asks = 0
+  let proven = false
   let link: Link
   let over = false
 
@@ -77,6 +80,9 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
   let sent = 0
   let talking = false
   let hearingWhole = false
+  // The last final, and what of it a new connection may hear again, since it can get some of the same audio.
+  let last = ''
+  let again = ''
 
   let readyAt: number | null = null
   let troubleSince = performance.now()
@@ -93,7 +99,7 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
 
   function open() {
     const goOn = session && { 'xi-session-id': session.id, 'xi-resume-token': session.token, 'xi-resume-last-segment-index': String(session.segment) }
-    link = connect(url, apiKey, onMessage, onFail, goOn ?? {})
+    link = connect(urls[asks]!, apiKey, onMessage, onFail, goOn ?? {})
     answerTimer = setTimeout(() => link.fail({ message: 'ElevenLabs is not answering.', retry: true }), ANSWER_MS)
   }
 
@@ -106,8 +112,8 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
         return ready()
       case 'session_resumed': {
         session!.token = message.resume_token
-        const last = message.last_committed_transcript
-        if (last) onFinal(last.text, last.segment_index)
+        const known = message.last_committed_transcript
+        if (known) onFinal(known.text, known.segment_index)
         position = message.audio_position_seconds
         pieces = pieces.flatMap((piece) => {
           const left = Math.round((piece.end - position) * MIC_RATE) * 2
@@ -116,6 +122,7 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
         return ready()
       }
       case 'partial_transcript':
+        proven = true
         talking = hasWords(message.text)
         return events.onPartial(talking ? message.text : '')
       case 'committed_transcript':
@@ -123,12 +130,6 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
       // One piece that it can't use. If that ends the session, it hangs up.
       case 'input_error':
         return
-      case 'invalid_request':
-        if (url !== plainUrl) {
-          url = plainUrl
-          return link.fail({ message: `ElevenLabs didn't take what it was asked to do: ${message.error}`, retry: true })
-        }
-      // falls through
       default:
         if (typeof message.error === 'string') link.fail(failure(message.message_type, message.error))
     }
@@ -142,13 +143,18 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
     for (const piece of pieces.slice(0, sent)) piece.known ||= performance.now() - piece.sentAt >= ON_ITS_WAY_MS
     talking = false
     // A cough can start a partial that ends as nothing, and nobody should wait for the rest of it.
-    if (hasWords(text)) events.onFinal(text.trim())
-    else events.onPartial('')
+    const letters = lettersOf(text)
+    if (letters && !again.endsWith(letters)) {
+      last = letters
+      events.onFinal(text.trim())
+    } else events.onPartial('')
+    again = ''
   }
 
   function ready() {
     clearTimeout(answerTimer)
     readyAt = performance.now()
+    again = session ? '' : last
     sent = 0
     talking = false
     for (const piece of pieces) Object.assign(piece, { known: false, end: Infinity })
@@ -191,14 +197,18 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
     clearTimeout(catchUpTimer)
     catchUpTimer = undefined
     // It can be the old session that is refused, so a new one gets a try first.
-    const again = reason.retry || session !== null
+    const goesOn = reason.retry || session !== null
+    if (!proven && !session && (!reason.retry || reason.hungUp)) {
+      asks = (asks + 1) % urls.length
+      if (asks > 0) return open()
+    }
     if (!reason.retry) session = null
 
-    if (!again || now - troubleSince >= QUIET_ABOUT_MS) {
+    if (!goesOn || now - troubleSince >= QUIET_ABOUT_MS) {
       told = true
       events.onTrouble(reason.message)
     }
-    retryTimer = setTimeout(open, again ? wait : REFUSED_RETRY_MS)
+    retryTimer = setTimeout(open, goesOn ? wait : REFUSED_RETRY_MS)
     wait = Math.min(wait * 2 || 500, SLOWEST_RETRY_MS)
   }
 
@@ -260,7 +270,8 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
   return { hear, unheard, stop }
 }
 
-const hasWords = (text: string) => /[\p{L}\p{N}]/u.test(text)
+const lettersOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]/gu)?.join('') ?? ''
+const hasWords = (text: string) => lettersOf(text) !== ''
 
 const together = (pieces: Piece[]) => Buffer.concat(pieces.map(({ pcm }) => pcm))
 

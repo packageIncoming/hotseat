@@ -99,3 +99,22 @@ test('after a gap, what is missing is heard at once, and nothing twice', async (
   http.close()
   http.closeAllConnections()
 })
+
+test('it goes on without the setting for background voices when that is refused', async () => {
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await once(server, 'listening')
+  server.on('connection', (socket, { url }) => {
+    socket.send(JSON.stringify({ message_type: 'session_started' }))
+    if (url!.includes('filter_background_audio')) return socket.send(JSON.stringify({ message_type: 'invalid_request', error: 'Not with this model.' }))
+    socket.on('message', () => socket.send(JSON.stringify({ message_type: 'partial_transcript', text: 'hello' })))
+  })
+  const heard: string[] = []
+  const trouble: string[] = []
+  const ears = createEars('key', `http://127.0.0.1:${(server.address() as AddressInfo).port}`)
+  await ears.start([], { onPartial: (text) => heard.push(text), onFinal() {}, onLate() {}, onTrouble: (message) => message && trouble.push(message) })
+  ears.hear(new Uint8Array(3200))
+  await expect.poll(() => heard).toContain('hello')
+  expect(trouble).toEqual([])
+  await ears.stop()
+  server.close()
+})
