@@ -6,6 +6,7 @@
 
 .report-top p {
   max-width: 62ch;
+  overflow-wrap: anywhere;
 }
 
 .report-tools {

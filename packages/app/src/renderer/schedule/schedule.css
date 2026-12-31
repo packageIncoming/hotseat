@@ -68,7 +68,7 @@
   background: var(--surface-4);
 }
 
-.month-day.other {
+.month-day.other:not(.the-day) {
   color: var(--text-muted);
 }
 

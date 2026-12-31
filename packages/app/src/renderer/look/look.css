@@ -40,6 +40,8 @@ body {
   color: var(--text);
   font: 400 16px/1.5 var(--sans);
   overflow: hidden;
+  /* A path or a type from someone's code can be longer than a line. */
+  overflow-wrap: break-word;
 }
 
 h1,
@@ -429,6 +431,7 @@ pre {
 .slab > span {
   max-width: 64ch;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 button.slab:hover {
