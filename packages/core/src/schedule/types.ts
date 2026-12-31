@@ -73,6 +73,8 @@ export type Practised = {
   score: number | null
   // False for one that is still going, or was given up early. It ticks nothing off.
   counts: boolean
+  // A round of an onsite, which stands in the calendar as one thing.
+  round?: true
 }
 
 // Everything the planner goes by besides the plan itself.

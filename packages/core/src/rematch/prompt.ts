@@ -119,7 +119,7 @@ For each one
 - compared: one sentence of at most 30 words that puts this time next to last time. About last time you know only the line you were given. Null when it never came up.
 
 Quotes
-- Copy each one exactly from one event and put that event's id in "from". Only the candidate's own words, or code from C lines. Leave out the marks and line numbers. Keep them short.
+- Copy each one exactly from one event and put that event's id in "from". Only what the candidate said or typed to the assistant, code from C lines, or lines of their whiteboard. Leave out the marks and line numbers. Keep them short.
 - A program looks up every quote and throws out any it can't find.
 - No quotation marks in your own sentences.
 

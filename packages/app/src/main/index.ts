@@ -1,4 +1,4 @@
-import { listModelIds, listVoices, sampleVoice, type SessionControls } from '@hotseat/core'
+import { listModelIds, listVoices, sampleVoice, type SessionControls, type SessionUpdate } from '@hotseat/core'
 import {
   app,
   BrowserWindow,
@@ -69,9 +69,11 @@ const needKey = async (name: KeyName) => {
   return key
 }
 
-const tellMaking = (now: Making | null) => {
-  if (window && !window.isDestroyed()) window.webContents.send('making', now)
+const tell = (what: string, value: unknown) => {
+  if (window && !window.isDestroyed()) window.webContents.send(what, value)
 }
+const tellMaking = (now: Making | null) => tell('making', now)
+const onUpdate = (update: SessionUpdate) => tell('update', update)
 
 type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode' | 'schedule' | 'onsite'> & { 'session.start': SessionControls['start'] }
 
@@ -113,9 +115,7 @@ const calls: Calls = {
     return canceled ? null : (filePaths[0] ?? null)
   },
   open: (packId, personaId, rematch) =>
-    interview.openInterview(packId === null ? () => interview.surprisePack() : () => interview.pickedPack(packId), personaId, rematch, (update) => {
-      if (window && !window.isDestroyed()) window.webContents.send('update', update)
-    }),
+    interview.openInterview(packId === null ? () => interview.surprisePack() : () => interview.pickedPack(packId), personaId, rematch, onUpdate),
   cancelOpening: interview.cancelOpening,
   'session.start': interview.startInterview,
   addToRecording: recordings.addTo,
@@ -146,30 +146,14 @@ const calls: Calls = {
 }
 
 const leetcode = leetcodeCalls({
-  onListing(so) {
-    if (window && !window.isDestroyed()) window.webContents.send('leetcode.listing', so)
-  },
-  open: (which, setup, personaId, rematch) =>
-    interview.openInterview(() => preparedProblem(which, setup), personaId, rematch, (update) => {
-      if (window && !window.isDestroyed()) window.webContents.send('update', update)
-    }),
+  onListing: (so) => tell('leetcode.listing', so),
+  open: (which, setup, personaId, rematch) => interview.openInterview(() => preparedProblem(which, setup), personaId, rematch, onUpdate),
 })
-const schedule = scheduleCalls({
-  open: (choose, personaId, rematch) =>
-    interview.openInterview(choose, personaId, rematch, (update) => {
-      if (window && !window.isDestroyed()) window.webContents.send('update', update)
-    }),
-})
-const onsite = onsiteCalls({
-  onUpdate(update) {
-    if (window && !window.isDestroyed()) window.webContents.send('update', update)
-  },
-})
-const itsCalls = Object.entries(leetcode).map(([name, call]) => [`leetcode.${name}`, call] as const)
-const planCalls = Object.entries(schedule).map(([name, call]) => [`schedule.${name}`, call] as const)
-const dayCalls = Object.entries(onsite).map(([name, call]) => [`onsite.${name}`, call] as const)
+const schedule = scheduleCalls({ open: (choose, personaId, rematch) => interview.openInterview(choose, personaId, rematch, onUpdate) })
+const onsite = onsiteCalls({ onUpdate })
+const under = (place: string, inside: object) => Object.entries(inside).map(([name, call]) => [`${place}.${name}`, call] as const)
 
-for (const [name, call] of [...Object.entries(calls), ...itsCalls, ...planCalls, ...dayCalls]) {
+for (const [name, call] of [...Object.entries(calls), ...under('leetcode', leetcode), ...under('schedule', schedule), ...under('onsite', onsite)]) {
   ipcMain.handle(name, async (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<Reply> => {
     try {
       if (!isOurs(event.senderFrame?.url ?? '')) throw new Error('Not allowed.')

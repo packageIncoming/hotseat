@@ -30,10 +30,10 @@ export function useBoard(onDraw: (drawing: Drawing) => void) {
   function tell() {
     const { board } = now.current
     if (board === told.current.board) return
-    const byHand = board.some((item) => item.is === 'stroke')
-    send(board, byHand ? told.current.picture : null)
+    // Without a picture until there is a new one. With the old one, what is new in it would count as seen.
+    send(board, null)
     clearTimeout(timer.current)
-    if (byHand) timer.current = setTimeout(() => send(told.current.board, snapshotOf(told.current.board)), PICTURE_AFTER_MS)
+    if (board.some((item) => item.is === 'stroke')) timer.current = setTimeout(() => send(told.current.board, snapshotOf(told.current.board)), PICTURE_AFTER_MS)
   }
 
   return {

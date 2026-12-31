@@ -13,10 +13,16 @@ export function saveRecord(folder: string, record: LeetcodeRecord): void {
   writeFileSync(join(folder, NAME), JSON.stringify(record, null, 2))
 }
 
-// Null for a session that wasn't one of LeetCode's.
+// Null for a session that wasn't one of LeetCode's. One that is damaged must not take the whole list with it.
 export function readRecord(folder: string): LeetcodeRecord | null {
   const file = join(folder, NAME)
-  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+  if (!existsSync(file)) return null
+  const json = readFileSync(file, 'utf8')
+  try {
+    return JSON.parse(json)
+  } catch {
+    return null
+  }
 }
 
 export function attemptFrom({ problem, topic }: LeetcodeRecord, events: SessionEvent[]): Attempt | null {

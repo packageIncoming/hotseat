@@ -8,7 +8,6 @@ export type OnsitePlan = { rounds: { kind: string; packId: string | null; person
 export type OnsiteCard = {
   id: string
   date: string
-  breakMinutes: number
   // Whether there is another round to come. After the last one, or once they end it, there is a scorecard.
   open: boolean
   // When the next round starts, in milliseconds since 1970. Null when it waits for the person.

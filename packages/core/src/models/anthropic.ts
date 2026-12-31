@@ -154,15 +154,9 @@ export async function tryAnthropicKey(apiKey: string): Promise<void> {
 // The last message differs on every call, so the part worth caching ends one message earlier.
 function cached(messages: Prompt['messages']): Message[] {
   return messages.map(({ role, content, picture }, i) => {
-    if (i === messages.length - 2) return { role, content: [{ type: 'text', text: content, cache_control: CACHE }] }
-    if (!picture) return { role, content }
-    return {
-      role,
-      content: [
-        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } },
-        { type: 'text', text: content },
-      ],
-    }
+    const words = { type: 'text' as const, text: content, ...(i === messages.length - 2 && { cache_control: CACHE }) }
+    if (!picture) return { role, content: [words] }
+    return { role, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }, words] }
   })
 }
 

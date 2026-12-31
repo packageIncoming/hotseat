@@ -57,6 +57,7 @@ export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersona
   const surprise = !card && past !== null && cards.length > 1
   const { personaId } = picked
   const going = past?.find(({ onsite }) => onsite?.open)
+  const toOnsite = going ? () => onDay(going.id) : onOnsite
   const missing = [!card && !surprise && 'an interview', personaId === undefined && 'an interviewer'].filter((one) => one !== false)
 
   return (
@@ -87,7 +88,7 @@ export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersona
       <Title
         right={
           <div className="buttons home-ways">
-            <button className="btn" disabled={opening} onClick={going ? () => onDay(going.id) : onOnsite}>
+            <button className="btn" disabled={opening} onClick={toOnsite}>
               Full onsite
             </button>
             <button className="btn" disabled={opening} onClick={onLeetcode}>
@@ -124,7 +125,7 @@ export function Home({ picked, onPick, onMake, onLeetcode, onProjects, onPersona
         <DueToday
           disabled={opening || personaId === undefined}
           onStart={(open) => void start(() => open(personaId!, picked.rematch ?? false))}
-          onGet={(kind) => (kind === 'leetcode' ? onLeetcode() : kind === 'onsite' ? onOnsite() : kind === 'projects' ? onProjects() : onMake())}
+          onGet={(kind) => (kind === 'leetcode' ? onLeetcode() : kind === 'onsite' ? toOnsite() : kind === 'projects' ? onProjects() : onMake())}
         />
         <MakingRow disabled={opening} onOpen={onMake} onPick={(packId) => onPick({ ...picked, packId })} onAdded={reload} />
         <Interviews

@@ -9,6 +9,8 @@ const CLONE_MS = 180_000
 const READ_MS = 60_000
 const MOST_ON_DISK = 300 * 1024 * 1024
 const MOST_LISTED = 50_000
+// Pictures and the like are in there too. All of it is in memory at once, and what is small on disk can be huge here.
+const MOST_AT_ONCE = 100 * 1024 * 1024
 const MOST_FILES = 2_000
 const MOST_IN_FILE = 200 * 1024
 const MOST_TEXT = 5 * 1024 * 1024
@@ -16,13 +18,15 @@ const MOST_TEXT = 5 * 1024 * 1024
 const TOO_LARGE = 'That is more code than an interview can use. Attach a folder with only the part you want to be asked about.'
 
 // Nothing that a repo brings along may run: no hooks, no filters, no helper that its own settings name.
-const NOTHING_RUNS = ['core.hooksPath=/dev/null', 'core.fsmonitor=false', 'log.showSignature=false', 'protocol.allow=never', 'protocol.https.allow=always'].flatMap((one) => ['-c', one])
+const NOTHING_RUNS = ['core.hooksPath=/dev/null', 'core.fsmonitor=false', 'log.showSignature=false'].flatMap((one) => ['-c', one])
 
 type Limits = { ms: number; input?: string; stop?: AbortSignal }
 
 function git(args: string[], { ms, input, stop }: Limits): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '', GCM_INTERACTIVE: 'never', LC_ALL: 'C' }
+    // Git fetches what a repo is missing by itself, with whatever program the repo's settings name for it.
+    const mayFetch = args[0] === 'clone' ? { GIT_ALLOW_PROTOCOL: 'https' } : { GIT_ALLOW_PROTOCOL: '', GIT_NO_LAZY_FETCH: '1' }
+    const env = { ...process.env, ...mayFetch, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '', GCM_INTERACTIVE: 'never', LC_ALL: 'C' }
     const timer = AbortSignal.timeout(ms)
     const child = spawn('git', [...NOTHING_RUNS, ...args], { env, windowsHide: true, signal: stop ? AbortSignal.any([timer, stop]) : timer })
     const out: Buffer[] = []
@@ -97,8 +101,9 @@ async function readBare(dir: string, name: string): Promise<Repo> {
   // A link or a repo inside the repo is neither kind of plain file.
   const listed = `${await inside(['ls-tree', '-r', '-z', '--long', 'HEAD'])}`.split('\0').flatMap((line) => {
     const [, mode, id, size, path] = /^(\d+) \w+ (\w+) +(\S+)\t([^]+)$/.exec(line) ?? []
-    return id && path && mode!.startsWith('100') && sieve.wants(path, Number(size)) ? [{ id, path }] : []
+    return id && path && mode!.startsWith('100') && sieve.wants(path, Number(size)) ? [{ id, path, size: Number(size) }] : []
   })
+  if (listed.reduce((sum, { size }) => sum + size, 0) > MOST_AT_ONCE) throw new Error(TOO_LARGE)
   const contents = await inside(['cat-file', '--batch'], listed.map(({ id }) => `${id}\n`).join(''))
   let at = 0
   for (const { path } of listed) {

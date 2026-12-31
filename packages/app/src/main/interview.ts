@@ -184,9 +184,11 @@ async function prepare(
     targets,
     onEvent(event) {
       try {
-        if (event.type === 'started') keep?.(sessions.folder(sessionId))
+        // First, since a session without its first line is lost, whatever else goes wrong.
         sessions.append(sessionId, event)
-        if (event.type === 'started' && targets) sessions.saveRematch(sessionId, { targets, found: null })
+        if (event.type !== 'started') return
+        keep?.(sessions.folder(sessionId))
+        if (targets) sessions.saveRematch(sessionId, { targets, found: null })
       } catch (error) {
         const message = `The interview isn't being saved. ${(error as Error).message}`
         onUpdate({ type: 'problem', message, fatal: false })

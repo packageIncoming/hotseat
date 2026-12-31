@@ -37,13 +37,16 @@ const files: Record<string, string | Buffer> = {
   'src/db.py': `connect("postgres://tide:${'longpass'}@db/tide")\n`,
   'config/prod.yaml': `db_password: ${'q8z'.repeat(6)}\n`,
   'src/github.ts': `const t = '${token}'\n`,
+  'src/ai.ts': `const ai = new OpenAI("sk-${'k7'.repeat(20)}")\n`,
+  'src/env.ts': `const API_KEY: string = "${'k7'.repeat(10)}"\n`,
+  'src/ask.py': `key = os.environ.get("API_KEY", "${'k7'.repeat(10)}")\n`,
   'node_modules/left/index.js': 'x\n',
   'package-lock.json': '{}\n',
   'logo.png': Buffer.from([1, 0, 2]),
   'ignored.txt': 'x\n',
   '.gitignore': 'ignored.txt\n',
 }
-const SECRET = ['.env', '.env.example', 'config/prod.yaml', 'deploy/server.pem', 'src/db.py', 'src/github.ts', 'src/settings.py']
+const SECRET = ['.env', '.env.example', 'config/prod.yaml', 'deploy/server.pem', 'src/ai.ts', 'src/ask.py', 'src/db.py', 'src/env.ts', 'src/github.ts', 'src/settings.py']
 
 test.for([true, false])('reads a folder without secrets, links and what is not theirs, git: %s', async (withGit) => {
   const dir = join(root, withGit ? 'with' : 'without')
@@ -65,6 +68,23 @@ test.for([true, false])('reads a folder without secrets, links and what is not t
   expect(Object.keys(repo.files).sort()).toEqual(['.gitignore', 'README.md', ...(withGit ? [] : ['ignored.txt']), 'src/ingest.py'])
   expect(repo.secrets.toSorted()).toEqual(SECRET)
   expect(repo.by['src/ingest.py']).toBe(withGit ? 'Maya' : undefined)
+  await expect(rm(join(root, 'ran'))).rejects.toThrow()
+})
+
+// Git gets the parts of a repo that are missing by itself, over a connection that the repo's settings can put any program behind.
+test('getting what a repo is missing starts nothing', async () => {
+  const dir = join(root, 'missing')
+  await mkdir(dir)
+  await writeFile(join(dir, 'a.py'), 'x = 1\n')
+  const git = (...args: string[]) => `${execFileSync('git', ['-C', dir, '-c', 'user.name=Maya', '-c', 'user.email=m@example.com', ...args])}`.trim()
+  git('init', '-q')
+  git('add', '.')
+  git('commit', '-qm', 'x')
+  const tree = git('rev-parse', 'HEAD^{tree}')
+  await rm(join(dir, '.git/objects', tree.slice(0, 2), tree.slice(2)))
+  const settings = { 'core.repositoryformatversion': '1', 'extensions.partialClone': 'origin', 'remote.origin.promisor': 'true', 'remote.origin.url': 'ssh://nowhere/x', 'protocol.ssh.allow': 'always', 'core.sshCommand': `touch ${join(root, 'ran')}; false` }
+  for (const [name, value] of Object.entries(settings)) git('config', name, value)
+  expect(Object.keys((await readFolder(dir)).files)).toEqual(['a.py'])
   await expect(rm(join(root, 'ran'))).rejects.toThrow()
 })
 

@@ -25,7 +25,7 @@ export function entriesOn({ plan, sessions, kinds }: Schedule, day: Day): Entry[
     ...plan.interviews.filter(({ date }) => date === day).map(({ id, name }): Entry => ({ is: 'interview', id, name })),
     ...plan.items.filter((item) => item.day === day).map((item): Entry => ({ is: 'item', id: item.id, name: name(item.kind), item, score: scoreOf(item.sessionId) })),
     ...sessions
-      .filter(({ id, day: on, counts, score }) => on === day && !planned.has(id) && (counts || score !== null))
+      .filter(({ id, day: on, counts, score, round }) => on === day && !round && !planned.has(id) && (counts || score !== null))
       .map(({ id, kind, score }): Entry => ({ is: 'extra', id, name: name(kind), score })),
   ]
 }

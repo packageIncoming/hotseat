@@ -15,8 +15,8 @@ export type Stroke = { id: string; is: 'stroke'; points: number[] }
 export type Item = Box | Words | Arrow | Stroke
 export type Board = readonly Item[]
 
-// What the screen sends. The picture is a PNG in base64, there only when something was drawn by hand,
-// since everything else can be told in words.
+// What the screen sends. The picture is a PNG in base64. It is null until a moment after the last
+// change, and when nothing was drawn by hand, since everything else can be told in words.
 export type Drawing = { board: Board; picture: string | null }
 
 export type BoardChange = { set: Item[]; gone: string[] }

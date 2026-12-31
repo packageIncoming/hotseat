@@ -39,12 +39,11 @@ function find(sessions: Store, id: string): Onsite {
 }
 
 function cardOf(onsite: Onsite): OnsiteCard {
-  const { id, date, breakMinutes, nextAt, rounds } = onsite
+  const { id, date, nextAt, rounds } = onsite
   const open = isOpen(onsite)
   return {
     id,
     date,
-    breakMinutes,
     open,
     nextAt,
     rounds: rounds.map(({ kind, minutes, sessionId }) => ({ kind: kindName(kind), minutes, done: sessionId !== null, sessionId: open ? null : sessionId })),

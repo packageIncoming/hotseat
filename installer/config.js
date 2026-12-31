@@ -1,10 +1,15 @@
 // What goes into the installers and how they are called. Run by .github/workflows/release.yml, or here
 // with "npm run build" at the top and then "npm run pack" in this folder.
+import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { SHIPPED } from '../packages/core/src/shipped.ts'
 
 const fromRoot = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url))
+// Somebody's own interviews can be in packs/, where git leaves them out. An installer would hand them to everyone.
+const loose = execFileSync('git', ['ls-files', '--others', '--', ...SHIPPED], { cwd: fromRoot(''), encoding: 'utf8' })
+if (loose) throw new Error(`These aren't in git, so they can't go into an installer. Move them somewhere else first:\n${loose}`)
+
 const chip = process.arch === 'arm64' ? 'apple-silicon' : 'intel'
 
 export default {

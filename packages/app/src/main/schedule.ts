@@ -76,7 +76,7 @@ async function lookAround(): Promise<Facts> {
   for (const onsite of store.onsites()) {
     const ids = onsite.rounds.map(({ sessionId }) => sessionId)
     const whole = !ids.includes(null)
-    if (whole || isOpen(onsite)) for (const one of sessions) if (ids.includes(one.id)) one.counts = false
+    if (whole || isOpen(onsite)) for (const one of sessions) if (ids.includes(one.id)) Object.assign(one, { counts: false, round: true })
     if (!whole) continue
     const score = store.scorecard(onsite.id)?.score ?? null
     const at = sessions.find(({ id }) => id === ids.at(-1))?.at ?? onsite.date
