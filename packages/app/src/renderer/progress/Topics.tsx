@@ -82,11 +82,12 @@ function tally(topic: Topic) {
 }
 
 function inWords(topic: Topic): string {
-  const { improving, slipped, handled, moments } = topic
+  const { improving, slipped, moments } = topic
   if (moments.length === 1) return `It ${slipped ? 'slipped' : 'held'} in the one session where it came up.`
-  if (slipped === 0) return `It held in all ${handled} sessions where it came up.`
+  const every = moments.length === 2 ? 'both' : `all ${moments.length}`
+  if (slipped === 0) return `It held in ${every} sessions where it came up.`
   const since = improving ? `, and held the last ${heldSince(topic)} times` : ''
-  return `It slipped in ${slipped === moments.length ? 'all' : `${slipped} of the`} ${moments.length} sessions where it came up${since}.`
+  return `It slipped in ${slipped === moments.length ? every : `${slipped} of the ${moments.length}`} sessions where it came up${since}.`
 }
 
 export function Moments({ topic, onOpen, children }: { topic: Topic; onOpen(sessionId: string): void; children?: ReactNode }) {

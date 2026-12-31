@@ -46,7 +46,7 @@ export function changePlan(before: Plan, change: Change, facts: Facts): ReturnTy
     if (rest.date <= today) throw new Error('Pick a date after today.')
     if (daysTo(today, rest.date) > FURTHEST_DAYS) throw new Error('Pick a date in the next two years.')
     const id = old ?? freeId('interview', [...plan.interviews, ...plan.items.map((one) => ({ id: one.interviewId ?? '' }))])
-    const interview = { id, ...rest, name: rest.name.trim() || 'Interview', from: today, picked: null }
+    const interview = { id, ...rest, name: rest.name.trim() || 'Your interview', from: today, picked: null }
     plan.interviews = [...plan.interviews.filter((one) => one.id !== id), interview]
     plan.minutes = minutes
     for (const one of plan.interviews) if (one.date > today) spreadAgain(plan, one, today)
