@@ -183,9 +183,14 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
       hooks.addFile(typing.path)
       hooks.changed()
     }
-    const range = file.model.validateRange(
-      new Range(typing.startLine, typing.startColumn, typing.endLine, typing.endColumn),
-    )
+    let range = file.model.validateRange(new Range(typing.startLine, typing.startColumn, typing.endLine, typing.endColumn))
+    // The empty line that they are on stays theirs to go on in. What would fill it goes in front of it.
+    const cursors = (file === open && code.getSelections()) || []
+    const isOn = cursors.some(({ positionLineNumber: line }) => line >= range.startLineNumber && line <= range.endLineNumber)
+    if (isOn && !file.model.getValueInRange(range).trim() && !/^\n|\n$/.test(typing.text)) {
+      range = Range.fromPositions(range.getStartPosition())
+      typing = { ...typing, text: `${typing.text}\n` }
+    }
     const [, body = '', ending = ''] = /^([^]*?)(\n[ \t]*)?$/.exec(typing.text.replaceAll('\r\n', '\n')) ?? []
     job = {
       typing,
