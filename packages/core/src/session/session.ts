@@ -543,7 +543,7 @@ class Session implements SessionControls {
     const code = hasCode(this.#pack.meta.type)
     // Not a word, or in the middle of their code, where they talk to themselves.
     if (!this.#unanswered.length || (code && !this.#question?.endsStage && !this.#extra))
-      return this.#owed && !this.#running && this.#idleMs() >= Math.max(NO_WORD_MS, pause * (code ? 4 : 3))
+      return this.#owed && !this.#deaf && !this.#running && this.#idleMs() >= Math.max(NO_WORD_MS, pause * (code ? 4 : 3))
     // Soon, in case that was all, then again for someone who trailed off, and now and then for someone lost in thought.
     const soon = Math.max(4_000, pause / 3)
     const after = [soon, Math.max(soon * 1.5, (pause * 2) / 3)][this.#wondered] ?? pause * 2 * (this.#wondered - 1)
