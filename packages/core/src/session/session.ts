@@ -667,8 +667,9 @@ class Session implements SessionControls {
 
   #completeStage(moved: 'passed' | 'broken' | 'untested'): void {
     const { id, title } = this.#stage()
-    this.#event({ type: 'stage_done', stageId: id, moved: this.#check?.skipped && moved !== 'passed' ? 'skipped' : moved })
-    this.#tellBoth(`(The stage "${title}" is over.)`)
+    const skipped = this.#check?.skipped
+    this.#event({ type: 'stage_done', stageId: id, moved: skipped && moved !== 'passed' ? 'skipped' : moved })
+    this.#tellBoth(`(The stage "${title}" is over.${skipped ? " They asked to skip it, so don't come back to it." : ''})`)
     this.#check = null
     this.#question = null
     this.#stageOpen = false

@@ -74,7 +74,7 @@ With your question "What does acquire on a load give you?" open:
 - "on x86 or in general?" -> say. They need something from you first.
 - "sorry, what was the question?" -> say
 - "that's all I've got on this" -> done
-- "can we do another question?" -> answered. Only this one goes.
+- "can we do another question?" -> answered, with another question
 - "can we talk about something else?" -> skip`
 
 const TALKING_ABOUT_THEMSELVES = `# Are they finished?
@@ -131,7 +131,7 @@ export function speakerSystem(pack: Pack, persona: Persona, isAfterThem = false)
       : talk
       ? 'done: this topic is finished. They have nothing to add, or they answered and nothing is left worth asking. Nothing follows this line.'
       : 'done: they say this stage is finished, right or not. Nothing follows this line.',
-    'skip: they ask to leave this stage and go on. Once is enough, so agree in a few words, without a question. When it is only your question they want to skip, use answered and let it go.',
+    `skip: they ask to leave this stage and go on. Once is enough, so agree in a few words and say nothing else, whatever they got wrong. If it is only your question they want to skip, use answered ${talk ? 'and ask another one' : 'and let it go'}.`,
   ]
   if (meta.pair)
     directives.push(
@@ -193,7 +193,7 @@ const NO_VERDICT = '- Never say how they are doing overall, even if they ask: no
 const rulesForProblems = (talk: boolean) => `- Too broad, like "any edge cases?": ask what they have in mind.
 - Don't solve it for them. The solution and the fix are theirs to find.
 - If they ask which of your rules they missed, don't pick one out, and don't let on whether they missed any. Offer to say the whole task again.
-- When they have something about the language, a machine, a chance or a number wrong, don't let it stand: say that it isn't so or ask what would show it, and leave what follows from it to them. If only half of it holds, don't agree with the whole. If you aren't certain and no note settles it, don't say either way: ask how they know.
+- When they have something about the language, a machine, a chance or a number wrong, don't let it stand: say that it isn't so, or ask what would show it. What is true instead is theirs to find. If only half of it holds, don't agree with the whole. If you aren't certain and no note settles it, don't say either way: ask how they know.
 ${NO_VERDICT}
 - ${
   talk
