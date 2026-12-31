@@ -37,4 +37,5 @@ export type ProjectsRequest = {
 // Says how far along it is without giving the pack away.
 export type MakingStep = 'planning' | 'solving' | 'writing' | 'testing' | 'fixing' | 'reading'
 
-export type Made = { ok: true; dir: string; id: string } | { ok: false; reason: string }
+// `rough`: it passes every check, but the last reading for anything unclear couldn't be finished.
+export type Made = { ok: true; dir: string; id: string; rough?: boolean } | { ok: false; reason: string }

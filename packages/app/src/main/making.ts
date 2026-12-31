@@ -59,7 +59,7 @@ async function run(request: PackRequest, signal: AbortSignal, write: Write) {
   if (made.ok) {
     // Only a label in the list. The interview is fine without it.
     if (!making!.fromFiles) await rememberAsked(made.id, request.about).catch(() => {})
-    change({ ...making!, result: { ok: true, id: made.id } })
+    change({ ...making!, result: { ok: true, id: made.id, rough: made.rough } })
   }
   else change(signal.aborted ? null : { ...making!, result: made })
 }

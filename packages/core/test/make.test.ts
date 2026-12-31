@@ -130,7 +130,7 @@ test('keeps an interview that passes everything when the last reading comes to n
   const { models } = scripted([send(good), send({}), send({})])
   const json = models.json as (role: string, prompt: { messages: { content: string }[] }) => Promise<unknown>
   const failing = { json: (role: string, prompt: Parameters<typeof json>[1]) => (prompt.messages[0]!.content.includes('The pack:') ? Promise.reject(new Error('No credit.')) : json(role, prompt)) }
-  expect((await make(failing as unknown as Models)).ok).toBe(true)
+  expect(await make(failing as unknown as Models)).toMatchObject({ ok: true, id: 'parrot', rough: true })
   expect((await loadPack(join(packsDir, 'parrot'))).ok).toBe(true)
 })
 

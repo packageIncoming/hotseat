@@ -29,9 +29,10 @@ export type MakeOptions = {
   signal: AbortSignal
 }
 
-export function makePack(options: MakeOptions): Promise<Made> {
+export async function makePack(options: MakeOptions): Promise<Made> {
   const { request, shell, packsDir, onStep, signal } = options
-  return inDraftFolder(packsDir, signal, async (dir) => {
+  let rough = false
+  const made = await inDraftFolder(packsDir, signal, async (dir) => {
     const writer = createWriter(options, writerSystem(await readGuide()), dir)
     const toolchain = request.language ? (await toolchains(shell)).get(request.language) : undefined
     for (const { step, ask } of parts(request, toolchain)) {
@@ -39,9 +40,10 @@ export function makePack(options: MakeOptions): Promise<Made> {
       await writer.send(ask)
     }
     await writer.correct()
-    await writer.polish()
+    rough = !(await writer.polish())
     return writer.title()
   })
+  return made.ok && rough ? { ...made, rough } : made
 }
 
 // One conversation with the model that writes a pack, and the files it has sent so far.
@@ -95,17 +97,19 @@ export function createWriter({ request, models, shell, onStep, signal }: MakeOpt
     }
   }
 
-  // By now everything passes. When the last reading can't be finished, that version is still worth
-  // more than the half hour and the money it took.
-  async function polish(): Promise<void> {
+  // By now everything passes. When the last reading can't be finished, that version stays, since half
+  // an hour and the money for it would be gone. False means that this is what happened.
+  async function polish(): Promise<boolean> {
     const passed = [...draft]
     try {
       await readCold()
+      return true
     } catch (error) {
       if (signal.aborted) throw error
       draft.clear()
       for (const [path, content] of passed) draft.set(path, content)
       await writeDraft(draft, dir)
+      return false
     }
   }
 

@@ -41,12 +41,12 @@ function Current({ about, projects = false, onBack, onSit, making }: Props & { m
     return <Waiting making={now} onStop={stop} onBack={onBack} />
   }
   if (now?.result?.ok) {
-    const { id } = now.result
+    const { id, rough = false } = now.result
     const sit = () => {
       dismiss()
       onSit(id)
     }
-    return <Ready id={id} onSit={sit} onAnother={dismiss} />
+    return <Ready id={id} rough={rough} onSit={sit} onAnother={dismiss} />
   }
   const failure = now?.result && !now.result.ok && now.fromFiles === own ? now.result.reason : null
   if (own) {
@@ -134,7 +134,7 @@ function inWords({ type, statement, pair, assistant, language, minutes, difficul
   return `${kindIn(type, language)}${problem}, ${minutes} minutes, ${levelOf(difficulty).label.toLowerCase()}.${pair ? ' With pairing.' : ''}${assistant ? ' With an AI assistant.' : ''}`
 }
 
-function Ready({ id, onSit, onAnother }: { id: string; onSit(): void; onAnother(): void }) {
+function Ready({ id, rough, onSit, onAnother }: { id: string; rough: boolean; onSit(): void; onAnother(): void }) {
   // Null when it can't be found, undefined while it is looked for.
   const [card, setCard] = useState<PackCard | null>()
   const [problem, setProblem] = useState<string | null>(null)
@@ -191,7 +191,7 @@ function Ready({ id, onSit, onAnother }: { id: string; onSit(): void; onAnother(
           <p>What they'll ask stays hidden until you sit down. From now on it's in your list as “Your projects”.</p>
         ) : (
           <>
-            <p>It was read through from the start, looking for anything unclear.</p>
+            <p>{rough ? "The last step, reading it through for anything unclear, couldn't be finished." : 'It was read through from the start, looking for anything unclear.'}</p>
             <p>What it's about stays hidden until you sit down, and its name until your report. From now on it's in your list.</p>
           </>
         )}
