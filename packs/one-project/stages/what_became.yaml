@@ -1,0 +1,33 @@
+title: What became of it
+target_minute: 39
+say: >-
+  Last one. Go from the last thing you did on that project to where it is today. What became of it?
+answers:
+  - key: still_going
+    about: What to say if they are still working on it
+    answer: Then tell me where it stands right now.
+  - key: handed_in
+    about: What to say if it was handed in for a class, and that was it
+    answer: That's fine. Tell me what came back, and what you did with it after that.
+  - key: is_gone
+    about: What to say if it doesn't exist any more
+    answer: Then tell me how it came to that.
+  - key: dont_know
+    about: What to say if they don't know what became of it
+    answer: Then tell me the last thing you heard about it.
+check:
+  ask: When did you last think of this project while you were working on something else, and what came of that?
+  expect: >-
+    The last thing they did on it, where the project is now or how it ended, and how they know whether it did what
+    it was meant to do. One thing that they would take out of it today, and why. In the last answer, an occasion in
+    other work where this project came to mind, what they did in another way because of it, and how that went. That
+    they learned a lot from it, with no occasion, is not enough. Saying plainly that it hasn't come to mind since is
+    an honest answer, and it leaves the later occasion missing.
+probes:
+  - >-
+    Once they have said where it is today, ask what they would tear out first if they went back to it tomorrow,
+    and why that.
+  - If they say what they would tear out, ask how it got in there in the first place.
+  - If they would do all of it again from the start, ask what they would keep.
+  - If they say that it went well, or that people liked it, ask who said so and what they said.
+  - If they only say where it is now, ask whether it did what it was for, and how they know.

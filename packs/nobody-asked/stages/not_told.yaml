@@ -1,0 +1,34 @@
+title: Without being told
+target_minute: 9
+say: >-
+  Let's start with something you did that nobody had told you to do. Take one time that you remember well.
+  What happened?
+answers:
+  - key: where_from
+    about: Whether it has to be from a job
+    answer: No. School, a club, a summer job or something you built at home are all fine.
+  - key: side_project
+    about: Whether their own side project counts, since nobody ever asks for one
+    answer: Yes. Tell me what made you start it.
+  - key: how_small
+    about: Whether something small is enough
+    answer: Yes. It can be something that took you an hour.
+  - key: more_than_asked
+    about: Whether it counts if they had a task and did more than it said
+    answer: Yes. Tell me about the part that nobody had asked for.
+  - key: nothing_comes
+    about: What to do if they can't think of anything
+    answer: Then take something small that you did only because you happened to be there.
+check:
+  ask: Tell me about something that needed doing, and you left it alone. What was your reason?
+  expect: >-
+    What they did, what was missing before and for whom, who else knew about it, what it took, and what became
+    of it. In the last answer, one thing that they didn't do, and why not. That there was no time is a reason
+    only if they say what the time went into instead. That they can't think of anything is an honest answer, and
+    it leaves both missing.
+probes:
+  - If it is all we, ask whose idea it was and which part they did themselves.
+  - If they never say who it was for, ask who that was and what those people did before it was there.
+  - If nobody else comes up in the story, ask who found out about it first and what that person said.
+  - If they don't say what it took, ask how long they spent on it and what had to wait for that.
+  - If they stop when it was finished, or say only that people liked it, ask what became of it and how they know.

@@ -1,0 +1,28 @@
+title: Two ways to do it
+type: behavioral
+difficulty: medium
+minutes: 30
+statement: spoken
+pair: false
+pace: 1.5
+key_terms:
+  - pull request
+  - code review
+  - stand-up
+  - sprint
+  - refactor
+  - teaching assistant
+  - capstone
+  - hackathon
+  - product manager
+  - tech lead
+opening: >-
+  Hi, good to meet you. We have thirty minutes, and there's no coding today. I'll ask about things
+  you've done, at work, in school or on your own time. If you need a moment before you answer, take it.
+closing: >-
+  That's everything I wanted to ask. Thanks for your time. You'll have your report in a minute.
+stages:
+  - same_work
+  - changed_mind
+  - waiting_on
+  - last_word

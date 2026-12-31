@@ -1,0 +1,28 @@
+title: The worst thing that went wrong
+target_minute: 30
+say: >-
+  Now something less pleasant. What's the worst thing that went wrong on that project? Start with how you found
+  out.
+answers:
+  - key: whose_fault
+    about: Whether it has to be their own fault
+    answer: No. Whatever hurt the project the most, no matter who or what did it.
+  - key: nothing_wrong
+    about: What to do if nothing really went wrong
+    answer: Then take whatever set you back the most, even if it was only a day.
+  - key: never_fixed
+    about: Whether it counts if it was never fixed
+    answer: Yes. Tell me how far you got with it.
+check:
+  ask: When you started the project, what did you think would go wrong, and did it?
+  expect: >-
+    One thing that went wrong in this project, how they found out, what they did about it and in which order, what
+    caused it and how they know that, and how it ended. One that was never solved counts as much as one that was. In
+    the last answer, one thing that they had expected to be trouble, and whether it was. That they hadn't thought
+    about it at all is an honest answer. That things always go wrong is not enough.
+probes:
+  - If they say that nothing went wrong, ask what took much longer than they had thought.
+  - If they only say that it broke, or that there were problems, ask what exactly they saw when they noticed.
+  - If they say that it got fixed, ask what they did themselves, and what they had tried before that.
+  - If they name a cause, ask how they know that it was that and not something else.
+  - Once they have said how it ended, ask whether something like it came up again, and how that went.

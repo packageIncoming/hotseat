@@ -7,15 +7,18 @@ anything you leave vague is decided by a model in the middle of the interview. L
 ## The spoiler rule
 
 Whoever writes a pack never shows its contents to the person who will take it. Tell them the
-title, the type, the length and the difficulty. Nothing else, not even as a hint or a summary of
-what you changed.
+type, the language, the length and the difficulty. Nothing else, not even the title, a hint or a
+summary of what you changed.
 
-- The title and the folder name must not give the problem away. The candidate sees both. "Call
-  counter" is fine. "Sliding window with late data" is not.
+- The candidate learns the title from the first report, and sees it in the list from then on. Nothing
+  spoken or shown calls the interview by it: not the opening, not a `say`, not a heading in a `statement`.
+- The title and the folder name must not give the problem away either, since the folder is on the
+  candidate's disk. "Call counter" is fine. "Sliding window with late data" is not.
 - File names and comments in `files/` are visible from the first second. They must not mention
   later stages.
 - Real packs never go in this repo. They go in `~/Hotseat/packs/<folder>`, or wherever the app's
-  settings point. The only pack in the repo is `packs/warm-up`, which is for trying the app out.
+  settings point. The packs in the repo are `packs/warm-up`, which is for trying the app out, and
+  behavioral ones, because everybody knows their questions.
 
 ## Order of work
 
@@ -47,9 +50,11 @@ top of the folder, except names that start with a dot.
 
 | | Candidate | Interviewer | Grader |
 |---|---|---|---|
-| title, type, minutes, difficulty | before the start | yes | yes |
+| type, language, minutes, difficulty | before the start | yes | yes |
+| `title` | with the first report | never | yes |
 | `interviewer.md` | never | yes | **no** |
-| a stage's `title` and `statement` | when the stage starts, if the statement is shown | yes | if the stage was reached |
+| a stage's `statement` | when the stage starts, if it has one | yes | if the stage was reached |
+| a stage's `title` | in the report | yes | if the stage was reached |
 | `say` | hears it | yes | if the stage was reached |
 | `answers` | hears one when they ask | yes | if the stage was reached |
 | `check` | hears `ask` | yes | if the stage was reached |
@@ -72,29 +77,30 @@ reached stay out of the report, so the pack can be taken again.
 3. The candidate says they are done. Passing tests never ends a stage by itself.
 4. The hidden cases run. Only the interviewer knows how they went.
 5. The interviewer asks `check.ask`.
-6. If the code is broken, the interviewer style decides what happens: say so, hand over a failing
+6. If the code is broken, the interviewer the candidate picked decides what happens: say so, hand over a failing
    input, or accept it and move on. If it isn't, the next stage starts.
 
 ## pack.yaml
 
 | Field | | What to write |
 |---|---|---|
-| `title` | text | A few plain words that don't give the problem away. |
-| `type` | `coding`, `technical` or `repo` | Coding: a problem from a small start. Repo: dropped into code that already exists. Technical: talking only, nothing typed. System design is technical. |
+| `title` | text | A few plain words that don't give the problem away. The candidate first sees it in the report. |
+| `type` | `coding`, `technical`, `repo` or `behavioral` | Coding: a problem from a small start. Repo: dropped into code that already exists. Technical: talking only, nothing typed. System design is technical. Behavioral: talking only, about things the candidate has done. |
 | `difficulty` | `easy`, `medium` or `hard` | Easy: a prepared candidate finishes with time left. Medium: finishes just in time. Hard: most strong candidates don't finish the last stage. |
 | `minutes` | whole number, 5 to 180 | The whole interview. It ends at this time no matter what. |
 | `statement` | `shown` or `spoken` | Shown: every stage has a written `statement`, on the left of the screen. Spoken: no stage has one, and the candidate has only what they hear. |
-| `pair` | `true` or `false` | Whether the interviewer may type in the file. Always false for technical. |
-| `pace` | number, 0.25 to 5, optional, 1 if left out | Multiplies how long the interviewer waits before speaking up. At 1 a normal interviewer waits for a 10 second pause, and 90 seconds between comments. Use about 2 when there is a lot to read or think about in silence, and about 0.5 for quick back and forth. |
+| `pair` | `true` or `false` | Whether the interviewer may type in the file. Always false for technical and behavioral. |
+| `pace` | number, 0.25 to 5, optional, 1 if left out | Multiplies how long the interviewer waits before speaking up. At 1 a normal interviewer waits for a 10 second pause, and 90 seconds between comments. Use about 2 when there is a lot to read or think about in silence, 1.5 for behavioral, and about 0.5 for quick back and forth. |
 | `key_terms` | list of text, at most 100 | Words the speech recognizer would get wrong: type names, function names, trade terms. Write them as they are said or spelled, without angle brackets. |
 | `opening` | text | Spoken first. A greeting, how long it takes, and what is on the screen. Don't describe the problem here, since the first stage's `say` does that. |
-| `closing` | text | Spoken at the end. No verdict on how it went. |
+| `closing` | text | Spoken after the last stage, whether that is early or just in time, so it has to fit both. No verdict on how it went. |
 | `stages` | list of ids | The order they run in. |
 | `code` | set of fields | Coding and repo only. See below. |
 | `tests` | set of fields | Coding and repo only. See below. |
 
 An id is lowercase letters, digits, `-` and `_`, starting with a letter or a digit. This goes for
-stages, answer keys, case names and rubric areas.
+stages, answer keys, case names and rubric areas. An answer key or a case name can be used only once in
+the whole pack, not once in each stage.
 
 `code`:
 
@@ -115,13 +121,31 @@ stages, answer keys, case names and rubric areas.
 
 Commands run in the folder that holds the candidate's files, with `$CXXFLAGS` set. For the hidden
 tests, `tests/` is copied into that folder too. Only `g++` is sure to be there. If you use `make` or
-`cmake`, the candidate has to install it.
+`cmake`, the candidate has to install it. On a Mac, `g++` is Apple's clang: `bits/stdc++.h` doesn't
+exist there, and leaks aren't reported. Include the standard headers you use.
+
+### Other languages
+
+Use only what comes with the language. Nothing can be downloaded while a pack builds. These commands
+work with the candidate's file and its `main` at the top of `files/`:
+
+| | `code.build` and `code.run` | `tests.build` and `tests.run` |
+|---|---|---|
+| Python | `python3 -m compileall -q .`<br>`python3 main.py` | `python3 -m compileall -q .`<br>`PYTHONPATH=. python3 tests/cases.py {case}` |
+| JavaScript | `node --check main.mjs`<br>`node main.mjs` | `node --check tests/cases.mjs`<br>`node tests/cases.mjs {case}` |
+| Java | `javac -d out *.java`<br>`java -cp out Main` | `javac -d out *.java tests/*.java`<br>`java -cp out Cases {case}` |
+| Go | `go build -o main .`<br>`./main` | `go build -o cases ./tests`<br>`./cases {case}` |
+| Rust | `rustc --edition 2021 main.rs -o main`<br>`./main` | `true`<br>`rustc --edition 2021 tests/{case}.rs -o {case} && ./{case}` |
+
+In Go the candidate's code is a package in a folder of its own, with a `go.mod` at the top, since a test
+can't import `main`. In Rust each case is a program of its own that names the candidate's file with
+`#[path = "../name.rs"]`, and `timeout_seconds` has to leave time to compile it.
 
 ## stages/\<id\>.yaml
 
 | Field | | What to write |
 |---|---|---|
-| `title` | text | On screen once the stage starts, and in the report. |
+| `title` | text | Only in the report. On screen the parts have no names. |
 | `target_minute` | number | Minutes from the start of the interview by which this stage should be done. Each one later than the last, none past `minutes`. |
 | `say` | text | Spoken word for word when the stage starts. |
 | `statement` | markdown | Needed in every stage when `statement: shown`, and not allowed when it's `spoken`. |
@@ -169,8 +193,14 @@ that isn't there, the interviewer has to make it up, so list more than you think
   to you", unless the tests really accept any choice.
 
 Cover: empty input, ties, duplicates, ids that don't exist, invalid values and who checks them,
-units, ranges and sizes, ordering, whether calls can come from several threads, and what matters
-more, memory or speed.
+units, ranges and sizes, rounding, overflow, ordering, what is left behind after a call that was
+refused, how long something returned stays valid, whether calls can come from several threads, and what
+matters more, memory or speed.
+
+An answer that is right for one question can be wrong for the one next to it. "The messages are always
+valid" tells someone not to ask about the one that isn't. And if a candidate could ask early about
+something that a later stage brings up, give the early stage an answer that is true and gives nothing
+away, such as "You don't need that for now".
 
 Leave two to four gaps on purpose that change the behavior and that a careful person would notice.
 In a shown pack, everything else belongs in the statement. In a spoken pack more is left out, and
@@ -185,7 +215,8 @@ filled. Walk me through what happens."
 
 `expect` is what a right answer contains, written so that a stranger could mark it. Name the facts
 that must be there. If the right answer depends on what they built, say what it is for each design.
-The grader reads this.
+The grader reads this. `ask` has to ask for everything that `expect` wants. And if a right answer leans
+on something they only know if they asked, `expect` says what is right for someone who didn't.
 
 ## probes
 
@@ -198,7 +229,7 @@ the condition can be about the code. Two to five for each stage. No probe may te
 A case counts from the stage it is in to the last stage, or to `until` if it's there.
 
 - `name` is what goes in place of `{case}`.
-- `try` is the input in words, as in "cancel an order that was never there". One interviewer style
+- `try` is the input in words, as in "cancel an order that was never there". One interviewer
   hands it to the candidate and asks what they get. So it describes the input, never the expected
   result and never the fix.
 - `needs` lists the answers the case depends on. If the candidate was never given one of them, the
@@ -253,6 +284,9 @@ void forget_removes_one() {
 ```
 
 This also turns a wrong signature into one failed case with a clear reason, instead of a build error.
+In Python ask with `hasattr`, in JavaScript import the whole module and look for the name, in Java use
+reflection, and in Go make it a method and assert to an interface that has it. Rust can't ask, which is
+why its cases are separate programs.
 Don't put the later function in the starter file, since that tells the candidate what is coming.
 
 ## reference/
@@ -277,10 +311,10 @@ has run it many times. Include:
 5. What to leave alone: things that look odd but are fine, and choices that don't matter.
 6. If `pair: true`: when it is the interviewer's turn to type, what it writes, and what it must never
    write for them. Its lines are marked, and the candidate gets no credit for them.
-7. For a repo or technical pack, everything in "The three types" below.
+7. For a repo, technical or behavioral pack, everything in "The four types" below.
 
 Don't write how to behave. How patient, how rude and what to do with a broken solution come from the
-interviewer style that the candidate picks. A pack has to work with all of them.
+interviewer that the candidate picks. A pack has to work with all of them.
 
 ## rubric.yaml
 
@@ -302,6 +336,11 @@ Two graders reading the same transcript must pick the same level. To get there:
 - **Say how much the hidden tests count.** "Every case of the first two stages passed" is easy to
   agree on.
 - **Judge one thing once.** The same bug shouldn't cost points in three areas.
+- **Say what happens to skipped cases.** "Every case that wasn't skipped", not "every case".
+- **Say whether an assumption counts as a question.** Many people say "I'll assume it's sorted" and go on.
+- **Don't let a probe take the credit away.** If a level counts only what they brought up themselves, the
+  probe about the same thing says to wait until they are done.
+- **Ask everyone for what you count.** A fact that no `say`, `check` or probe asks for only rewards luck.
 - **Stand alone.** The grader doesn't have `interviewer.md`. If a level needs a fact, put it in the
   level.
 
@@ -317,11 +356,32 @@ solid: >-
   of every stage they reached with something the code really does.
 ```
 
-For trading firms in C++, start from these areas: does it work, asking about what was left out, choice
-of data structure and knowing its cost, C++ (ownership, copies, undefined behavior, iterators that stop
-being valid), testing their own code, and handling the change of rules.
+The app follows each area from one interview to the next by its `id`, so use these ids and names, as
+many as fit. Make up another only for something that none of them covers.
 
-## The three types
+| `id` | `name` | What it is about |
+|---|---|---|
+| `correctness` | Correctness | Whether the code works. |
+| `clarifying` | Asking about gaps | What they asked, and whether it was before they built on a guess. |
+| `design` | Design and cost | What they chose to build it with, and whether they know what that costs. |
+| `language` | Using the language | In C++: ownership, copies, undefined behavior, iterators that stop being valid. |
+| `testing` | Checking their own work | What they ran or walked through without being told to. |
+| `change` | Handling the change | What a new rule did to what they already had. |
+| `explaining` | Explaining | Whether what they say matches what is there. |
+| `reading` | Finding their way in the code | Repo: how they got to the right place. |
+| `diagnosis` | Finding the cause | Repo: the real cause, or only what it looked like. |
+| `knowledge` | Knowing the facts | Technical: what they had right the first time. |
+| `reasoning` | Working it out | Technical: what they could get to from there. |
+| `on_question` | Answering what was asked | Behavioral: whether the story is about the thing in the question. |
+| `specific` | Being specific | Behavioral: numbers, dates, names of things, what people said. |
+| `own_part` | Your own part | Behavioral: what they did themselves, apart from what the team did. |
+| `other_side` | The other person's side | Behavioral: what the other people wanted, and why. |
+| `result` | How it ended | Behavioral: what came of it, and how they know. |
+| `reflection` | What you took from it | Behavioral: what they did in another way since. |
+| `length` | Length and order | Behavioral: how long the first telling takes, and whether it goes in order. |
+| `follow_ups` | Follow-up questions | Behavioral: whether an answer has something new in it. |
+
+## The four types
 
 **coding.** A small start and a problem that grows. The starter file has the signatures and compiles
 as it is. `code.run` runs a small `main` that is the candidate's to change.
@@ -360,7 +420,54 @@ and `pair: false`.
 - Rubric levels name the facts: "Said that a data race is undefined behavior even if the variable is an
   int", not "understands data races".
 
+**behavioral.** Talking only, about things the candidate has really done. No `code`, no `tests`, no
+`files/`, `tests/` or `reference/`, no `cases`, `pair: false`, `statement: spoken` and `pace: 1.5`.
+`packs/two-ways` is a whole one.
+
+There is no answer key. Nobody can check what a person says about their own life, so no file says what a
+right answer is, or calls one wrong. What has to be exact is what each question is after, how you can tell
+that it was answered, and which follow-up goes with which gap.
+
+- Each stage is one question. Give it seven to nine minutes when it asks for a story: a few seconds to
+  think, two or three minutes to tell it, two to four follow-ups of under a minute each, and the closing
+  question. Four or five minutes are enough for one that doesn't, such as why they want this kind of work.
+  So 30 minutes hold four stories at most.
+- `say` asks for one thing that happened, in words anybody understands. One question, not two. Don't say
+  what you hope to hear: "Tell me about a time you showed ownership" tells them what to claim. Ask about the
+  situation, and let them show it.
+- `answers` holds what people ask back: does it have to be from a job, how recent, is a small one enough,
+  can they use the same story twice, what if they never had one. Someone with no job yet must be able to
+  answer every question. These aren't listed in the report, since nobody has to ask them.
+- `probes` name a gap in what was told and the question that goes there: "If somebody else decided, ask what
+  that person got to hear from them." Cover the usual ones: it's all "we", there was no other option, no
+  end, no way to tell that it worked, a word like "handled" or "aligned" where something happened. No probe
+  may hint at what would be good to say.
+- `check.ask` closes the question, in the same words for everyone, so it asks for the part that people
+  leave out by themselves: how somebody else would tell it, what they have done differently since, how the
+  same thing went the last time. The app asks it, so nothing in `interviewer.md` tells the interviewer to.
+  It is asked no matter what, so it has to make sense after any story: one that went badly, one where they
+  did nothing, and also after "I've never had that".
+- `check.expect` is what should have come up by the end of the question, in the story or in a follow-up,
+  and then what the closing question should bring. Say what doesn't count: "That it went fine, with nothing
+  behind it, is not enough." Say what an honest "it never came up again" is worth.
+- `interviewer.md` says what the round is for, how the time splits, and for each question what it is after,
+  the ways people leave it half answered, and the follow-up for each. Under "leave alone", put what must not
+  be held against anyone. It has no example of a good answer, since an interviewer who has one in mind steers
+  people to it.
+- Difficulty is how far from a prepared story the questions are. Easy: the ones everybody prepares for.
+  Medium: they have to pick a story and bend it. Hard: few people have one ready, or the follow-ups stay on
+  one story until there is nothing left to say about it.
+- In the rubric, count over the questions that were reached: none, fewer than half, at least half, every
+  one. The grader knows two terms. The first telling is what they say to the question of a stage until the
+  interviewer asks something else. A follow-up is every question after that, and an answer to one counts
+  when it has something new in it. A level is about how a thing
+  was told, never about whether what they did was right or impressive. Make sure that every fact a level needs
+  is asked for somewhere, by a closing question or a probe.
+- Don't use a company's own list of values or principles, and don't copy questions from a list on the web.
+
 ## Check it
+
+In the folder that Hotseat was cloned into, run:
 
 ```
 npm run check-pack -- "$HOME/Hotseat/packs/<folder>"
@@ -394,7 +501,7 @@ It can't tell you if the pack is good. Check these yourself:
 | The interviewer invents a rule | There was no answer for that question. |
 | The interviewer reads symbols out loud | Code in `say`, `answer`, `ask` or `try`. |
 | Everybody scores the same | The rubric uses words like "good", or the first stage takes the whole hour. |
-| The style and the pack disagree | `interviewer.md` says how to behave. Take that out. |
+| The interviewer and the pack disagree | `interviewer.md` says how to behave. Take that out. |
 | YAML errors on ordinary sentences | A colon followed by a space in plain text. Use `>-` and put the text on the next line, indented. |
 
 ## A complete small example
@@ -517,16 +624,16 @@ cases:
 
 ```yaml
 areas:
-  - id: working
-    name: Working code
+  - id: correctness
+    name: Correctness
     weight: 4
     levels:
       miss: Fewer than three of the first stage's cases ever passed.
       thin: At least three first stage cases passed, and none from the second stage.
       solid: At least three first stage cases passed, and one to three from the second stage.
       strong: At least three first stage cases passed, and all four from the second stage.
-  - id: gaps
-    name: Asking about what was left out
+  - id: clarifying
+    name: Asking about gaps
     weight: 2
     levels:
       miss: >-
@@ -535,8 +642,8 @@ areas:
       thin: Asked exactly one of the three.
       solid: Asked two or three of them, at least one only after writing code that depends on it.
       strong: Asked two or three of them, each before writing the code that depends on it.
-  - id: structure
-    name: Choice of container
+  - id: design
+    name: Design and cost
     weight: 2
     levels:
       miss: Never said what container they were using.

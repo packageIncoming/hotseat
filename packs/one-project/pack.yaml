@@ -1,0 +1,31 @@
+title: One project
+type: behavioral
+difficulty: hard
+minutes: 40
+statement: spoken
+pair: false
+pace: 1.5
+key_terms:
+  - capstone
+  - hackathon
+  - teaching assistant
+  - side project
+  - GitHub
+  - repo
+  - pull request
+  - refactor
+  - back end
+  - front end
+  - API
+  - open source
+  - Raspberry Pi
+opening: >-
+  Hi, nice to meet you. We've got forty minutes, and it's only talking, so there's nothing to type. I'll ask
+  quite a few questions along the way. You can always stop and think first.
+closing: >-
+  And that was my last question. Thanks for talking with me. Your report will be ready in a minute.
+stages:
+  - the_project
+  - back_and_forth
+  - went_wrong
+  - what_became

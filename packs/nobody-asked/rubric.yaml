@@ -1,0 +1,98 @@
+areas:
+  - id: on_question
+    name: Answering what was asked
+    weight: 2
+    levels:
+      miss: No opening question they reached got one thing that really happened and that fits what was asked.
+      thin: >-
+        At least one opening question got one, but fewer than half of those they reached did. The rest got another
+        kind of story, an opinion, what they would usually do, or that they've never had that.
+      solid: >-
+        At least half of the opening questions they reached got one, but for at least one of them it never came, or
+        came only after the interviewer had asked again.
+      strong: Every opening question they reached got, in the first telling, one thing that really happened and fits it.
+  - id: specific
+    name: Being specific
+    weight: 3
+    levels:
+      miss: >-
+        Even after being asked, nothing they told had any of these in it: a number, a date or a length of time, the
+        name of what they were working on, something a person said.
+      thin: At least one of those came up somewhere, but fewer than half of the first tellings had two or more.
+      solid: At least half of the first tellings had two or more of those, but not every one.
+      strong: Every first telling had two or more of those.
+  - id: own_part
+    name: Your own part
+    weight: 3
+    levels:
+      miss: Never named a step or a decision that was theirs alone, even after being asked who did it.
+      thin: >-
+        Named one, but in fewer than half of the first tellings. In the rest it was all we, or it came out only after
+        a question.
+      solid: >-
+        Named a step or a decision that was theirs in at least half of the first tellings, but at least one had none,
+        or no story ever said what somebody else on the work did.
+      strong: >-
+        Named a step or a decision that was theirs in every first telling, and said in at least one story what
+        somebody else on the work did.
+  - id: other_side
+    name: The other person's side
+    weight: 2
+    levels:
+      miss: >-
+        Never said what anybody else in the stories wanted or needed, such as the ones it was for, the one who gave
+        them the task, or the one who was waiting. Or said only that they were unclear, lazy or difficult.
+      thin: Said what at least one of them wanted or needed, but never what for.
+      solid: >-
+        Said for at least one story what somebody else needed and what for. For another story with other people in it
+        that was missing, or nothing they said shows how they know any of it.
+      strong: >-
+        Said what somebody else needed and what for in every story that had other people in it, and for at least one
+        said how they know it.
+  - id: result
+    name: How it ended
+    weight: 2
+    levels:
+      miss: No story had an end, even after being asked, or every end was only that it worked out or didn't.
+      thin: >-
+        At least one had an end that says what became of the work, of the thing they dropped, or of the people who
+        needed it, but fewer than half of the first tellings did.
+      solid: >-
+        At least half of the first tellings had such an end, but at least one left it out, or nothing they said shows
+        how they know for any of them.
+      strong: >-
+        Every first telling had such an end, and for at least one they said how they know, with a number, with where it
+        stands today, or with what somebody said or did later.
+  - id: reflection
+    name: What you took from it
+    weight: 2
+    levels:
+      miss: >-
+        Never named anything they do or see in another way now, or only a rule that fits every story, such as that
+        planning matters.
+      thin: Named at least one thing that they do or see in another way now, but no later occasion where they did.
+      solid: Named a later occasion where they did one such thing, but didn't say how that occasion went.
+      strong: Named a later occasion and said how it went, or named a later occasion for each of two such things.
+  - id: length
+    name: Length and order
+    weight: 1
+    levels:
+      miss: No first telling lasted between one minute and three and a half minutes.
+      thin: At least one did, but fewer than half.
+      solid: >-
+        At least half did, but at least one was shorter or longer, or in one they went back to add something from
+        before that the story needed.
+      strong: Every one did, and in none did they go back to add something from before that the story needed.
+  - id: follow_ups
+    name: Follow-up questions
+    weight: 2
+    levels:
+      miss: >-
+        No follow-up got an answer that counts. An answer counts if it answers the question with something new, such as a
+        fact, a reason or a step they would take, and fits with what they said before. Once at least one answer does, a
+        single plain "I don't know" or "I don't remember" in the whole interview counts too.
+      thin: At least one follow-up got an answer that counts, but fewer than half did.
+      solid: >-
+        At least half of the follow-ups got an answer that counts, but two or more didn't, or one didn't and there were
+        fewer than four in all.
+      strong: Every follow-up got an answer that counts, or there were at least four and every one but one did.

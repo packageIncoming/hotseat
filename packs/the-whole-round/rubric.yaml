@@ -1,0 +1,114 @@
+areas:
+  - id: on_question
+    name: Answering what was asked
+    weight: 2
+    levels:
+      miss: >-
+        No opening question got an answer that counts. For a question that asks for a story, that is one thing that really
+        happened and that fits what was asked. For the first question, it is one thing they study, build or work on now.
+        For the one about the team, it is one thing they would want to know about the people or the work.
+      thin: >-
+        At least one opening question they reached got an answer that counts, but fewer than half did. The rest got
+        something else, such as a general view, a habit, or a story about another subject.
+      solid: >-
+        At least half of the opening questions they reached got an answer that counts, but for at least one it was missing
+        or came only after the first telling.
+      strong: Every opening question they reached got an answer that counts in the first telling.
+  - id: specific
+    name: Being specific
+    weight: 3
+    levels:
+      miss: >-
+        Nothing they told had an exact detail in it, even after being asked. An exact detail is a number, a date or a
+        length of time, the name of what they were working on, or something a person said. What they would want to know
+        about a team hasn't happened, so that question doesn't count in this area.
+      thin: At least one exact detail came up, but fewer than half of the first tellings had two or more.
+      solid: At least half of the first tellings had two or more exact details, but not every one.
+      strong: Every first telling had two or more exact details.
+  - id: own_part
+    name: Your own part
+    weight: 3
+    levels:
+      miss: >-
+        No story had a step or a decision in it that was theirs alone, even after being asked who did it. Only the four
+        stories count in this area, not what they said about who they are or about the team.
+      thin: >-
+        At least one story did, but fewer than half of the first tellings. The rest said only we, or their part had to be
+        asked for.
+      solid: >-
+        At least half of the first tellings had a step or a decision that was theirs. At least one didn't, or it was never
+        said in any story what somebody else in it did.
+      strong: >-
+        Every first telling had a step or a decision that was theirs, and for at least one story they said what somebody
+        else in it did.
+  - id: other_side
+    name: The other person's side
+    weight: 2
+    levels:
+      miss: >-
+        Never said what any of the other people wanted or were trying to do, or only that they were wrong, lazy or
+        difficult. The other people are whoever was waiting at the deadline, whoever was stuck, and whoever wanted to be
+        done or would have taken the work as it was. Nobody else counts in this area. A story in which they say that there
+        was no such person is left out.
+      thin: >-
+        Said it for at least one of them, but for none of them why that person needed it, was stuck, or wanted to be done.
+      solid: >-
+        Said why for at least one of them. For another one it was missing, or nothing they said shows how they know any of
+        those reasons.
+      strong: Said why for each of them in the stories they reached, and for at least one how they know it.
+  - id: result
+    name: How it ended
+    weight: 2
+    levels:
+      miss: >-
+        No story had an end that counts, even after being asked. An end counts if it says what became of the work or the
+        people. That it worked out, or that it didn't, is not enough. Only the four stories count in this area, not
+        what they said about who they are or about the team.
+      thin: At least one story had an end that counts, but fewer than half of the first tellings did.
+      solid: >-
+        At least half of the first tellings had an end that counts. At least one didn't, or they never said for any story
+        how they know.
+      strong: >-
+        Every first telling had an end that counts, and for at least one story they said how they know, by a number, by
+        what is still being used, or by what somebody said or did afterwards.
+  - id: reflection
+    name: What you took from it
+    weight: 2
+    levels:
+      miss: >-
+        Never named anything out of a story that they see or do in another way now, or only a rule that fits every story,
+        such as starting earlier or asking more questions.
+      thin: >-
+        Named one thing out of a story that they see, do or would do in another way now, but no later occasion where they
+        did it.
+      solid: >-
+        For one story, named a later occasion where they went about it in another way, but not how that occasion went. What
+        they have already done for the next thing they have due is such an occasion, if it is something they hadn't done in
+        the story.
+      strong: Named such an occasion for two stories, or for one and said how that occasion went.
+  - id: length
+    name: Length and order
+    weight: 1
+    levels:
+      miss: >-
+        No first telling had a length that fits. For a story, that is between one minute and three and a half minutes. For
+        the first question, it is between half a minute and two minutes. What they would want to know about a team can
+        be said in one sentence, so that question doesn't count in this area.
+      thin: At least one first telling had a length that fits, but fewer than half did.
+      solid: >-
+        At least half had a length that fits. At least one didn't, or in at least one they had to go back for something
+        that belonged further up.
+      strong: Every one had a length that fits, and in none did they have to go back for something that belonged further up.
+  - id: follow_ups
+    name: Follow-up questions
+    weight: 2
+    levels:
+      miss: >-
+        No follow-up got an answer that counts. An answer counts if it answers the question with something new, such as a
+        fact, a reason or a step they would take, and fits with what they said before. Once at least one answer does, a
+        single plain "I don't know" or "I don't remember" in the whole interview counts too.
+      thin: At least one follow-up got an answer that counts, but fewer than half did.
+      solid: >-
+        At least half of the follow-ups got an answer that counts, but two or more didn't, or one didn't and there were
+        fewer than four in all.
+      strong: Every follow-up got an answer that counts, or there were at least four and every one but one did.

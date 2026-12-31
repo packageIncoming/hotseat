@@ -1,0 +1,43 @@
+title: What it is, and which part is yours
+target_minute: 10
+say: >-
+  Pick a project of yours, the one you know best, because we'll stay with it until the end. What is it, and what
+  did you do on it?
+answers:
+  - key: which_kind
+    about: Whether it has to be from a job
+    answer: No. Something for a class, for a club, for a friend or only for yourself is fine.
+  - key: not_code
+    about: Whether it has to be software
+    answer: No. Anything that took you more than a few days, where you know how it came together.
+  - key: no_project
+    about: What to do if they never had a project
+    answer: Then take the longest assignment you ever had, or something you built, fixed or organized.
+  - key: with_others
+    about: Whether a group project counts
+    answer: Yes. I'll mostly ask about your part of it.
+  - key: unfinished
+    about: Whether it has to be finished
+    answer: No. It counts as far as it got.
+  - key: how_technical
+    about: How much technical detail to give
+    answer: Enough that somebody who has never seen it can follow. I'll ask if I want more.
+  - key: secret
+    about: What to do if they aren't allowed to talk about some of it
+    answer: Leave out names and numbers that you can't share, and tell me the rest.
+check:
+  ask: Which part of it do you understand the least, and where does that part come from?
+  expect: >-
+    What the project is, who it is for, how long it took, how many people were on it, and at least one piece of it
+    that they did themselves. In the last answer, one part that they know less about than the rest, and whose it is
+    or where they got it, such as a teammate, a library, a course or a tutorial. A part of their own that they
+    never fully understood is an answer too. That they understand all of it is only one if they also say that
+    nothing in it came from anybody else.
+probes:
+  - If they say that they don't have a project, ask what they last worked on for more than a few days.
+  - If it is all we, ask what they themselves were busy with in a normal week of it.
+  - If they never say who it is for, ask who used it, or who was going to.
+  - >-
+    If they say what it does only in general words, ask them to take one thing it does and go through it from
+    the first step to the last.
+  - If they don't say how long it took or how many people were on it, ask that.

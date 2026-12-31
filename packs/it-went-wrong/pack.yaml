@@ -1,0 +1,31 @@
+title: It went wrong
+type: behavioral
+difficulty: medium
+minutes: 25
+statement: spoken
+pair: false
+pace: 1.5
+key_terms:
+  - pull request
+  - code review
+  - merge
+  - rollback
+  - backup
+  - staging
+  - off by one
+  - teaching assistant
+  - office hours
+  - problem set
+  - midterm
+  - capstone
+  - hackathon
+opening: >-
+  Hi, thanks for making the time. This takes twenty-five minutes, and there's nothing to code. My questions are about
+  things that really happened to you, at a job, in a class, in a club or on your own. If you want a moment to think
+  first, that's fine.
+closing: >-
+  That was my last question. Thanks for talking me through all of that. Your report will be ready in a minute.
+stages:
+  - failed
+  - hard_to_hear
+  - nobody_knew

@@ -4,8 +4,6 @@ say: >-
   So it's a tip jar. You add tips for people by name, and you can ask what anyone's total is.
   Everything is in cents. Go ahead whenever you're ready.
 statement: |
-  ## Tip jar
-
   Finish the `TipJar` class in `tip_jar.hpp`.
 
   - `add(who, cents)` records a tip for that person.

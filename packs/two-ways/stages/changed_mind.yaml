@@ -1,0 +1,24 @@
+title: Changing your mind
+target_minute: 15
+say: >-
+  Now the other way round. Tell me about a time when you were sure about something in your work, and somebody
+  got you to change your mind.
+answers:
+  - key: same_story
+    about: Whether they can use a story they already told
+    answer: I'd rather hear a new one. If it's the only one you have, go ahead.
+  - key: by_a_person
+    about: Whether it can be a test or a number that changed their mind, not a person
+    answer: Yes, that's fine. Tell me who showed it to you, or how you came across it.
+check:
+  ask: What's something you do differently today because somebody told you that you had it wrong?
+  expect: >-
+    One thing they were sure of, why they were sure, what was said or shown to them, and the point where they
+    gave it up. In the last answer, one thing they do in another way now, from this story or another one, and an
+    occasion where they did. That they listen more now, with no occasion, is not enough. Saying plainly that it
+    hasn't come up again is an honest answer, and it leaves the later occasion missing.
+probes:
+  - If they were never really sure to begin with, ask what they had already done or said because they believed it.
+  - If they only say that the other person had a good point, ask what the point was.
+  - If they changed their mind at once, ask what they said against it first.
+  - If they had to take something back or redo it, ask who they had to tell and how that went.

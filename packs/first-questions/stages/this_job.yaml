@@ -1,0 +1,31 @@
+title: Why this job
+target_minute: 10
+say: >-
+  Now the job you're after. Pick a real one, tell me what it is, and why you want that one.
+answers:
+  - key: not_applying
+    about: What to do if they aren't applying anywhere yet
+    answer: Then pick one you'd apply for if you saw it tomorrow.
+  - key: several
+    about: Which one to pick if they are applying for many
+    answer: The one you'd be happiest to get.
+  - key: no_name
+    about: Whether they have to name the company
+    answer: No. Tell me what they do and what the job is.
+  - key: pay
+    about: Whether pay is allowed as a reason
+    answer: Sure, that can be one of them. Give me another one too.
+check:
+  ask: Which part of a job like that do you think you'd like the least, and why?
+  expect: >-
+    What the job is, one reason with something in it that is about that company or that work, and how they know that it
+    is like that. A reason that would fit any other job just as well is not enough. In the last answer, a part of the
+    work itself, and why that part. That there isn't one is not enough, and neither is something every job has, such as
+    getting up early. Saying plainly that they don't know enough about the job yet is an honest answer, and it leaves
+    that part missing.
+probes:
+  - If they name only a kind of company, ask them to pick one job.
+  - If the reason would fit any job, such as the people or learning a lot, ask what this one has that the others don't.
+  - If they talk only about what the company does, ask what they themselves would be doing there all day.
+  - If they say what it's like there, or what the company cares about, ask where they got that from.
+  - If there's no name and no number in it, ask what they've read, seen or used of what that company makes.

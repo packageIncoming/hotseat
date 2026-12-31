@@ -1,0 +1,33 @@
+title: Not going to make it
+target_minute: 13.5
+say: >-
+  Now for something that happened. Tell me about a time when you had a deadline, and you weren't going to make it.
+answers:
+  - key: kind_of_deadline
+    about: Whether homework or a date they set themselves counts
+    answer: Yes. Anything with a date on it, if it mattered to somebody that it was late.
+  - key: how_long_ago
+    about: How long ago it can be
+    answer: As long as you still remember the details.
+  - key: made_it_after_all
+    about: Whether it counts if they made it in the end
+    answer: Yes, if for a while it really looked like you wouldn't.
+  - key: never_late
+    about: What to do if they have never missed a deadline
+    answer: Then take the one that was closest.
+  - key: nothing_due
+    about: What to say to the closing question if they have nothing due at the moment
+    answer: Then take the last thing you had due.
+check:
+  ask: What do you have due next, and what have you done so that it won't be late?
+  expect: >-
+    What was due and when, how they noticed that it wouldn't be ready and how much time was left then, who was
+    waiting for it and why, what that person was told and when, and what became of the work. In the last answer, one
+    real thing that is due, and one thing they have already done for it. That they plan better now, or will start
+    early, is not enough. That they have done nothing for it yet is an honest answer, and it leaves that part missing.
+probes:
+  - If they don't say when they knew, ask what the first sign was and how much time was left.
+  - If nobody else is in it, ask who was waiting for it, and what they needed it for.
+  - If they say that they let people know, ask what they wrote or said, and when. If they told nobody, ask how it got noticed.
+  - If it is all we, ask which part was theirs, and who had the rest.
+  - If it ends with the date going by, or with a long night, ask what was handed over in the end and what became of it.

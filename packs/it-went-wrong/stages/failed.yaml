@@ -1,0 +1,36 @@
+title: Something that failed
+target_minute: 8
+say: >-
+  Let's start with something that failed, at least partly because of you. It could be something you did, or
+  something you never got around to. What happened?
+answers:
+  - key: from_school
+    about: Whether it has to be from a job
+    answer: No. School, a club, a side project, anything you were really trying to get done.
+  - key: how_big
+    about: Whether it has to be a big failure
+    answer: No. Pick one that bothered you.
+  - key: how_old
+    about: Whether it has to be recent
+    answer: Any time is fine, if you still remember how it went.
+  - key: others_too
+    about: Whether it counts if other people had a part in it
+    answer: Sure, as long as some of it was you.
+  - key: never_failed
+    about: What to do if nothing of theirs ever failed
+    answer: Then take something that ended up a lot worse than you wanted.
+check:
+  ask: Think of the last thing you worked on. What did you do so that it wouldn't fail, and what made you think of that?
+  expect: >-
+    What they were trying to get done, what they did or left undone that had a part in it failing, when they knew that it
+    was failing and what they did then, what came of it, and who had been counting on it. In the last answer, what they
+    last worked on, one step they took so that it wouldn't fail, and where that step came from. That they plan better
+    now, with no step named, is not enough. That the step has nothing to do with an earlier failure is an honest answer,
+    and it leaves the later occasion missing.
+probes:
+  - If it's all we, ask which part of it was theirs. If it's all I, ask who else was working on it, and what they did.
+  - If the reason is only time, the tools or somebody else, ask what they had done by then, and what they hadn't.
+  - If the reason is one big word, such as planning or communication, ask for one day when that happened.
+  - If they don't say when they knew that it was failing, ask when that was and what they did that day.
+  - If it ends with it failing, ask what came of it, and how they know. If nobody else is in it by then, ask who had
+    been counting on it.

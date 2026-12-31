@@ -1,0 +1,34 @@
+title: Something hard to hear
+target_minute: 16
+say: >-
+  Next one. Tell me about a time when somebody told you something about your work, or about the way you work, that was
+  hard to hear.
+answers:
+  - key: who_said_it
+    about: Whether it has to come from a boss
+    answer: No. A teacher, a teammate, a customer, a friend who tried the thing you made.
+  - key: in_writing
+    about: Whether it counts if it was written and not said
+    answer: Yes. Tell me what it said.
+  - key: was_unfair
+    about: Whether it can be something they don't agree with
+    answer: It can. You don't have to agree with it.
+  - key: same_story
+    about: Whether they can use a story they already told
+    answer: Another one, if you have it. If you don't, stay with that one.
+  - key: never_heard_any
+    about: What to do if nobody ever told them anything like that
+    answer: Then take the comment or the grade that bothered you the most.
+check:
+  ask: When did you last ask somebody to tell you what's wrong with your work, and what did they say?
+  expect: >-
+    Who said it, what they said, as closely as the candidate remembers it, what that person had seen that made them say
+    it, what the candidate said back, and what they did about it afterwards, if anything. In the last answer, one time
+    when they asked, and what came back. That they're always open to feedback, with no time when they asked, is not
+    enough. That they have never asked anybody is an answer.
+probes:
+  - If they only say what kind of criticism it was, ask for the words, as closely as they remember them.
+  - If they say that they took it well, or badly, ask what they said back.
+  - If they don't say why the person said it, or only that it was unfair, ask what that person had seen, and how they know.
+  - If it ends with them being told, ask what they did about it, and what became of the work.
+  - Once the story is over, ask when the same thing came up again, and how it went that time.

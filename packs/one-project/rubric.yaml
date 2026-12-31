@@ -1,0 +1,94 @@
+areas:
+  - id: on_question
+    name: Answering what was asked
+    weight: 2
+    levels:
+      miss: >-
+        No opening question got an answer that counts. What counts for the first is a real project and what it is or
+        does. For the second, a decision in that project and at least two ways it could have gone. For the third, one
+        thing in it that went wrong or set them back. For the fourth, where it is now or how it ended.
+      thin: >-
+        At least one opening question they reached got an answer that counts, but fewer than half did. The others got
+        an opinion, what they would usually do, or something from another project.
+      solid: >-
+        At least half of the opening questions they reached got an answer that counts, but not every one of them in
+        the first telling.
+      strong: Every opening question they reached got an answer that counts in the first telling.
+  - id: specific
+    name: Being specific
+    weight: 3
+    levels:
+      miss: >-
+        Nothing they said had any of these four in it, even after being asked. A date or a length of time, a number
+        that isn't a time, the name of the project or of a part of it, or what a person said or a screen showed.
+      thin: At least one of the four came up, but fewer than half of the first tellings had two different ones.
+      solid: At least half of the first tellings had two different ones of the four, but not all of them did.
+      strong: Every first telling had at least two different ones of the four.
+  - id: own_part
+    name: Your own part
+    weight: 3
+    levels:
+      miss: Not one step or decision in the whole project was named as theirs, even after being asked what they did.
+      thin: >-
+        At least one was, but in fewer than half of the first tellings. The rest was all we, or it took a follow-up
+        to get it.
+      solid: >-
+        At least half of the first tellings had a step or a decision that was theirs. Not all of them did, or they
+        never said whether anything in the project came from somebody else.
+      strong: >-
+        Every first telling had a step or a decision that was theirs. At least once they also said what in the project
+        came from somebody else, such as a teammate, a library or a course, or that nothing did.
+  - id: result
+    name: How it ended
+    weight: 2
+    levels:
+      miss: >-
+        They never got past the first question, which doesn't count here, or none of the later ones got an end, even
+        after being asked. An end is what the decision led to, what became of the thing that went wrong, or what became
+        of the project. Only that it worked out is not an end.
+      thin: >-
+        At least one of the questions after the first got an end, but fewer than half of the first tellings to them
+        had one.
+      solid: >-
+        At least half of the first tellings after the first question had an end. Not all of them did, or nothing they
+        said shows how they know any of it.
+      strong: >-
+        Every first telling after the first question had an end, and for at least one they said how they know, with a
+        number, with something that can still be seen or used, or with what somebody said or did later.
+  - id: reflection
+    name: What you took from it
+    weight: 2
+    levels:
+      miss: >-
+        Named nothing about the project that they would do or see in another way now, or only a rule that fits every
+        project, such as that planning is important.
+      thin: >-
+        Named at least one thing that they would take out of it, or do or see in another way now, but no later
+        occasion where they did something in another way.
+      solid: >-
+        Named exactly one later occasion, in this project or in other work, where they did something in another way
+        because of what had happened, but not how that went.
+      strong: Named two or more such occasions, or one and how it went.
+  - id: length
+    name: Length and order
+    weight: 1
+    levels:
+      miss: Not one first telling took between one minute and three and a half minutes.
+      thin: At least one did, but fewer than half.
+      solid: >-
+        At least half did. Not all of them, or in one they had to go back for something from earlier that the listener
+        needed.
+      strong: All of them did, and in none did they have to go back for something from earlier that the listener needed.
+  - id: follow_ups
+    name: Follow-up questions
+    weight: 3
+    levels:
+      miss: >-
+        No follow-up got an answer that counts. An answer counts if it answers the question with something new, such as a
+        fact, a reason or a step they would take, and fits with what they said before. Once at least one answer does, a
+        single plain "I don't know" or "I don't remember" in the whole interview counts too.
+      thin: At least one follow-up got an answer that counts, but fewer than half did.
+      solid: >-
+        At least half of the follow-ups got an answer that counts, but two or more didn't, or one didn't and there were
+        fewer than four in all.
+      strong: Every follow-up got an answer that counts, or there were at least four and every one but one did.

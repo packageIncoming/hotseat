@@ -1,0 +1,24 @@
+title: Somebody with the last word
+target_minute: 29
+say: >-
+  Last one. Think of somebody who had the last word over you. A manager, a professor, a customer. Tell me about
+  a time when you thought they were making the wrong call.
+answers:
+  - key: said_nothing
+    about: Whether it counts if they never told that person
+    answer: Yes. Then tell me why you didn't.
+  - key: who_has_it
+    about: Who counts as having the last word
+    answer: Anybody who could decide it without you.
+check:
+  ask: What's something a person above you decided that you understand better today than you did then?
+  expect: >-
+    What the decision was, why they thought it was wrong, whether they said so, to whom and in what words, and
+    what they did once it was decided. In the last answer, one decision, this one or another, and what they found out
+    about it since, and how. That there is none counts if they say what has shown since that they were right.
+probes:
+  - If they say that they raised it, ask what they said and what came back.
+  - If they said nothing, ask what they thought would happen if they did.
+  - If they don't say why the other person wanted it that way, ask what that person knew that they didn't.
+  - If the decision stood, ask what they did the next day.
+  - If they got it changed, ask what did it in the end.

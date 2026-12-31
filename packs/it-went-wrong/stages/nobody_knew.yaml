@@ -1,0 +1,33 @@
+title: A mistake nobody had noticed
+target_minute: 24
+say: >-
+  Last one. Tell me about a time when you realized you'd made a mistake, and nobody else had noticed it yet.
+answers:
+  - key: how_small
+    about: Whether a small mistake is enough
+    answer: Yes, if it could have caused some trouble.
+  - key: told_nobody
+    about: Whether it counts if they never told anybody
+    answer: It counts. Tell me how it went.
+  - key: came_out_later
+    about: Whether it counts if somebody else found it in the end
+    answer: Yes, if you knew about it first.
+  - key: not_mine
+    about: Whether it can be a mistake that somebody else made
+    answer: No, I'd like to hear about one of yours.
+  - key: cant_think_of_one
+    about: What to do if they can't think of one
+    answer: Then take something you forgot to do, when you were the only one who knew.
+check:
+  ask: Of all the things you've finished lately, which one is most likely to still have a mistake in it, and why that one?
+  expect: >-
+    What the mistake was, how they found it, how long it had been there, who would have run into it, what they did next,
+    who they told or that they told nobody, and what became of it. In the last answer, one thing that they finished or
+    handed in, and a reason that has to do with how they made or checked it. That anything can have a mistake in it is
+    not enough. That they haven't finished anything lately is an answer.
+probes:
+  - If they don't say how they found it, ask what they were doing when they saw it, and how long it had been there.
+  - If they don't say what it did or could have done, ask who would have run into it, and how they know.
+  - If they fixed it and stop there, ask how they could tell that it was fixed, and after that who knows about it today.
+  - If they told somebody, ask what they said first, and what came back.
+  - Once the story is over, ask when they were in the same spot again, what they did that time, and how it went.

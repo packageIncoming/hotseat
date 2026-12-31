@@ -1,0 +1,36 @@
+title: Something you're glad about
+target_minute: 15
+say: >-
+  Let's go back to something you've done. Tell me about one thing you made or did that you're still glad about.
+answers:
+  - key: from_work
+    about: Whether it has to be from a job
+    answer: No. A class, a club, or something at home is fine.
+  - key: other_subject
+    about: Whether it has to be about this kind of work
+    answer: No. Anything you did yourself.
+  - key: too_small
+    about: Whether something small is enough
+    answer: Small is fine.
+  - key: not_finished
+    about: Whether it has to be finished, or to have worked
+    answer: No. Tell me how far it got.
+  - key: nothing
+    about: What to do if they can't think of anything
+    answer: Then take the last thing you finished.
+  - key: told_already
+    about: Whether they can use something they already talked about
+    answer: Yes, if there's more to tell about it.
+check:
+  ask: What's one thing you learned from doing something like that, and when did you use it again?
+  expect: >-
+    One thing they made or did, which piece of it was theirs, who else worked on it or that nobody did, what became of
+    it, and how they know. In the last answer, one thing they learned that can be named, and a later occasion where they
+    used it. That it taught them to work hard or not to give up is not enough. Saying plainly that they haven't needed it
+    since is an honest answer, and it leaves the later occasion missing.
+probes:
+  - If it's all we, ask which piece was theirs.
+  - If they never say whether anybody else worked on it, ask who else did, and what that person's piece was.
+  - If they stop where it was finished, ask what became of it after that.
+  - If they say what became of it, or that it went well, but not how they know, ask how they could tell.
+  - If there's no number and no date in it, ask how long it took them and what took the longest.

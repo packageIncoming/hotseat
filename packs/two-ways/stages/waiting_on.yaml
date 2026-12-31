@@ -1,0 +1,25 @@
+title: Waiting on somebody
+target_minute: 22
+say: >-
+  Next one. Tell me about a time when somebody you depended on wasn't getting their part done. What did you do?
+answers:
+  - key: who_counts
+    about: Whether it has to be somebody on their own team
+    answer: No. Anybody whose work you were waiting for.
+  - key: did_it_myself
+    about: Whether it counts if they ended up doing the work themselves
+    answer: Yes. Tell me how it came to that.
+check:
+  ask: And the last time somebody was waiting on you, how did they find out where you were with it?
+  expect: >-
+    What was missing and how they found out, what they said to the person and how long they waited before
+    saying it, what happened to the work, and what they know about why it wasn't getting done. In the last
+    answer, one occasion, with who was waiting, and what they told that person and when. That they always
+    keep people posted is not enough. That the person had to come and ask is an answer.
+probes:
+  - If they did the work themselves, ask whether the other person knew, and who told them.
+  - If they went to a manager or a teacher, ask what they had tried with the person before that.
+  - If they never say why the person was behind, ask what the reason was and how they know.
+  - If they say that they reached out or followed up, ask what they wrote or said.
+  - If they waited a long time, ask what they were waiting for.
+  - If it ends when the work is done, ask how things were between the two of them after that.

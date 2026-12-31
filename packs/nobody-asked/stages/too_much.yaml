@@ -1,0 +1,30 @@
+title: Too much to do
+target_minute: 26
+say: >-
+  Now think of a time when you had more to do than you had time for, and something had to go. How did that play out?
+answers:
+  - key: exams
+    about: Whether a stretch of exams and homework counts
+    answer: Yes. So does a job next to your classes.
+  - key: did_it_all
+    about: Whether it counts if they got everything done in the end
+    answer: I'm looking for a time when you didn't. It can be something small that never got done.
+  - key: not_my_choice
+    about: Whether it counts if somebody else said what had to go
+    answer: Yes. Tell me how it came to that.
+  - key: half_done
+    about: Whether it counts if the thing was done, but only halfway
+    answer: Yes. Tell me what was left out of it.
+check:
+  ask: What's on your list right now that you already know you won't get to? And who knows about that?
+  expect: >-
+    What was on the list and how much time there was, what went and what stayed, how that was decided, who was
+    waiting for the thing that went, how they found out, and what became of it. In the last answer, one thing that
+    won't get done and who knows. That nobody knows is an answer. That all of it will get done is one too, if they
+    say what is on the list. That they are always busy is not.
+probes:
+  - If they say only that they were busy or set priorities, ask what was on the list and how many days they had.
+  - If it just got dropped, or we dropped it, ask who decided that and what else could have gone instead.
+  - If they never say who was waiting for it, ask who that was and what they needed it for.
+  - If somebody was waiting for it, ask how that person found out and when.
+  - If they tell only what got done, ask what became of the thing that didn't.

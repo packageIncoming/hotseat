@@ -1,0 +1,34 @@
+title: Nobody could say what was wanted
+target_minute: 17
+say: >-
+  Next one. Think of a time when you had something to do, and nobody could tell you what exactly they wanted.
+  What did you do?
+answers:
+  - key: open_assignment
+    about: Whether an assignment for a class counts
+    answer: Yes, if you really didn't know what they were after.
+  - key: own_project
+    about: Whether it counts if it was their own project and they didn't know themselves what they wanted
+    answer: I'd rather have one with somebody else in it. If there isn't one, take that.
+  - key: cleared_up_later
+    about: Whether it counts if somebody did tell them later
+    answer: Yes. Tell me what you did until then.
+  - key: story_again
+    about: Whether they can use a story they already told
+    answer: Yes, if it's the best one you have. Then tell me the part I haven't heard.
+  - key: always_clear
+    about: What to do if they have always been told what was wanted
+    answer: Then take one where you had to ask more than once what was meant.
+check:
+  ask: What do you do first when you aren't sure what somebody wants from you? Take the last time that happened.
+  expect: >-
+    What they had been told and what was left open, what they took it to mean, what they did to find out, who
+    wanted it and what for, and how they knew that it was finished. In the last answer, one occasion and what they
+    did first on it. That they ask questions, with no occasion, is not enough. An occasion where they guessed is as
+    much of an answer as one where they asked.
+probes:
+  - If they say only that it was vague or unclear, ask what they had been told, in the words that were used.
+  - If they say that they clarified it or asked around, ask who they asked and what that person said.
+  - If they never say what it was for, ask what the person who wanted it was going to do with it and how they know.
+  - If it is all we, ask which decision was theirs and what the others worked on.
+  - If they don't say how they knew that it was finished, ask what made them stop and what they heard back.

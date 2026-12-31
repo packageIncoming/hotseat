@@ -7,3 +7,9 @@ keys.json
 sessions/
 /packs/*
 !/packs/warm-up/
+!/packs/first-questions/
+!/packs/it-went-wrong/
+!/packs/nobody-asked/
+!/packs/one-project/
+!/packs/the-whole-round/
+!/packs/two-ways/

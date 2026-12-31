@@ -10,8 +10,9 @@ const SECRETS: [string, RegExp][] = [
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
 ]
 
+// Real packs stay private. These are the ones that come with the app, the same list as in .gitignore.
 const PRIVATE_FILES =
-  /(^|\/)(\.env[^/]*|keys\.json|events\.jsonl|transcript\.md|report\.(md|json)|patterns\.json|leetcode(-problems)?\.json)$|^packs\/(?!warm-up\/)/
+  /(^|\/)(\.env[^/]*|keys\.json|events\.jsonl|transcript\.md|report\.(md|json)|patterns\.json|leetcode(-problems)?\.json)$|^packs\/(?!(warm-up|first-questions|it-went-wrong|nobody-asked|one-project|the-whole-round|two-ways)\/)/
 
 const problems: string[] = []
 for (const path of git('diff', '--cached', '--name-only', '--diff-filter=d', '-z').split('\0').filter(Boolean)) {

@@ -1,0 +1,28 @@
+title: The first weeks
+target_minute: 19
+say: >-
+  Last one. Say you get the job and you start on Monday. What would you be slow at in the first few weeks?
+answers:
+  - key: weakness
+    about: Whether this is the question about their biggest weakness
+    answer: No. Just what would take you longer there at first.
+  - key: unknown_work
+    about: What to do if they don't know what the work there looks like
+    answer: Go by what the listing says, or by what you've heard.
+  - key: never_worked
+    about: What to do if they've never started a job
+    answer: Then go by what you've done so far, and what you haven't.
+check:
+  ask: What have you done so far to get ready for a job like that?
+  expect: >-
+    One thing in that work that they would be slow at, what they have or haven't done so far that makes them say so, and
+    the first thing they would do about it, exact enough that somebody could see them do it. Something that is really a
+    strength, such as caring too much about details, is not an answer. In the last answer, one thing they have already
+    done, and what exactly it was. What they plan to do is not something they have done. Saying plainly that it's
+    nothing so far is an honest answer, and it leaves that part missing.
+probes:
+  - If they can't think of anything, or what they name is really a strength, ask which part of that job they've never done.
+  - If they name something that everybody is slow at in a new place, ask what would take them longer than the next person.
+  - If they don't say why they would be slow at it, ask how much of it they've done so far.
+  - If they don't say what they would do about it, ask what they would do first.
+  - If they would ask questions or read up on it, ask what their first question would be, or what they would open first.

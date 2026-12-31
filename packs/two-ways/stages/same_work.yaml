@@ -1,0 +1,31 @@
+title: The same work, two ways
+target_minute: 8
+say: >-
+  Let's start with a disagreement. Think of a time when you and somebody you worked with wanted to do the
+  same piece of work in two different ways. What happened?
+answers:
+  - key: from_school
+    about: Whether it has to be from a job
+    answer: No. A class, a club or a side project is fine, as long as you did real work with somebody.
+  - key: how_big
+    about: Whether a small disagreement is enough
+    answer: Small is fine, if you both cared about it.
+  - key: how_old
+    about: Whether it has to be recent
+    answer: Take the one you remember best.
+  - key: never_had_one
+    about: What to do if they never had a real disagreement
+    answer: Then take the closest thing you have, somebody who would have done it differently.
+check:
+  ask: If I called somebody who has disagreed with you, what would they tell me about it?
+  expect: >-
+    One real disagreement, with both ways of doing it, what they themselves did to get it settled, who or
+    what decided it, and what became of the work. In the last answer, what a real person, from this story or
+    another one, wanted and why, put in a way that person would agree with. That they would tell it the same way,
+    or would admit to being wrong, is not enough.
+probes:
+  - If they describe only the way they wanted, ask what was good about the other one.
+  - If they say that they talked it through, ask what they said first.
+  - If somebody else decided, ask what that person got to hear from them.
+  - If they got their way and stop there, ask what it cost to not do it the other way.
+  - If it is over but they never said what became of the work, ask what happened to it.

@@ -1,0 +1,88 @@
+areas:
+  - id: on_question
+    name: Answering what was asked
+    weight: 3
+    levels:
+      miss: >-
+        No opening question got an answer that fits. What fits is, for how they got into this work, one thing that
+        happened or that they tried. For the job, what it is and a reason with something in it that is about that company
+        or that work. For what they're glad about, one thing they made or did. For the first weeks, one thing in that work
+        they'd be slow at, because of something they have or haven't done so far.
+      thin: >-
+        At least one opening question they reached got an answer that fits, but fewer than half did. The others got
+        nothing, an opinion, a list, or something that anybody could say about any job.
+      solid: At least half of the opening questions they reached got one, but not every one in the first telling.
+      strong: Every opening question they reached got an answer that fits in the first telling.
+  - id: specific
+    name: Being specific
+    weight: 3
+    levels:
+      miss: >-
+        No answer had any of these, even after being asked. A number, a date or a length of time, the name of a thing, a
+        tool, a class or a place, something a person said or wrote. Two names count as two. What the job is and the name of
+        the company don't count, since they were asked for that.
+      thin: Some of those came up, but fewer than half of the first tellings had two or more.
+      solid: At least half of the first tellings had two or more of those, but not every one.
+      strong: Every first telling had two or more of those.
+  - id: own_part
+    name: Your own part
+    weight: 2
+    levels:
+      miss: >-
+        Two answers count here, how they got into this work and the thing they're glad about. In neither did they name a
+        step or a decision that was theirs alone, even after being asked.
+      thin: Named at least one, but not in the first telling of either. It came out only when asked.
+      solid: >-
+        Named one in the first telling of at least one of the two. In the other it was missing, or neither answer ever said
+        what somebody else did, or that nobody else had a part in it.
+      strong: >-
+        Named one in the first telling of both, or of the only one they reached, and in at least one of them said what
+        somebody else did, or that nobody else had a part in it.
+  - id: result
+    name: How it ended
+    weight: 1
+    levels:
+      miss: >-
+        Never said what became of the thing they're glad about, even after being asked, or only that it went well. Not
+        getting to that question counts as this too.
+      thin: Said what became of it, but not in the first telling. It came out only when asked.
+      solid: Said what became of it in the first telling, but nothing they said shows how they know.
+      strong: >-
+        Said what became of it in the first telling, and there or later said how they know, with a number, with something
+        they saw for themselves, or with what somebody said or did.
+  - id: reflection
+    name: What you took from it
+    weight: 2
+    levels:
+      miss: >-
+        Two things count here, something about this kind of work that isn't the way they had expected, and something they
+        learned from a thing they did. Named neither, or only something that is true of any work, such as that it takes
+        patience.
+      thin: >-
+        Named at least one of the two, but no occasion for either. An occasion is what they were doing when they noticed it,
+        or a later time when they used it.
+      solid: Named an occasion for one of the two, but not for the other.
+      strong: Named both, and an occasion for each.
+  - id: length
+    name: Length and order
+    weight: 2
+    levels:
+      miss: No first telling lasted between half a minute and two and a half minutes.
+      thin: At least one did, but fewer than half.
+      solid: >-
+        At least half did, but one or more were shorter or longer, or went back to add something from before that the
+        answer needed.
+      strong: Every one did, and none went back to add something from before that the answer needed.
+  - id: follow_ups
+    name: Follow-up questions
+    weight: 2
+    levels:
+      miss: >-
+        No follow-up got an answer that counts. An answer counts if it answers the question with something new, such as a
+        fact, a reason or a step they would take, and fits with what they said before. Once at least one answer does, a
+        single plain "I don't know" or "I don't remember" in the whole interview counts too.
+      thin: At least one follow-up got an answer that counts, but fewer than half did.
+      solid: >-
+        At least half of the follow-ups got an answer that counts, but two or more didn't, or one didn't and there were
+        fewer than four in all.
+      strong: Every follow-up got an answer that counts, or there were at least four and every one but one did.

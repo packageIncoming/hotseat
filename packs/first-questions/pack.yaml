@@ -1,0 +1,30 @@
+title: First questions
+type: behavioral
+difficulty: easy
+minutes: 20
+statement: spoken
+pair: false
+pace: 1.5
+key_terms:
+  - internship
+  - co-op
+  - capstone
+  - hackathon
+  - side project
+  - open source
+  - codebase
+  - GitHub
+  - Arduino
+  - Raspberry Pi
+  - Postgres
+  - Kubernetes
+opening: >-
+  Hi, thanks for making the time. This takes twenty minutes and it's just talking, no code. I have a few
+  questions about you and what you're looking for. Think for a moment whenever you need to.
+closing: >-
+  That's all from me. Thanks for talking with me. Your report will be there in a minute.
+stages:
+  - how_here
+  - this_job
+  - glad_about
+  - first_weeks

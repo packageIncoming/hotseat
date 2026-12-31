@@ -4,8 +4,6 @@ say: >-
   Okay, one change. A negative amount isn't ignored anymore. It's a refund, so it comes out of that
   person's total. A total can never go below zero.
 statement: |
-  ## Refunds
-
   The rule for amounts that aren't positive changes.
 
   - A negative amount passed to `add` is a refund. It comes out of that person's total.

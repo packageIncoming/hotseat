@@ -1,0 +1,34 @@
+title: Learning it in a hurry
+target_minute: 22
+say: >-
+  Next one. Tell me about something you had to learn fast, because you couldn't go on without it.
+answers:
+  - key: for_an_exam
+    about: Whether studying for an exam counts
+    answer: If there's nothing else, yes. I'd rather hear about something that you then had to use.
+  - key: how_fast
+    about: How fast it has to have been
+    answer: Hours, days or weeks, as long as it was less time than you wanted.
+  - key: same_project
+    about: Whether it can be from the same project as the story before
+    answer: Yes, if it's about something else that happened there.
+  - key: small_thing
+    about: Whether one tool or one small thing is enough
+    answer: Yes, if you were stuck without it.
+  - key: never_had_to
+    about: What to do if nothing comes to mind
+    answer: Then take the last time you had to work with something you'd never seen before.
+check:
+  ask: What did you have to learn most recently, and what do you still not get about it?
+  expect: >-
+    What it was, what they needed it for and by when, what they did first and what after that, how they found out
+    whether they had it right, and what became of the thing that was waiting for it. In the last answer, one thing
+    they learned, which can be the one from the story, and one piece of it that they can name and don't understand.
+    That there is always more to learn is not enough. That they can't think of anything is an honest answer, and it
+    leaves that piece missing.
+probes:
+  - If they say that they read up on it or watched some videos, ask what they looked at first and what they did with it.
+  - If somebody helped them, or it is all we, ask what they worked out themselves, and what came from somebody else.
+  - If they go from knowing nothing to knowing it, ask what they had wrong on the way.
+  - If they say that they got it, ask what they did to check.
+  - If they never say what they needed it for, ask what was waiting and by when. If they never say how that went, ask.

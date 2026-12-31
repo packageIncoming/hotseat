@@ -1,0 +1,39 @@
+title: The longest decision
+target_minute: 20
+say: >-
+  Think of everything that had to be decided on that project. What did you go back and forth on the longest? Take
+  me through it.
+answers:
+  - key: small_decision
+    about: Whether a small decision is enough
+    answer: Yes, as long as you really weren't sure.
+  - key: decided_for_me
+    about: What to do if everything was decided by somebody else
+    answer: Then take something inside your own part, where nobody told you how to do it.
+  - key: decided_together
+    about: Whether it can be a decision they made with others
+    answer: Yes. Tell me where you stood.
+  - key: what_kind
+    about: Whether it has to be a technical decision
+    answer: No. Any kind is fine.
+  - key: other_project
+    about: Whether they can take a decision from another project
+    answer: Let's stay with this one. Take whatever comes closest.
+check:
+  ask: What would have made you do it another way?
+  expect: >-
+    One decision inside this project, at least two ways it could have gone, what they looked at, tried or asked
+    before it was settled, who or what settled it, and what it led to later on. In the last answer, one thing about
+    the work, the people or the time that would have changed what they did, had it been different. That their way
+    was simply the best one is not enough. That nothing would have is only an answer if they say what ruled out the
+    rest.
+probes:
+  - >-
+    If they say that there was nothing to decide, ask what they did first on the project, and what else they
+    could have started with.
+  - >-
+    If they name only what they chose, ask what else was possible, and what they would have had with it that
+    they don't have now.
+  - If they say that it was simpler, faster or better, ask how they knew that at the time.
+  - If it was we who decided, or somebody else, ask what they themselves wanted, and who knew that.
+  - If they stop at the moment it was settled, ask where they noticed that decision later in the project.

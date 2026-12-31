@@ -1,0 +1,35 @@
+title: The whole round
+type: behavioral
+difficulty: medium
+minutes: 45
+statement: spoken
+pair: false
+pace: 1.5
+key_terms:
+  - pull request
+  - code review
+  - merge conflict
+  - unit test
+  - stand-up
+  - capstone
+  - hackathon
+  - problem set
+  - lab report
+  - office hours
+  - teaching assistant
+  - extension
+  - documentation
+  - internship
+opening: >-
+  Hi, thanks for coming. This takes about forty-five minutes, and it's all talking, no code. I'll start with you,
+  and then ask about things that happened at work, in a class, or anywhere else you got something done. It's fine
+  to think for a bit before you answer.
+closing: >-
+  That's all from me. Thanks for telling me all that. Your report will be ready in a minute.
+stages:
+  - about_you
+  - deadline
+  - learn_fast
+  - stuck
+  - not_finished
+  - before_yes

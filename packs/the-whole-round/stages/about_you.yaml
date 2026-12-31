@@ -1,0 +1,30 @@
+title: About you
+target_minute: 5
+say: >-
+  Let's start with you. I haven't read anything about you, so tell me who you are and what you spend your
+  time on these days.
+answers:
+  - key: how_far_back
+    about: How far back they should go
+    answer: Not far. Start with what you're doing now.
+  - key: how_long
+    about: How long it should be
+    answer: A minute or two is plenty.
+  - key: outside_work
+    about: Whether it has to be about work or studies
+    answer: Anything you put real hours into. Leave out whatever you'd rather keep to yourself.
+  - key: no_job_yet
+    about: What to say if they have never had a job
+    answer: Then tell me what you study, what you build, or where you help out.
+check:
+  ask: What's the last thing you worked on, and where did you leave it?
+  expect: >-
+    What they do now, with the name of at least one thing they study, build or work on, and which of it takes the
+    most time. In the last answer, one piece of work from the last days or weeks, and the state it is in, so what
+    is done and what isn't. The name of a class or a tool, with nothing about what they did there, is not enough.
+    That it is finished, or that they gave up on it, is an answer.
+probes:
+  - If they only say what they are like, such as curious or hard-working, ask what they did yesterday or the day before.
+  - If they go through everything since school, ask which of it takes up the most time now.
+  - If they name a class, a job or a project and nothing else, ask what they do there.
+  - If it is all we, ask which part of it they do themselves.

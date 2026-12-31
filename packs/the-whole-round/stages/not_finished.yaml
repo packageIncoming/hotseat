@@ -1,0 +1,30 @@
+title: Not finished yet
+target_minute: 39
+say: >-
+  One more story. Tell me about a time when the others were ready to call something finished, and you weren't.
+answers:
+  - key: gave_in
+    about: Whether it counts if they gave in
+    answer: Yes. Then tell me what you said, and what happened to it.
+  - key: worked_alone
+    about: What to do if they were working alone
+    answer: Then take somebody who was waiting for it, and would have taken it as it was.
+  - key: small_thing_left
+    about: Whether something small is enough
+    answer: Sure, if it bothered you.
+  - key: never_the_last
+    about: What to do if they were never the one who wanted to go on
+    answer: Then take something that went out with your name on it, and you weren't happy with it.
+check:
+  ask: What's something you did the quick way on purpose, and what came of it?
+  expect: >-
+    What the work was, what was still wrong with it, what they said to the others, why the others wanted to be done,
+    who did what was left, how much longer it took, and what became of it. In the last answer, one real thing they did
+    the quick way, and what happened to it since. That they never do that is not enough. That it went badly and that
+    nobody ever noticed are both answers.
+probes:
+  - If they say that they pushed for it or insisted, ask for the words, and what the others said to that.
+  - If the others only sound lazy or in a hurry, ask what they had waiting, and how they know.
+  - If it is all we, or the others drop out of the story, ask who did what was left, and what the rest did.
+  - If it ends when the work is done, ask how much longer it took, and what came of that.
+  - Once the story is told, ask when something like it last came up, what they did that time and how it went.

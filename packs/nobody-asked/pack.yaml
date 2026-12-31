@@ -1,0 +1,31 @@
+title: Nobody asked for it
+type: behavioral
+difficulty: hard
+minutes: 35
+statement: spoken
+pair: false
+pace: 1.5
+key_terms:
+  - capstone
+  - hackathon
+  - teaching assistant
+  - office hours
+  - pull request
+  - backlog
+  - README
+  - open source
+  - GitHub
+  - Discord server
+  - on call
+  - handover
+opening: >-
+  Hi, thanks for coming. This takes thirty five minutes, and you won't write any code. I have four
+  questions about things you've done, in a job, in a class, in a club or on your own. Take the time you
+  need to find something for each of them.
+closing: >-
+  Those were my questions. Thank you for coming in. Your report will be ready in a minute.
+stages:
+  - not_told
+  - not_clear
+  - too_much
+  - no_fun

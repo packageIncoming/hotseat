@@ -1,0 +1,31 @@
+title: Somebody who was stuck
+target_minute: 30.5
+say: >-
+  Now other people. Tell me about a time when somebody was stuck on something, and you tried to help.
+answers:
+  - key: who_counts
+    about: Who it can be
+    answer: Anybody who was trying to get something done. A classmate, somebody at work, a stranger online.
+  - key: nobody_asked
+    about: Whether it counts if the person didn't ask for help
+    answer: Yes. Tell me how you noticed.
+  - key: no_use
+    about: Whether it counts if the help was no use
+    answer: Yes, I'd like to hear that one too.
+  - key: never_helped
+    about: What to do if they have never helped anybody like that
+    answer: Then take the last time somebody asked you something that took more than a minute to answer.
+check:
+  ask: When were you last the one who was stuck, and what got you out of it?
+  expect: >-
+    Who it was, a role is enough, what that person was trying to do, where they were stuck and why, and how that was
+    found out. What the candidate said or did, and what the other person did. Whether that person could go on
+    afterwards, and how the candidate knows. In the last answer, one time when they were stuck themselves, on what,
+    and what or who got them out. That they usually search for it or ask somebody is not enough. That they are still
+    stuck is an answer.
+probes:
+  - If they start with the solution, ask how they found out where the person was stuck.
+  - If the person is only somebody who didn't get it, ask what they were trying to do, and what they had tried.
+  - If they say that they explained it or walked them through it, ask what they said first.
+  - If they did it for the person, ask what the person did in the meantime.
+  - If it ends when the problem is gone, ask how the person got on with the next one, and how they know.

@@ -1,0 +1,30 @@
+title: How you got here
+target_minute: 5
+say: >-
+  Let's start with you. What first got you into this kind of work? If you're still studying for it, that counts.
+answers:
+  - key: which_work
+    about: What is meant by this kind of work
+    answer: Whatever you're applying for.
+  - key: whole_resume
+    about: Whether they should go through their resume
+    answer: No need. Just how you got to this.
+  - key: how_long
+    about: How long an answer should be
+    answer: A minute or two is plenty. I'll ask if I want to know more.
+  - key: no_moment
+    about: What to say if there was no single moment
+    answer: Then take the first time you remember doing any of it.
+check:
+  ask: What's different about this kind of work from what you expected, and when did you notice?
+  expect: >-
+    One thing that happened and got them started, roughly when that was, and something they did on their own because of
+    it. In the last answer, one thing about the work that isn't the way they had thought, and what they were doing when
+    they noticed. That it's harder or more fun than expected, with nothing behind it, is not enough. Saying plainly that
+    it has been what they expected is an honest answer, and it leaves that part missing.
+probes:
+  - If they say that they were always interested in it, ask what the first thing was that they tried.
+  - If somebody else got them started, ask what they did on their own after that.
+  - If they go through everything they've done, ask which of those things made the difference.
+  - If there's no name and no date in it, ask what it was called or when that was.
+  - If it's all we, ask what they did in it themselves.

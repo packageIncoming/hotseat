@@ -1,0 +1,36 @@
+title: After it stopped being fun
+target_minute: 34
+say: >-
+  Last one. Tell me about something that you had to keep looking after, long after it had stopped being fun.
+answers:
+  - key: what_kind
+    about: What kind of thing it can be
+    answer: A program, a website, a club's money, a weekly shift. Anything that would have stopped without somebody.
+  - key: how_long
+    about: How long it has to have gone on
+    answer: Long enough that you were tired of it. A few weeks can be enough.
+  - key: still_mine
+    about: Whether they can take something that they still look after
+    answer: Yes. Then tell me how it stands today.
+  - key: gave_it_up
+    about: Whether it counts if they stopped, or gave it to somebody else
+    answer: Yes. Tell me how that came about.
+  - key: from_home
+    about: Whether it can be a pet, or somebody in the family
+    answer: I'd rather hear about something you worked on. A job around the house is fine.
+  - key: never_tired
+    about: What to do if they never had to look after anything for that long
+    answer: Then take the thing you've looked after the longest.
+check:
+  ask: These days, before you take something on, what do you do that you used to skip? How did that go the last time?
+  expect: >-
+    What it was, what there was to do and for how long, who needed it and what for, why they stayed with it or
+    why they stopped, and where it stands today. In the last answer, one thing that they do now and didn't do
+    before, one occasion where they did it, and how that went. That they think twice now, with no occasion, is not
+    enough. Saying plainly that nothing has changed is an honest answer, and it leaves the rest missing.
+probes:
+  - If they say that they maintained it or kept it going, ask what there was to do in a normal week, and for how long.
+  - If they never say why they kept at it, ask what would have happened if they had stopped.
+  - If they never say who needed it, ask who that was and what they used it for.
+  - If it is all we, or nobody else comes up, ask who was still working on it by then and which of them did what.
+  - If they don't say where it stands today, ask who looks after it now and when they last heard about it.
