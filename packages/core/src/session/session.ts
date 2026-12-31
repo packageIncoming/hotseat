@@ -555,7 +555,7 @@ class Session implements SessionControls {
       return this.#owed && !this.#deaf && !this.#running && this.#idleMs() >= Math.max(NO_WORD_MS, pause * (hasCode(this.#pack.meta.type) ? 4 : 3))
     // Soon, in case that was all, then again for someone who trailed off, and now and then for someone lost in thought.
     const soon = Math.max(4_000, pause / 3)
-    const after = [soon, Math.max(soon * 1.5, (pause * 2) / 3)][this.#wondered] ?? pause * 2 * (this.#wondered - 1)
+    const after = [soon, Math.max(soon * 1.5, (pause * 2) / 3)][this.#wondered] ?? Math.max(pause, soon) * 2 * (this.#wondered - 1)
     return this.#idleMs() >= after
   }
 
@@ -1432,6 +1432,7 @@ class Session implements SessionControls {
   }
 
   #giveUpWriting(why: string): void {
+    this.#writing?.abort.abort()
     this.#writing = null
     this.#tellBoth(NOT_TYPED)
     this.#problem(`The interviewer did not get to write its code. ${why}`)
