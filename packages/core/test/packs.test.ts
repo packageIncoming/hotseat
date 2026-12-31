@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { stringify } from 'yaml'
-import { blurbOf, checkReferences, createRunner, createShell, loadPack, loadPersonas, savePersona } from '../src/index.ts'
+import { blurbOf, checkReferences, createRunner, createShell, loadPack, loadPersonas, savePersona, tryCode } from '../src/index.ts'
 
 let root: string
 beforeAll(async () => void (root = await mkdtemp(join(tmpdir(), 'hotseat-packs-'))))
@@ -209,3 +209,5 @@ test('saving an interviewer never touches another one, and keeps what was set by
   const names = (await loadPersonas(folders)).filter((one) => one.own).map(({ persona }) => persona.name)
   expect(names.sort()).toEqual(['C# guru', 'C++ guru', 'Calm'])
 })
+
+test('Test everything finds nothing wrong with a C++ that works', () => tryCode(createShell(), AbortSignal.timeout(100_000)))
