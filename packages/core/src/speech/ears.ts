@@ -14,12 +14,13 @@ const MAX_TERM_CHARACTERS = 1000
 // The microphone sends 0.1 s pieces.
 const PIECE_MS = 100
 const SILENCE = new Uint8Array((MIC_RATE * 2 * PIECE_MS) / 1000)
-// While nobody talks, only the last 5 s are kept, enough to hold the start of a word not yet recognized.
+// While nobody talks, only the last 12 s are kept. A dead connection takes up to 10 s to be noticed, and
+// the start of a word can be from before that.
 // The limit while talking, or without a connection, is 5 minutes.
-const QUIET_PIECES = 50
+const QUIET_PIECES = 120
 const TALKING_PIECES = 3000
 // What was sent while a final was on its way isn't in it.
-const ON_ITS_WAY_PIECES = 5
+const ON_ITS_WAY_MS = 500
 // Missed audio is sent at 6 times real speed. ElevenLabs drops a session at about 8 times.
 const CATCH_UP_PIECES = 6
 
@@ -27,7 +28,6 @@ const CATCH_UP_PIECES = 6
 const FILL_AFTER_MS = 5000
 
 const ANSWER_MS = 10_000
-const FIRST_TRY_MS = 10_000
 // Shorter gaps than this are made up for before anybody notices.
 const QUIET_ABOUT_MS = 5000
 const SLOWEST_RETRY_MS = 5000
@@ -41,8 +41,8 @@ export function createEars(apiKey: string, host = API): Ears {
   return {
     start(keyTerms, events) {
       stop()
-      return new Promise((resolve, reject) => {
-        const session = listen(listenUrl(host, keyTerms), apiKey, events, resolve, reject)
+      return new Promise((resolve) => {
+        const session = listen(listenUrl(host, keyTerms), apiKey, events, resolve)
         hear = session.hear
         stop = session.stop
       })
@@ -54,20 +54,14 @@ export function createEars(apiKey: string, host = API): Ears {
   }
 }
 
-function listen(
-  url: string,
-  apiKey: string,
-  events: EarsEvents,
-  onStarted: () => void,
-  onNeverStarted: (error: Error) => void,
-) {
+// Never gives up by itself, since what they say in the meantime would be lost.
+function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () => void) {
   let link: Link
-  let started = false
   let over = false
 
   // Audio that hasn't become a final yet. The first `sent` pieces went out on the current connection.
   // A new connection knows nothing of the old one, so it gets all of them again.
-  const pieces: Uint8Array[] = []
+  const pieces: { pcm: Uint8Array; sentAt: number }[] = []
   let sent = 0
   let talking = false
 
@@ -93,17 +87,16 @@ function listen(
       case 'session_started':
         clearTimeout(answerTimer)
         readyAt = Date.now()
-        if (!started) {
-          started = true
-          onStarted()
-        }
+        onStarted()
         return send()
       case 'partial_transcript':
         talking = hasWords(message.text)
         return events.onPartial(talking ? message.text : '')
       case 'committed_transcript':
-        pieces.splice(0, sent - ON_ITS_WAY_PIECES)
-        sent = Math.min(sent, ON_ITS_WAY_PIECES)
+        while (sent > 0 && Date.now() - pieces[0]!.sentAt >= ON_ITS_WAY_MS) {
+          pieces.shift()
+          sent--
+        }
         talking = false
         // A cough can start a partial that ends as nothing, and nobody should wait for the rest of it.
         if (hasWords(message.text)) events.onFinal(message.text.trim())
@@ -127,13 +120,7 @@ function listen(
     clearTimeout(catchUpTimer)
     catchUpTimer = undefined
 
-    const trouble = now - troubleSince
-    if (!started && (!reason.retry || trouble >= FIRST_TRY_MS)) {
-      stop()
-      return onNeverStarted(new Error(reason.message))
-    }
-    // Once it has started it never gives up, since what they say in the meantime would be lost.
-    if (started && (!reason.retry || trouble >= QUIET_ABOUT_MS)) events.onTrouble(reason.message)
+    if (!reason.retry || now - troubleSince >= QUIET_ABOUT_MS) events.onTrouble(reason.message)
     retryTimer = setTimeout(open, reason.retry ? wait : REFUSED_RETRY_MS)
     wait = Math.min(wait * 2 || 500, SLOWEST_RETRY_MS)
   }
@@ -141,7 +128,9 @@ function listen(
   function send() {
     if (readyAt === null || catchUpTimer) return
     for (let i = 0; i < CATCH_UP_PIECES && sent < pieces.length; i++) {
-      const pcm = pieces[sent++]!
+      const piece = pieces[sent++]!
+      piece.sentAt = Date.now()
+      const { pcm } = piece
       link.send({
         message_type: 'input_audio_chunk',
         audio_base_64: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString('base64'),
@@ -166,7 +155,7 @@ function listen(
   function hear(pcm: Uint8Array) {
     if (over) return
     heardAt = Date.now()
-    pieces.push(pcm)
+    pieces.push({ pcm, sentAt: 0 })
     if (readyAt === null && pieces.length > TALKING_PIECES) pieces.shift()
     send()
   }

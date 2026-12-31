@@ -12,6 +12,7 @@ export type EarsEvents = {
 }
 
 export type Ears = {
+  // Done once it hears. However long that takes, it gets to hear all of it.
   start(keyTerms: string[], events: EarsEvents): Promise<void>
   hear(pcm: Uint8Array): void
   stop(): Promise<void>

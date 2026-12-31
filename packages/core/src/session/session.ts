@@ -625,23 +625,13 @@ class Session implements SessionControls {
 
   // ---- Listening
 
-  async #listen(): Promise<void> {
-    const events = {
-      onPartial: (text: string) => this.#hearing(text),
-      onFinal: (text: string) => this.#heard(text),
-      onTrouble: (message: string) =>
+  #listen(): Promise<void> {
+    return this.#ears.start(this.#pack.meta.key_terms, {
+      onPartial: (text) => this.#hearing(text),
+      onFinal: (text) => this.#heard(text),
+      onTrouble: (message) =>
         this.#problem(`The interviewer can't hear you right now. ${message} It keeps trying, and then it hears what it missed.`),
-    }
-    for (let waitMs = 1000; !this.#ended; waitMs = Math.min(waitMs * 2, 30_000)) {
-      try {
-        await this.#ears.start(this.#pack.meta.key_terms, events)
-        if (this.#ended) await this.#ears.stop()
-        return
-      } catch (error) {
-        this.#problem(`The interviewer can't hear you. ${messageOf(error)} It will keep trying.`)
-      }
-      await new Promise<void>((resolve) => this.#clock.after(waitMs, resolve))
-    }
+    })
   }
 
   #hearing(text: string): void {
