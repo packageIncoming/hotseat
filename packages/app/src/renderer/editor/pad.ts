@@ -68,7 +68,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
   const offers = new Map<string, Offer>()
   const offered = new Set<string>()
   let touchedAt = 0
-  let usedAt = Date.now()
+  let usedAt = performance.now()
   // The interviewer types, or did, where they can't see it. Nobody who is busy gets taken there.
   let unseen = false
   let composing = false
@@ -271,7 +271,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
         return
       }
       job.spot = track(file, place, [job.spot])
-      if (Date.now() - usedAt >= IDLE_MS) {
+      if (performance.now() - usedAt >= IDLE_MS) {
         show(file.path)
         code.revealPositionInCenterIfOutsideViewport(spotOf(job).getStartPosition())
       }
@@ -510,7 +510,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     job.waited = true
   }
   window.addEventListener('keydown', touched, true)
-  const used = () => (usedAt = Date.now())
+  const used = () => (usedAt = performance.now())
   const uses = ['keydown', 'pointerdown', 'wheel'] as const
   for (const kind of uses) window.addEventListener(kind, used, { capture: true, passive: true })
 

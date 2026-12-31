@@ -302,8 +302,9 @@ export function Whiteboard({ onDraw }: { onDraw(drawing: Drawing): void }) {
     else if (key === '-') act(() => zoomTo(view.zoom / 1.2))
     else if (key === '0') act(showAll)
     else if (TOOLS[Number(key) - 1]) act(() => choose(TOOLS[Number(key) - 1]!))
-    // Typing names what is picked. The letter itself lands in the field that opens.
-    else if (key.length === 1 && one) flushSync(() => name(one.id))
+    // Typing names what is picked. The letter itself lands in the field that opens, also when it takes
+    // more than one key, as é does.
+    else if ((key.length === 1 || key === 'Dead' || key === 'Process') && one) flushSync(() => name(one.id))
   }
 
   function enter() {
