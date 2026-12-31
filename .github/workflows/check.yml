@@ -1,0 +1,64 @@
+# Does what a new person does, on each kind of computer: install, check the compiler, start the app.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, node: 24 }
+          - { os: macos-latest, node: 24 }
+          - { os: macos-26-intel, node: 24 }
+          # The oldest Node that works.
+          - { os: ubuntu-latest, node: 22.18.0 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Set up WSL with g++
+        if: runner.os == 'Windows'
+        uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Ubuntu-26.04
+          additional-packages: g++
+
+      - name: Install
+        run: npm ci
+      - name: The install changed no file
+        run: git diff --exit-code
+      - name: Types
+        run: npm run check
+      - name: Tests
+        run: npm test
+      - name: Compiler and warm-up
+        run: npm run check-pack -- packs/warm-up
+      - name: Build
+        run: npm run build
+
+      # What the install guide says to do on Ubuntu.
+      - name: Let Electron use its sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+      - name: Start the app
+        if: runner.os != 'Linux'
+        run: node scripts/check-window.ts
+      - name: Start the app without a screen
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum node scripts/check-window.ts

@@ -1,14 +1,18 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { LANGUAGES, languagesOf, NO_COMPILER } from '../make/languages.ts'
+import type { PackMeta } from '../pack/schema.ts'
 import type { ExecOptions, ExecResult, Shell } from './types.ts'
 
 const OUTPUT_CAP = 200 * 1024
 const START_LIMIT_MS = 60_000
 
+// A line that starts with "$ " is a command to run. The window shows it with a button to copy it.
 const NO_WSL =
-  'WSL is not installed. Open PowerShell as administrator, run "wsl --install", restart the computer, then try again.'
+  "Code runs in WSL, which is Linux inside Windows, and that isn't set up on this computer. " +
+  'Open PowerShell as administrator, run this, restart the computer and try again.\n$ wsl --install'
 const NO_BASH =
-  'Your default WSL distribution has no bash. The one Docker Desktop installs is like that. ' +
-  'Run "wsl --list" to see what you have, then "wsl --set-default Ubuntu", or "wsl --install" if there is no Ubuntu.'
+  'The Linux that WSL uses by default has no bash. The one from Docker Desktop is like that. ' +
+  'Open PowerShell, run these two one after the other and try again.\n$ wsl --install -d Ubuntu\n$ wsl --set-default Ubuntu'
 
 export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 
@@ -18,6 +22,8 @@ export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 // The braces make bash read the whole script before it starts, which leaves the rest of stdin
 // for the command's input. After that stdin stays open: when it closes, because we cancelled or
 // the app died, the command and everything it started is killed.
+// The command closes fds 3 and 4 itself. As redirections on its bash they make bash 3.2, the one on
+// every Mac, free the same buffer twice and crash.
 function script(command: string, options: ExecOptions, inputSize: number): string {
   const limit = options.timeoutSeconds === undefined ? null : Math.ceil(options.timeoutSeconds)
   const env = Object.entries(options.env ?? {}).map(([name, value]) => `export ${name}=${quote(value)}`)
@@ -30,7 +36,7 @@ ${inputSize > 0 ? `in=$(mktemp) && head -c ${inputSize} <&3 > "$in"` : ''}
 ${env.join('\n')}
 ${options.cwd ? `cd ${quote(options.cwd)} 2>&1 || { echo hotseat-exit 1 >&4; exit; }` : ''}
 set -m
-bash -c ${quote(command)} < "$in" 2>&1 3<&- 4>&- &
+bash -c ${quote(`exec 3<&- 4>&-; ${command}`)} < "$in" 2>&1 &
 job=$!
 {
   began=$SECONDS
@@ -52,6 +58,12 @@ exit
 // wsl.exe prints its own errors as UTF-16 unless it is new enough to honor WSL_UTF8.
 function decode(bytes: Buffer): string {
   return bytes.toString(bytes.includes(0) ? 'utf16le' : 'utf8').trim().replace(/\s*\r?\n\s*/g, ' ')
+}
+
+// What WSL says when there is no Linux in it comes in the language of the computer, so it isn't read.
+function hasLinux(): boolean {
+  const { status, stdout } = spawnSync('wsl.exe', ['--list', '--quiet'], { windowsHide: true })
+  return status === 0 && decode(stdout) !== ''
 }
 
 function exec(command: string, options: ExecOptions): Promise<ExecResult> {
@@ -106,6 +118,7 @@ function exec(command: string, options: ExecOptions): Promise<ExecResult> {
         else if (code) resolve({ code: Number(code[1]), output, timedOut })
         else if (started()) reject(new Error(`${name} stopped before the command finished.`))
         else if (windows && said().includes('execvpe')) reject(new Error(NO_BASH))
+        else if (windows && !hasLinux()) reject(new Error(NO_WSL))
         else reject(new Error(`${name} could not start. ${said()}`.trim()))
       })
     }
@@ -138,21 +151,33 @@ export function createShell(): Shell {
   return { exec: (command, options = {}) => exec(command, options) }
 }
 
+// A Mac has a g++ before it has a compiler. That one only offers to install it.
 const CHECK = `
 command -v g++ > /dev/null || { echo no-compiler; exit; }
+[ "$(uname)" != Darwin ] || xcode-select -p > /dev/null 2>&1 || { echo no-compiler; exit; }
 dir=$(mktemp -d) && cd "$dir" && echo 'int main() {}' > a.cpp
 g++ -std=c++20 -fsanitize=address,undefined a.cpp -o a && ./a && echo works
 rm -rf "$dir"
 `
 
-export async function checkShell(shell: Shell): Promise<string[]> {
-  const install =
-    process.platform === 'darwin'
-      ? 'Run: xcode-select --install'
-      : `${process.platform === 'win32' ? 'Open your WSL terminal and run' : 'Run'}: sudo apt update && sudo apt install -y g++`
+// Only asks for what this pack is built and run with.
+export async function checkShell(shell: Shell, meta: PackMeta): Promise<string[]> {
+  const problems: string[] = []
+  for (const language of languagesOf(meta)) {
+    const { name, version } = LANGUAGES[language]
+    if (language === 'cpp') problems.push(...(await checkCompiler(shell)))
+    else if ((await shell.exec(version, { timeoutSeconds: 60 })).code !== 0) {
+      const where = process.platform === 'win32' ? ' in WSL' : ''
+      problems.push(`This interview is in ${name}, and ${version.split(' ')[0]} is missing or doesn't work${where}. Install it and try again.`)
+    }
+  }
+  return problems
+}
+
+async function checkCompiler(shell: Shell): Promise<string[]> {
   try {
     const { output, timedOut } = await shell.exec(CHECK, { timeoutSeconds: 60 })
-    if (output.includes('no-compiler')) return [`g++ is not installed. ${install}`]
+    if (output.includes('no-compiler')) return [NO_COMPILER]
     if (timedOut) return ['g++ took more than a minute to build an empty program.']
     if (!output.includes('works')) {
       return [`g++ is installed but cannot build and run an empty C++20 program with sanitizers on. It said: ${output.trim()}`]

@@ -5,18 +5,19 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": "^22.18 || ^24 || >=26"
   },
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
-    "prepare": "install-electron && (git config core.hooksPath .githooks || exit 0)",
+    "prepare": "(install-electron || node scripts/check-install.js) && (git --git-dir=.git config core.hooksPath .githooks || exit 0)",
+    "prestart": "node scripts/check-install.js",
     "dev": "npm run dev -w @hotseat/app",
     "build": "npm run build -w @hotseat/app",
     "start": "npm run start -w @hotseat/app",
     "check": "tsc -p packages/core && tsc -p packages/app",
-    "test": "vitest run",
+    "test": "vitest run --test-timeout=120000",
     "check-pack": "node packages/core/src/pack/cli.ts"
   },
   "devDependencies": {

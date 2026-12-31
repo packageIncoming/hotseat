@@ -13,7 +13,7 @@ const RUN_SECONDS = 30
 const SIGNALS: Record<number, string> = {
   4: 'illegal instruction',
   6: 'aborted',
-  7: 'bus error',
+  [process.platform === 'darwin' ? 10 : 7]: 'bus error',
   8: 'arithmetic error, such as dividing by zero',
   9: 'killed',
   11: 'segmentation fault',
@@ -32,7 +32,8 @@ export async function createRunner(pack: Pack, shell: Shell): Promise<Runner> {
   const { code, tests } = pack.meta
   if (!code) throw new Error('This pack has no code to run.')
   const hidden = await readTree(join(pack.dir, 'tests'))
-  const env = { CXXFLAGS: code.cxxflags ?? CXXFLAGS }
+  // MallocNanoZone stops a warning that programs built with the address sanitizer print on a Mac.
+  const env = { CXXFLAGS: code.cxxflags ?? CXXFLAGS, MallocNanoZone: '0' }
 
   const made = await shell.exec(
     'mkdir -p ~/.cache/hotseat && home=$(mktemp -d ~/.cache/hotseat/XXXXXXXX) && mkdir "$home/run" && echo "$home"',
