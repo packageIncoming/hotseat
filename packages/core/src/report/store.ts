@@ -48,15 +48,21 @@ export function openStore(dir: string): Store {
   }
 
   function append(id: string, event: SessionEvent): void {
+    writeOut(id, `${JSON.stringify(event)}\n`)
+    if (event.type === 'ended') writeReadable(id)
+  }
+
+  // With whatever couldn't be written before it.
+  function writeOut(id: string, line = ''): void {
     const file = join(folder(id), 'events.jsonl')
     const left = unwritten.get(file)
-    const text = `${left ?? ''}${JSON.stringify(event)}\n`
+    const text = (left ?? '') + line
+    if (!text) return
     unwritten.set(file, text)
     mkdirSync(dirname(file), { recursive: true })
     // Half a line can be at the end of it, from a full disk or from before a crash.
     addTo(file, left === '' || !existsSync(file) ? text : `\n${text}`)
     unwritten.set(file, '')
-    if (event.type === 'ended') writeReadable(id)
   }
 
   function events(id: string): SessionEvent[] {
@@ -129,6 +135,8 @@ export function openStore(dir: string): Store {
 
   function saveReport(id: string, graded: Report): void {
     if (report(id)) throw new Error('This session already has a report. A session is graded once.')
+    // Nothing more is added after this, so the end of the interview would be gone with the app.
+    writeOut(id)
     // They are there since the end of the interview, unless it crashed, and people write in them.
     if (!existsSync(join(folder(id), 'transcript.md'))) writeReadable(id)
     copy(join(folder(id), 'report.md'), reportMarkdown(graded))
