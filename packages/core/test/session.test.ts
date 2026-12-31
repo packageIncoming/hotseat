@@ -106,6 +106,7 @@ async function begin(options: {
   speaker?: () => string | Error
   background?: () => unknown
   targets?: Target[]
+  startAfter?: number
 }) {
   const clock = fakeClock()
   const events: SessionEvent[] = []
@@ -158,7 +159,7 @@ async function begin(options: {
     onUpdate: (update) => updates.push({ ...update, at: clock.now() }),
   })
   await session.start()
-  await clock.advance(10_000)
+  await clock.advance(options.startAfter ?? 10_000)
 
   return {
     session,
@@ -560,4 +561,49 @@ test('what they draw while they talk is known by name, and drawing keeps the int
   await s.clock.advance(20_000)
   expect(s.spoken().at(-1)).toBe('What if it is full?')
   expect(s.prompts.at(-1)).toContain('"Gate" -> "Spots"')
+})
+
+test('saying "done" again skips nothing they have not heard yet', async () => {
+  const s = await begin({ broken: true, speaker: () => 'done' })
+  s.ears.onFinal('okay I think that is it')
+  await s.clock.advance(20)
+  s.ears.onFinal('yeah I am done')
+  await s.clock.advance(8000)
+  expect(s.spoken().at(-1)).toBe('How fast is adding?')
+
+  // The first word of what is wrong is on its way, and they say it once more.
+  await s.say('constant time and that is it', ['done', 'say\nIt breaks with an empty book.'], 0)
+  await s.say('so I am done', ['done', 'say\nIt breaks with an empty book.'])
+  expect(s.spoken().at(-1)).toBe('It breaks with an empty book.')
+  expect(s.of('stage_done')).toEqual([])
+  await s.say('now it works', 'done')
+  expect(s.of('stage_done')).toHaveLength(1)
+  expect(s.spoken().filter((line) => line === 'How fast is adding?')).toHaveLength(1)
+})
+
+test('whoever starts to answer over the last words of a question is not asked again', async () => {
+  const stories = pack({ type: 'behavioral', statement: 'spoken', code: undefined, tests: undefined })
+  stories.stages[0]!.say = 'Tell me about a day when nothing at all went the way you had planned it.'
+  // Hello, the moment after it, and all but the last words of the question.
+  const over = ('Hello there.'.length + 'Tell me about a day when nothing at all went the way you'.length) * MS_PER_LETTER + 3000
+  const s = await begin({ pack: stories, startAfter: over })
+  s.ears.onPartial('okay so')
+  await s.say('okay so last spring we moved house')
+  await s.say('and the truck never came')
+  const asked = s.spoken().filter((line) => line.startsWith('Tell me about'))
+  expect(asked).toHaveLength(1)
+  expect(asked[0]!.length).toBeLessThan(stories.stages[0]!.say.length)
+})
+
+test('half a line of the interviewer is not in the code that gets graded', async () => {
+  const s = await begin({
+    pack: pack({ pair: true }),
+    background: () => ({ notes: [], path: 'book.hpp', first_line: 2, last_line: 1, replaces: '', text: '  void add(int id);' }),
+  })
+  s.type('// mine\n')
+  await s.say('can you put the signature in?', 'write\nSure, a signature for add.')
+  expect(s.updates.some((u) => u.type === 'typing')).toBe(true)
+  s.session.edit({ path: 'book.hpp', who: 'interviewer', startLine: 2, startColumn: 1, endLine: 2, endColumn: 1, text: '  void a' })
+  s.session.end()
+  expect(s.of('code').at(-1)!.text).toBe('// mine\nstruct Book {\n};\n')
 })

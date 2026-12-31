@@ -98,6 +98,8 @@ type Writing = {
   // On its way into the editor.
   typing: Typing | null
   since: number
+  // The file as it was before that.
+  before: Pick<CodeFile, 'lines' | 'authors'> | null
 }
 
 type Answer =
@@ -491,10 +493,11 @@ class Session implements SessionControls {
 
   // They say they're done. The stage's question is asked while the hidden cases run.
   #startCheck(asked = false): void {
+    // They haven't heard yet what the stage is, what ends it or what is wrong with it. That comes first.
+    if (this.#steps.length) return
     this.#question = null
     if (this.#check) {
-      this.#check.answered = true
-      this.#steps = this.#steps.filter((step) => step.kind !== 'line' || step.from !== 'check')
+      this.#check.answered = this.#checkAnswered = true
       return
     }
     if (!this.#stageOpen || this.#closing) return
@@ -611,6 +614,9 @@ class Session implements SessionControls {
       this.#recordUtterance(this.#utterance)
     }
     if (this.#partial) this.#recordCandidate(this.#partial, true)
+    // Half a line of the interviewer's would fail their hidden tests, and the rest of it comes too late now.
+    const { typing, before, since } = this.#writing ?? {}
+    if (typing && before && this.#lastTypedAt < since!) Object.assign(this.#files.get(typing.path)!, before)
     this.#stopWriting()
     this.#looking?.abort()
     this.#running?.abort()
@@ -775,7 +781,7 @@ class Session implements SessionControls {
       this.#remember(step.from === 'rest' ? '(It was only a noise, so you go on, word for word.)' : '(You say this next, word for word.)', 'say', heard)
       if (cut) this.#tellSpeaker('(They spoke over you there, so you stopped.)')
       // What they missed of an introduction still gets said, from the start of the broken sentence.
-      if (rest && (step.from === 'opening' || step.from === 'stage'))
+      if (rest && !this.#gotIt(step, heard, rest) && (step.from === 'opening' || step.from === 'stage'))
         this.#postpone({ ...step, text: step.text.trim().slice(startOfLastSentence(heard)) })
       else this.#finishLater({ heard, rest, cut })
       if (step.from === 'check') this.#ask(step.text, true)
@@ -784,6 +790,13 @@ class Session implements SessionControls {
       else if (step.from !== 'rest' || !this.#question?.endsStage) this.#askIfQuestion({ heard, rest, cut })
     }
     this.#release(utterance)
+  }
+
+  // People start on their answer over the last words of a question. Asked again, it would come at
+  // every pause in what they are telling. What a program has to do is only complete with every word.
+  #gotIt({ from }: Extract<Step, { kind: 'line' }>, heard: string, rest: string): boolean {
+    if (from === 'stage' && hasCode(this.#pack.meta.type)) return false
+    return rest.length < heard.length - startOfLastSentence(heard) && !/[.!?]\s/.test(rest)
   }
 
   // They said something. The model decides whether it was for the interviewer.
@@ -1112,7 +1125,7 @@ class Session implements SessionControls {
 
   #startWriting({ words }: Utterance): void {
     this.#stopWriting()
-    const writing: Writing = { abort: new AbortController(), promised: '', tries: 0, ready: null, typing: null, since: this.#clock.now() }
+    const writing: Writing = { abort: new AbortController(), promised: '', tries: 0, ready: null, typing: null, since: this.#clock.now(), before: null }
     this.#writing = writing
     this.#background(async () => {
       if (words.text) await words.finished
@@ -1153,6 +1166,8 @@ class Session implements SessionControls {
     writing.ready = null
     // They changed the file in the meantime, so the place it was meant for may have moved.
     if (textOf(this.#files.get(typing.path)!) !== basedOn) return this.#background(() => this.#compose(writing))
+    const { lines, authors } = this.#files.get(typing.path)!
+    writing.before = { lines: [...lines], authors: [...authors] }
     writing.typing = typing
     writing.since = now
     this.#update({ type: 'typing', typing })
