@@ -56,7 +56,7 @@ export type Kind = {
   name: string
   // How long one usually is.
   minutes: number
-  // Not two of these in a row, and none on the day before an interview.
+  // Not two of these in a row.
   heavy: boolean
   // How often interviews have one, for when nobody knows what is coming.
   common: number
@@ -75,8 +75,9 @@ export type Practised = {
   score: number | null
   // False for one that is still going, or was given up early. It ticks nothing off.
   counts: boolean
-  // A round of an onsite, which stands in the calendar as one thing.
-  round?: true
+  // A round of an onsite, which stands in the calendar as one thing. While the day goes on nobody
+  // knows yet whether it will be whole or counts as single rounds.
+  round?: 'going' | 'whole'
 }
 
 // Everything the planner goes by besides the plan itself.

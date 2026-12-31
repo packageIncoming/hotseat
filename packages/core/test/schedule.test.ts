@@ -36,13 +36,15 @@ test('the numbers asked for are spread over the days, within the minutes there a
   expect(add(empty, { counts: { coding: 4, behavioral: 4 } }).plan).toEqual(plan)
 })
 
-test('no two heavy ones in a row, and only something light on the day before', () => {
+test('no two heavy ones in a row, and a behavioral one or nothing on the day before', () => {
   const { plan } = add(empty, { counts: { coding: 5, behavioral: 5 } })
   const kinds = planned(plan).map(({ kind }) => kind)
   expect(kinds.some((kind, i) => kind === 'coding' && kinds[i + 1] === 'coding')).toBe(false)
   const full = planned(add(empty, { counts: { coding: 40, behavioral: 40 } }).plan)
   expect(full.filter(({ day }) => day === '2027-01-18').map(({ kind }) => kind)).toEqual(['behavioral'])
   expect(full.filter(({ day }) => day === '2027-01-19')).toEqual([])
+  const other = planned(add(empty, { counts: { leetcode: 40, technical: 40 } }).plan)
+  expect(other.filter(({ day }) => day === '2027-01-18')).toEqual([])
 })
 
 test('too many says how many fit', () => {
@@ -76,11 +78,17 @@ test('a missed day is spread over the days that are left', () => {
 
 test('a finished session ticks off the next of its kind, and nothing else moves', () => {
   const { plan } = add(empty, { counts: { coding: 3, behavioral: 3 } })
-  const next = planned(plan).find(({ kind, day }) => kind === 'behavioral' && day > TODAY)!
+  const due = planned(plan).find(({ kind, day }) => kind === 'behavioral' && day > TODAY)!
   const facts = factsOn(TODAY, [session('technical', TODAY), session('behavioral', TODAY, 6.7, '19:00')])
   const after = followPlan(plan, facts).plan
-  expect(after.items.filter(({ state }) => state === 'done')).toMatchObject([{ id: next.id, day: TODAY, sessionId: `behavioral-${TODAY}` }])
-  expect(planned(after).map(({ id, day }) => [id, day])).toEqual(planned(plan).filter(({ id }) => id !== next.id).map(({ id, day }) => [id, day]))
+  expect(after.items.filter(({ state }) => state === 'done')).toMatchObject([{ id: due.id, day: TODAY, sessionId: `behavioral-${TODAY}` }])
+  expect(planned(after).map(({ id, day }) => [id, day])).toEqual(planned(plan).filter(({ id }) => id !== due.id).map(({ id, day }) => [id, day]))
+  // Rounds of an onsite that was left halfway count once it is over, also when something was done after them.
+  const round = { ...session('coding', TODAY), counts: false, round: 'going' as const }
+  const later = session('behavioral', TODAY, 6.7, '19:00')
+  const evening = followPlan(plan, factsOn(TODAY, [round, later])).plan
+  const next = followPlan(evening, factsOn(addDays(TODAY, 1), [session('coding', TODAY), later])).plan
+  expect(next.items.filter(({ state }) => state === 'done').map(({ sessionId }) => sessionId).sort()).toEqual([later.id, round.id])
   // One from before the plan was made isn't practice for it.
   expect(followPlan(plan, factsOn(TODAY, [session('coding', '2027-01-03')])).plan).toEqual(plan)
 })
@@ -93,6 +101,7 @@ test('a moved one stays where it was put, and the others stay too', () => {
   expect(moved.items.find(({ id }) => id === one!.id)).toMatchObject({ day, kept: true })
   expect(planned(moved).filter(({ id }) => id !== one!.id)).toEqual(rest)
   expect(planned(followPlan(moved, factsOn(addDays(TODAY, 3))).plan).find(({ id }) => id === one!.id)!.day).toBe(day)
+  expect(() => changePlan(plan, { type: 'move', itemId: one!.id, day: '2027-01-19' }, factsOn())).toThrow('Final round')
 })
 
 test('two interviews share the days', () => {

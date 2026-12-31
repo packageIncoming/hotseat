@@ -33,7 +33,7 @@ export function kindsFrom(packs: { kind: string; minutes: number }[], leetcodeRe
       name: kindName(id),
       common: ABOUT[id]?.common ?? 1,
       minutes,
-      heavy: minutes >= HEAVY_MINUTES || (types.includes(id) && hasCode(id as PackMeta['type'])),
+      heavy: minutes >= HEAVY_MINUTES || id === 'leetcode' || (types.includes(id) && hasCode(id as PackMeta['type'])),
       ready: id === 'leetcode' ? leetcodeReady : lengths.length > 0,
     }
   })

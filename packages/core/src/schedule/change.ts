@@ -60,6 +60,8 @@ export function changePlan(before: Plan, change: Change, facts: Facts): ReturnTy
   } else if (change.type === 'move') {
     notPast(change.day)
     again = item().interviewId === null
+    const its = plan.interviews.find(({ id, date }) => id === item().interviewId && date > today)
+    if (its && change.day >= its.date) throw new Error(`This is practice for ${its.name}, so it has to be on a day before it.`)
     if (item().state === 'planned') Object.assign(item(), { day: change.day, kept: true, ...(again && { slot: change.day }) })
   } else if (change.type === 'skip') {
     again = item().interviewId === null
@@ -91,13 +93,12 @@ export function changePlan(before: Plan, change: Change, facts: Facts): ReturnTy
   return followPlan(plan, facts, again)
 }
 
-// What they moved or picked stays, but not on or after the day of the interview, and not more of a
-// kind than they ask for now.
-function letGo(plan: Plan, { id, date, counts }: Upcoming) {
+// What they moved or picked stays, but not more of a kind than they ask for now.
+function letGo(plan: Plan, { id, counts }: Upcoming) {
   const settled = plan.items.filter(({ interviewId, state, kept }) => interviewId === id && (kept || state !== 'planned') && state !== 'missed')
   for (const item of settled.toReversed()) {
     const asked = counts ? (counts[item.kind] ?? 0) : Infinity
     const have = settled.filter((one) => one.kind === item.kind && (one.kept || one.state !== 'planned')).length
-    if (item.state === 'planned' && (item.day >= date || have > asked)) item.kept = false
+    if (item.state === 'planned' && have > asked) item.kept = false
   }
 }

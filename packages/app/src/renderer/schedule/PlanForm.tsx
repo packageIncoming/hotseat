@@ -205,7 +205,7 @@ function Outcome({ counts, schedule, draft, onOwn, onFit }: OutcomeProps) {
   const longest = Math.max(...draft.minutes)
   const tooLong = schedule.kinds.filter(({ id, minutes }) => longest > 0 && minutes > longest && (draft.counts ? counts.some((one) => one.kind === id && one.out > 0) : draft.rounds.includes(id)))
   const eve = addDays(schedule.today, 1) === draft.date
-  const light = eve && <p>The day before an interview stays light, so there's room for one short, light thing at most.</p>
+  const light = eve && <p>The day before an interview stays light, so there's room for one short behavioral one at most.</p>
   if (all === 0) return draft.counts ? <p>Nothing yet.</p> : light || <p>There's no room before then. Give it more time on some days.</p>
   return (
     <>

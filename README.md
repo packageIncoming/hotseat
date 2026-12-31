@@ -180,7 +180,7 @@ With two weak points on the list you can switch on **They've read your scorecard
 
 Give **Calendar** the date of an interview, and it plans what to practice until then. Say how many of each kind you want, or only give the date and it picks the numbers from the days left, the time you have and your scores, and says why. You can change what it picked.
 
-What is due today is at the top of the first page, and a finished interview ticks itself off. A missed day is spread over the days that are left. Kinds that go badly come up more often, and the day before the interview stays light. You can skip anything, add your own, or move it to another day by dragging or with the keyboard.
+What is due today is at the top of the first page, and a finished interview ticks itself off. A missed day is spread over the days that are left. Kinds that go badly come up more often, and the day before the interview has a short behavioral one at most. You can skip anything, add your own, or move it to another day before the interview, by dragging or with the keyboard.
 
 Hotseat never reads or changes any other calendar.
 

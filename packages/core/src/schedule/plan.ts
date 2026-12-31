@@ -1,6 +1,8 @@
 import { addDays, daysTo, daysUntil, FURTHEST_DAYS, weekdayOf, type Day } from './days.ts'
 import type { Count, Item, Kind, Facts, Plan, Practised, Upcoming } from './types.ts'
 
+// The day before an interview is for a short one of these, or for nothing.
+const EVE_KIND = 'behavioral'
 const EVE_MINUTES = 45
 // The planner's own numbers leave the rest of the time free, so that a missed day still fits.
 const FILLS = 0.75
@@ -17,11 +19,15 @@ export function followPlan(before: Plan, facts: Facts, again = false): { plan: P
   const { today, kinds } = facts
   const plan = structuredClone(before)
   tickOff(plan, facts.sessions)
+  const dates = new Map<string | null, Day>(plan.interviews.filter(({ date }) => date > today).map(({ id, date }) => [id, date]))
   const moved = new Set<string | null>()
   for (const item of plan.items) {
+    const date = dates.get(item.interviewId)
     if (item.state === 'planned' && item.day < today) item.state = 'missed'
     // It was already that day somewhere else, or the clock was wrong.
     else if (item.state === 'missed' && item.day >= today) item.state = 'planned'
+    // Its interview is on an earlier day now.
+    else if (item.state === 'planned' && item.kept && date && item.day >= date) item.kept = false
     else continue
     moved.add(item.interviewId)
   }
@@ -30,7 +36,9 @@ export function followPlan(before: Plan, facts: Facts, again = false): { plan: P
   for (const interview of late) spreadAgain(plan, interview, today)
 
   const minutes = new Map(kinds.map((kind) => [kind.id, kind.minutes]))
-  const stale = plan.items.some((item) => item.state === 'planned' && !item.kept && item.minutes !== minutes.get(item.kind))
+  const stale = plan.items.some(
+    ({ state, kept, kind, day, ...item }) => state === 'planned' && !kept && (item.minutes !== minutes.get(kind) || (isEve(plan, day) && kind !== EVE_KIND)),
+  )
   const afresh = again || late.length > 0 || stale
   // What the planner put there itself is planned from scratch.
   if (afresh) plan.items = plan.items.filter(({ state, kept }) => state !== 'planned' || kept)
@@ -55,9 +63,12 @@ export function spreadAgain(plan: Plan, interview: Upcoming, today: Day) {
 }
 
 function tickOff(plan: Plan, sessions: Practised[]) {
-  const fresh = sessions.filter(({ at, counts }) => counts && Date.parse(at) > Date.parse(plan.seenUpTo))
+  const ticked = new Set(plan.items.map(({ sessionId }) => sessionId))
+  const fresh = sessions.filter(({ id, at, counts }) => counts && !ticked.has(id) && Date.parse(at) > Date.parse(plan.seenUpTo))
+  // Rounds of a day that goes on may still count, so nothing after them is closed off.
+  const open = Math.min(...sessions.filter(({ round }) => round === 'going').map(({ at }) => Date.parse(at)))
   for (const { id, kind, day, at, packId } of fresh.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
-    plan.seenUpTo = at
+    if (Date.parse(at) < open) plan.seenUpTo = at
     // The one for that day, or the next one, or else one that was due before.
     const far = (item: Item) => (item.day >= day ? `0${item.day}` : `1${item.day}`)
     const [item] = plan.items
@@ -80,12 +91,11 @@ const isEve = (plan: Plan, day: Day) => plan.interviews.some(({ date }) => date 
 function roomOn(plan: Plan, day: Day, there: Item[] = []) {
   if (plan.interviews.some(({ date }) => date === day)) return 0
   const minutes = plan.minutes[weekdayOf(day)]!
-  // One light thing on the day before, and nothing else.
   if (isEve(plan, day)) return there.length > 0 ? 0 : Math.min(minutes, EVE_MINUTES)
   return Math.max(0, minutes - sum(there))
 }
 
-const fits = (plan: Plan, kind: Kind, day: Day, space: number) => kind.minutes <= space && !(isEve(plan, day) && kind.heavy)
+const fits = (plan: Plan, kind: Kind, day: Day, space: number) => kind.minutes <= space && (!isEve(plan, day) || kind.id === EVE_KIND)
 
 // How many of each kind there are from `from` on when the person gave no numbers. Finishing, moving
 // or skipping one doesn't change it, and neither does anything planned for a later interview.
@@ -292,7 +302,7 @@ function weightOf(kind: Kind, rounds: string[], facts: Facts) {
 function whyThen({ kind: id, day, why }: Item, interview: Upcoming, facts: Facts): string {
   const kind = facts.kinds.find((one) => one.id === id)
   if (!kind) return why
-  return addDays(day, 1) === interview.date && !kind.heavy ? `Something light, the day before ${interview.name}` : whyOf(kind, interview, facts)
+  return addDays(day, 1) === interview.date && id === EVE_KIND ? `Something light, the day before ${interview.name}` : whyOf(kind, interview, facts)
 }
 
 function whyOf(kind: Kind, interview: Upcoming, facts: Facts): string {
