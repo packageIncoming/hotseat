@@ -108,6 +108,7 @@ function Whole({ card, scorecard, open, problem, busy, onAgain }: WholeProps) {
   const { rounds, missing = [], repeated, later } = scorecard
   const did = rounds.length + missing.length
   const left = card.rounds.length - did
+  const scored = rounds.filter(({ score }) => score !== null).length
   return (
     <>
       <div className="report-top">
@@ -125,11 +126,13 @@ function Whole({ card, scorecard, open, problem, busy, onAgain }: WholeProps) {
             <span>out of 10</span>
           </p>
         )}
-        <p className="muted">
-          {rounds.length === 1
-            ? `The score of the one round ${missing.length > 0 ? 'that could be graded' : 'you did'}.`
-            : `The average of the ${missing.length > 0 ? 'rounds that could be graded' : left > 0 ? 'rounds you did' : 'rounds'}. A longer round counts for more, by the minutes that were planned for it.`}
-        </p>
+        {scored > 0 && (
+          <p className="muted">
+            {scored === 1
+              ? `The score of the one round ${did === 1 ? 'you did' : 'that has one'}.`
+              : `The average of the ${scored < did ? 'rounds that have a score' : left > 0 ? 'rounds you did' : 'rounds'}. A longer round counts for more, by the minutes that were planned for it.`}
+          </p>
+        )}
         {!scorecard.scale && (
           <p className="muted">
             This is from before December 31, 2026, when grading was less strict. The scores count the levels as they would now, so they aren't the
