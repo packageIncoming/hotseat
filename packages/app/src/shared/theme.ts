@@ -30,7 +30,8 @@ export const isColor = (value: unknown): value is string => typeof value === 'st
 export function readTheme(text: string): Theme {
   let found: unknown
   try {
-    found = JSON.parse(text)
+    // Notepad can put a mark in front that JSON doesn't have.
+    found = JSON.parse(text.replace(/^\uFEFF/, ''))
   } catch {
     throw new Error("It isn't valid JSON.")
   }

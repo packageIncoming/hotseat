@@ -72,7 +72,7 @@ export function writePersona({ id, manner, ...settings }: Persona, before = ''):
 
 // Like "Grumpy staff engineer", from grumpy-staff-engineer.
 export function nameFrom(id: string): string {
-  const words = id.replace(/[-_\s]+/g, ' ').trim() || id
+  const words = id.replace(/[-_\s]+/g, ' ').trim() || id.trim() || 'Interviewer'
   return words[0]!.toUpperCase() + words.slice(1)
 }
 

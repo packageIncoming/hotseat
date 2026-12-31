@@ -14,6 +14,8 @@ const MOST_AT_ONCE = 100 * 1024 * 1024
 const MOST_FILES = 2_000
 const MOST_IN_FILE = 200 * 1024
 const MOST_TEXT = 5 * 1024 * 1024
+// On average. What is longer was packed by a program, and nobody can explain it from the screen.
+const MOST_ON_A_LINE = 500
 
 const TOO_LARGE = 'That is more code than an interview can use. Attach a folder with only the part you want to be asked about.'
 
@@ -151,7 +153,7 @@ async function walk(top: string): Promise<string[]> {
 }
 
 async function authors(inside: (args: string[]) => Promise<Buffer>): Promise<Record<string, string>> {
-  const log = await inside(['log', '--no-merges', '-n', '3000', '--relative', '--name-only', '--format=%x01%aN']).catch(() => '')
+  const log = await inside(['-c', 'core.quotePath=false', 'log', '--no-merges', '-n', '3000', '--relative', '--name-only', '--format=%x01%aN']).catch(() => '')
   const counts = new Map<string, Map<string, number>>()
   for (const commit of `${log}`.split('\x01').slice(1)) {
     const [who, ...paths] = commit.split('\n').filter(Boolean)
@@ -172,6 +174,7 @@ const GENERATED = /@generated|\bdo not edit\b|automatically generated|auto-gener
 function createSieve() {
   const files: Record<string, string> = {}
   const secrets: string[] = []
+  let tooLong = 0
   let total = 0
   return {
     // Before it is even read.
@@ -181,6 +184,7 @@ function createSieve() {
         secrets.push(path)
         return false
       }
+      if (size > MOST_IN_FILE) tooLong++
       return size > 0 && size <= MOST_IN_FILE
     },
     add(path: string, bytes: Buffer) {
@@ -192,14 +196,14 @@ function createSieve() {
         return
       }
       if (hasSecret(text)) return void secrets.push(path)
-      if (!text.trim() || GENERATED.test(text.slice(0, 600))) return
+      if (!text.trim() || GENERATED.test(text.slice(0, 600)) || text.length / text.split('\n').length > MOST_ON_A_LINE) return
       files[path] = text
       total += text.length
       if (total > MOST_TEXT || Object.keys(files).length > MOST_FILES) throw new Error(TOO_LARGE)
     },
     done(name: string, commit: string | null, by: Record<string, string>): Repo {
       const kept = Object.keys(files)
-      if (kept.length === 0) throw new Error(`There is no code in ${name} that can be read.${secrets.length ? ' What is there may hold secrets, so it was left out.' : ''}`)
+      if (kept.length === 0) throw new Error(`There is no code in ${name} that can be read.${secrets.length ? ' What is there may hold secrets, so it was left out.' : tooLong ? ` Files over ${MOST_IN_FILE / 1024} KB are left out.` : ''}`)
       return { name, commit, files, secrets, by: Object.fromEntries(kept.flatMap((path) => (by[path] ? [[path, by[path]]] : []))) }
     },
   }
