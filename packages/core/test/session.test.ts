@@ -228,10 +228,18 @@ test('it finishes a sentence that only a noise cut off', async () => {
   expect(s.spoken().at(-1)).toBe('After that comes the question of who gets what.')
 })
 
-test('a "yeah, okay" over a sentence gets it finished', async () => {
+test('a "yeah, okay" does not stop it, a "wait" does, and holds back the rest', async () => {
   const s = await begin({})
-  await s.say('how big does it get?', 'say\nIt depends on the size. After that comes the question of who gets what.', 3000)
+  const answer = 'It depends on the size. After that comes the question of who gets what.'
+  await s.say('how big does it get?', `say\n${answer}`, 2000)
   await s.say('yeah, okay', 'silent')
+  expect(s.spoken().at(-1)).toBe(answer)
+
+  await s.say('how big does it get?', `say\n${answer}`, 3000)
+  s.ears.onPartial('wait')
+  await s.clock.advance(200)
+  expect(s.spoken().at(-1)).toMatch(/^It depends on the size\. After/)
+  await s.say('wait', 'silent')
   expect(s.prompts.at(-1)).toContain('never heard the end of this: "After that comes the question of who gets what."')
   await s.say('so I start with a map', 'silent')
   expect(s.prompts.at(-1)).not.toContain('never heard the end')
@@ -676,6 +684,7 @@ test.each([true, false])('half a line of the interviewer is not in the code that
     theirs(9, 'dd(int id);\n')
     s.session.typed({ id: typing.id, got: 'all' })
   }
+  await s.clock.advance(1500)
   expect(s.of('code').at(-1)!.text).toBe(`// mine\n${gone ? '' : '  void add(int id);\n'}struct Book {\n};\n`)
   expect(s.of('ended')).toHaveLength(1)
 })

@@ -16,6 +16,8 @@ export type Outcome = { heard: string; rest: string; cut: boolean }
 type Options = {
   unprompted: boolean
   uninterruptible: boolean
+  // Somebody talks without a pause, so it doesn't wait for one.
+  keptOut: boolean
   // When the candidate stopped talking, if this answers them.
   answers: number | null
 }
@@ -160,7 +162,7 @@ export class Utterance {
 
   async #waitForQuiet(): Promise<void> {
     const { clock, talking } = this.#outside
-    while (!this.options.uninterruptible && !this.signal.aborted && talking())
+    while (!this.options.uninterruptible && !this.options.keptOut && !this.signal.aborted && talking())
       await new Promise<void>((resolve) => clock.after(HOLD_STEP_MS, resolve))
   }
 

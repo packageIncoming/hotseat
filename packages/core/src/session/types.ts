@@ -166,6 +166,7 @@ export type SessionControls = {
   drafting(): void
   // The screen has already changed the file, and reported that with `edit`.
   decide(about: { id: string; how: Decision; text: string }): void
+  // Waits a moment for their last words, and for the interviewer to finish a line it is typing.
   end(): void
   // Ends it too, when there is no window anymore to finish anything.
   leave(): void

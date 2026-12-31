@@ -34,8 +34,23 @@ const KEEP_SOUND_MS = 10_000
 // Until something else happens, or for this long, what is saved goes on the same entry of the record.
 const ENTRY_MS = 30_000
 // Speech recognition went quiet in the middle of an utterance and never finished it. It finishes
-// real words within 1.5 s of silence, so what is left is a noise it took for a word.
+// real words within 1.5 s of silence, so what is left is a noise it took for a word, or words that a
+// steady sound such as a fan keeps it from finishing.
 const LOST_WORDS_MS = 2_000
+const UNFINISHED_WORDS_MS = 3_000
+// Only said to show that they are listening, so the interviewer talks on.
+const LISTENING = /^((yeah|yes|yep|yup|ok|okay|right|sure|cool|nice|great|good|true|exactly|alright|got|it|gotcha|oh|ah|a?ha|u[hm]+|h?mm+|mhm|huh|makes|sense|i|see)([\s,.!-]+|$))+$/i
+// One word is enough to stop it.
+const STOPS = /^\W*(wait|stop|hold|hang|pause|sorry|excuse)\b/i
+const ASKS_TO_WAIT = /\b(wait|stop|pause|hold on|hang on|(one|a|just a) (sec|second|minute|moment))\b(?!.*\?)/i
+const WAITS_MS = 15_000
+// How long talk that never stops, such as a television, keeps it from saying hello, from saying or
+// deciding anything else, and from that when it was in the way not long ago. In a conversation it can
+// also be a long answer.
+const KEPT_OUT_MS = { hello: 3_000, inCode: 30_000, inTalk: 60_000, again: 8_000 }
+const NOT_LONG_AGO_MS = 180_000
+const LAST_WORDS_MS = 700
+const LONGEST_LAST_WORDS_MS = 3_000
 // This much typing after a question means they went back to work instead of answering.
 const BACK_TO_WORK_MS = 15_000
 // A question left hanging this long no longer keeps the interviewer quiet.
@@ -81,7 +96,6 @@ const MOST_LOOKED_UP = 1_000_000
 // Lines around a piece of their code that come with it, to make sense of it.
 const AROUND = 15
 const TYPING_LIMIT_MS = 120_000
-const LEAVE_MS = 500
 const REPEAT_PROBLEM_MS = 60_000
 // Characters of code that a request gets at most. Only what somebody pastes in is longer than that. What goes
 // along once stays cached, the rest is paid for each time.
@@ -123,7 +137,7 @@ type Step =
   | { kind: 'line'; text: string; from: 'opening' | 'stage' | 'check' | 'goodbye' | 'rest' }
   | { kind: 'stage'; index: number }
   | { kind: 'send_back'; how: 'tell' | 'nudge'; built: boolean; tryIt: string; detail: string }
-  | { kind: 'end'; why: 'finished' | 'time' }
+  | { kind: 'end'; why: 'finished' | 'time' | 'stopped' }
 
 // `again` is set on the one further question that an answer to the stage's last question may get.
 type Question = { text: string; askedAt: number; typedMs: number; endsStage: boolean; again: boolean }
@@ -213,6 +227,15 @@ class Session implements SessionControls {
   #question: Question | null = null
   // There is never more than one.
   #utterance: Utterance | null = null
+  // The start of the sentence they are in, when it was dealt with before it was finished.
+  #taken = ''
+  // Until when it holds back the rest of its line, because they asked it to.
+  #waitsUntil = 0
+  // Since when there is something to say or to decide, and when it last had to talk over somebody for that.
+  #pendingSince: number | null = null
+  #talkedOverAt = -Infinity
+  // Whether its own voice came back through the speakers before.
+  #hearsItself = false
   // What they talked over before it was all out, until they have been heard out.
   #brokenOff: string | null = null
   // The last two that made a sound.
@@ -442,7 +465,7 @@ class Session implements SessionControls {
     const typing = this.#typing
     if (typing?.id !== id) return
     this.#typing = null
-    if (this.#leaving) return this.leave()
+    if (this.#leaving) return
     const writing = this.#writing?.typing === typing ? this.#writing : null
     if (got === 'nothing' && writing) {
       writing.typing = null
@@ -474,12 +497,17 @@ class Session implements SessionControls {
     this.#snapshot()
   }
 
-  // Half of what the interviewer is typing wouldn't build, so there is a moment for the rest to go in.
+  // What they said right before it is still on its way, and half of what the interviewer is typing
+  // wouldn't build, so there is a moment for both.
   end(): void {
-    if (this.#leaving || !this.#typing) return this.leave()
+    if (this.#leaving || this.#ended) return this.leave()
     this.#leaving = true
     this.#stopWriting()
-    this.#clock.after(LEAVE_MS, () => this.leave())
+    this.#closing = true
+    this.#check = null
+    this.#pendingSince = null
+    this.#steps = [{ kind: 'end', why: 'stopped' }]
+    this.#utterance?.interrupt()
   }
 
   leave(): void {
@@ -494,10 +522,9 @@ class Session implements SessionControls {
     const now = this.#clock.now()
     const { minutes, pace } = this.#pack.meta
 
-    if (this.#partial && !this.#talking()) {
-      this.#partial = ''
-      this.#update({ type: 'hearing', text: '' })
-    }
+    if (this.#partial && !this.#talking()) this.#leaveUnfinished(now - this.#lastWordAt >= UNFINISHED_WORDS_MS)
+    if (!this.#waiting.length && !this.#steps.length && !this.#check?.answered) this.#pendingSince = null
+    else this.#pendingSince ??= now
     if (this.#question && !this.#question.endsStage) {
       const quietMs = now - Math.max(this.#question.askedAt, this.#lastHeardAt)
       if (quietMs >= STALE_QUESTION_MS * pace) this.#question = null
@@ -526,9 +553,12 @@ class Session implements SessionControls {
     this.#typeWhenQuiet()
     if (this.#utterance) return
     if (!this.#closing) {
-      if (this.#talking()) return
-      if (this.#waiting.length) return this.#background(() => this.#reply())
+      if (this.#talking() && !this.#keptOut()) return
+      // Hello comes before anything else.
+      if (this.#waiting.length && this.#aloud.length) return this.#background(() => this.#reply())
+      if (this.#steps.length && this.#clock.now() < this.#waitsUntil) return
     }
+    if (this.#steps[0]?.kind === 'end' && !this.#lastWordsAreIn()) return
     const step = this.#steps.shift()
     if (step?.kind === 'line') this.#background(() => this.#sayLine(step))
     else if (step?.kind === 'stage') this.#startStage(step.index)
@@ -539,12 +569,18 @@ class Session implements SessionControls {
       const room = this.#roomMs(!hasCode(this.#pack.meta.type))
       const now = this.#clock.now()
       if (this.#owed && this.#leftHanging()) this.#background(() => this.#reply(true))
-      else if (!this.#owed && now - this.#lastWordAt >= room && now - this.#lastSpokeAt >= BREATH_MS) this.#settle(this.#check)
+      else if (!this.#owed && (now - this.#lastWordAt >= room || this.#keptOut()) && now - this.#lastSpokeAt >= BREATH_MS) this.#settle(this.#check)
     }
     // They may well be talking right now.
     else if (this.#deaf) return
     else if (this.#leftHanging()) this.#background(() => this.#reply(true))
     else if (!this.#check) this.#maybeSpeakUp()
+  }
+
+  // What they said right before the end is still on its way from speech recognition.
+  #lastWordsAreIn(): boolean {
+    const ms = this.#pendingSince === null ? 0 : this.#clock.now() - this.#pendingSince
+    return ms >= LAST_WORDS_MS && ((!this.#partial && !(this.#leaving && this.#typing)) || ms >= LONGEST_LAST_WORDS_MS)
   }
 
   // In a conversation, and after the question that ends a stage, it is the interviewer's turn once
@@ -847,25 +883,29 @@ class Session implements SessionControls {
     this.#hasUnheard = sound !== null
   }
 
-  #hearing(text: string): void {
+  #hearing(whole: string): void {
     if (this.#ended) return
+    if (!whole.trim()) this.#taken = ''
+    const text = after(this.#taken, whole)
     this.#spoken = text.trim() ? hearMore(this.#spoken, this.#clock.now() - this.#startedAt, text) : []
     const words = this.#isEcho(text) ? '' : text.trim()
     if (words && !this.#partial) this.#learnPause()
     if (words) this.#lastHeardAt = this.#clock.now()
-    if (words && words !== this.#partial) this.#lastWordAt = this.#lastHeardAt
+    if (words && words !== this.#partial) this.#newWord()
     this.#partial = words
     this.#update({ type: 'hearing', text: words })
     this.#makeRoom(this.#partial, false)
   }
 
-  #heard(text: string): void {
+  #heard(whole: string): void {
     if (this.#ended) return
+    const text = after(this.#taken, whole)
+    this.#taken = ''
     const words = this.#isEcho(text, true) ? '' : text.trim()
     if (!words) this.#spoken = []
     if (words) {
       this.#lastHeardAt = this.#clock.now()
-      if (!this.#partial) this.#lastWordAt = this.#lastHeardAt
+      if (!this.#partial) this.#newWord()
     }
     this.#partial = ''
     this.#update({ type: 'hearing', text: '' })
@@ -873,6 +913,7 @@ class Session implements SessionControls {
       this.#steps = this.#steps.filter((step) => step.kind !== 'line' || step.from !== 'rest')
       this.#checkedOnThem = 0
       this.#makeRoom(words, true)
+      this.#waitsUntil = words.split(/\s+/).length <= 6 && ASKS_TO_WAIT.test(words) ? this.#clock.now() + WAITS_MS : 0
       this.#news++
       this.#recordCandidate(words, false)
       if (this.#hasUnheard) this.#keepUnheard()
@@ -881,6 +922,27 @@ class Session implements SessionControls {
       if (!this.#looking && unread >= (LONG_TALK_LOOK_MS[this.#pack.meta.type] ?? Infinity)) this.#look()
     }
     this.#pump()
+  }
+
+  // Words after a pause are somebody who cuts in, also while the interviewer talks over a television.
+  #newWord(): void {
+    const now = this.#clock.now()
+    if (this.#utterance && now - this.#lastWordAt >= BREATH_MS) this.#utterance.options.keptOut = false
+    this.#lastWordAt = now
+  }
+
+  // One or two words that cut the interviewer off were a noise, and it goes on. The rest of a sentence
+  // that is dealt with now can still come later.
+  #leaveUnfinished(long: boolean): void {
+    const words = this.#partial
+    if (words.split(/\s+/).length <= 2 && this.#steps.some((step) => step.kind === 'line' && step.from === 'rest')) {
+      this.#partial = ''
+      this.#update({ type: 'hearing', text: '' })
+    } else if (long) {
+      const taken = `${this.#taken} ${words}`.trim()
+      this.#heard(`${this.#taken} ${words}`)
+      this.#taken = taken
+    }
   }
 
   // Its own voice can come back through the speakers, most of all at the start of a line. That is a run
@@ -893,19 +955,24 @@ class Session implements SessionControls {
     if (!first || !last || !heard.length) return false
     const over = last.outcome !== null
     if (began < first.at || (over && began > this.#lastSpokeAt - this.#startedAt)) return false
+    // Whoever answers over its last words uses the same ones. Without speakers those are always theirs.
+    if (over && !this.#hearsItself) return false
     if (finished && heard.length < (over ? 3 : 2)) return false
     // The last word may have come through only in part. Another word there makes it theirs, as in "an
     // empty book crashes" to "what happens with an empty book?".
-    return ` ${this.#aloud.flatMap(({ words }) => wordsIn(words.text)).join(' ')}`.includes(` ${heard.join(' ')}`)
+    const own = ` ${this.#aloud.flatMap(({ words }) => wordsIn(words.text)).join(' ')}`.includes(` ${heard.join(' ')}`)
+    if (own && finished && !over) this.#hearsItself = true
+    return own
   }
 
-  // Stops talking when they talk. One word on its own is often just "yeah", or a noise that comes to
-  // nothing. Before the first sound it only holds the reply back, and the reply is worked out again
-  // if it turns out to be something they said.
+  // Stops talking when they talk. Most single words are a noise that comes to nothing. Before the first
+  // sound one only holds the reply back, and the reply is worked out again if it turns out to be
+  // something they said.
   #makeRoom(words: string, finished: boolean): void {
     const utterance = this.#utterance
-    if (!words || !utterance || utterance.options.uninterruptible) return
-    if (words.split(/\s+/).length < 2 && !(finished && utterance.audioAt === null)) return
+    if (!words || !utterance || utterance.options.uninterruptible || utterance.options.keptOut) return
+    const means = !LISTENING.test(words) && (words.split(/\s+/).length >= 2 || STOPS.test(words))
+    if (!means && !(finished && utterance.audioAt === null)) return
     // It came in on them, and they went on. That counts twice, so that they get more time from now on.
     if (this.#pause && utterance.audioAt !== null && this.#clock.now() - utterance.audioAt < CAME_IN_MS)
       this.#pauses = [...this.#pauses, this.#pause, this.#pause].slice(-PAUSES_KEPT)
@@ -916,9 +983,10 @@ class Session implements SessionControls {
   // ---- Speaking
 
   #begin({ unprompted = false, uninterruptible = false, answers = null as number | null } = {}): Utterance {
+    const keptOut = this.#keptOut()
     const utterance = new Utterance(
       `s${++this.#ids.said}`,
-      { unprompted, uninterruptible, answers },
+      { unprompted, uninterruptible, keptOut, answers },
       {
         mouth: this.#mouth,
         clock: this.#clock,
@@ -929,6 +997,7 @@ class Session implements SessionControls {
         onSound: () => {
           this.#aloud = [...this.#aloud.slice(-1), utterance]
           this.#setState('speaking')
+          if (keptOut && this.#clock.now() - this.#lastWordAt < BREATH_MS) this.#talkedOver()
         },
         talking: () => this.#talking(),
       },
@@ -966,6 +1035,7 @@ class Session implements SessionControls {
           }),
       })
       this.#lastSpokeAt = this.#clock.now()
+      this.#pendingSince = null
       this.#unanswered = []
       this.#owed = questionIn(outcome) !== undefined
       if (this.#owed && ASKS_FOR_A_NAME.test(outcome.heard)) for (const id of throughNameless(this.#board, this.#askedToName).boxes) this.#askedToName.add(id)
@@ -1045,6 +1115,7 @@ class Session implements SessionControls {
     }
 
     this.#brokenOff = null
+    if (!this.#steps.length) this.#pendingSince = null
     if (!quiet) this.#waiting.splice(0, lines.length)
     if (!quiet && !spoken) {
       this.#unanswered.push(...lines)
@@ -1103,8 +1174,24 @@ class Session implements SessionControls {
       const drawing = this.#pack.meta.type === 'design' && now - this.#lastTypedAt < TYPING_MS
       return this.#talking() || drawing || now - this.#lastWordAt < roomMs
     }
-    while (!signal.aborted && !this.#closing && goesOn())
+    while (!signal.aborted && !this.#closing && goesOn() && !this.#keptOut())
       await new Promise<void>((resolve) => this.#clock.after(HOLD_MS, resolve))
+  }
+
+  // Somebody talks on and on, and has kept it from what it has to do for too long.
+  #keptOut(): boolean {
+    if (this.#pendingSince === null) return false
+    const now = this.#clock.now()
+    const { hello, again, inCode, inTalk } = KEPT_OUT_MS
+    const patience = !this.#aloud.length ? hello : now - this.#talkedOverAt < NOT_LONG_AGO_MS ? again : hasCode(this.#pack.meta.type) ? inCode : inTalk
+    return now - this.#pendingSince >= patience
+  }
+
+  #talkedOver(): void {
+    const now = this.#clock.now()
+    if (this.#aloud.length === 1 || now - this.#talkedOverAt < NOT_LONG_AGO_MS)
+      this.#problem("Somebody talks without a pause, so the interviewer can't tell when you're done and may talk over you. If it's a TV or someone else in the room, turn it off or move away from it.")
+    this.#talkedOverAt = now
   }
 
   // Nobody asked, but this may be a moment to say something.
@@ -1546,7 +1633,7 @@ class Session implements SessionControls {
   #pauseMs = () => this.#persona.pause_seconds * this.#pack.meta.pace * 1000
   #gapMs = () => this.#persona.gap_seconds * this.#pack.meta.pace * 1000
   #changed = () => this.#seenNews !== this.#news
-  #talking = () => this.#partial !== '' && this.#clock.now() - this.#lastHeardAt < LOST_WORDS_MS
+  #talking = () => this.#partial !== '' && this.#clock.now() - this.#lastWordAt < LOST_WORDS_MS
   #texts = (): Files => Object.fromEntries([...this.#files].map(([path, file]) => [path, textOf(file)]))
   #idleMs = () =>
     this.#clock.now() - Math.max(this.#lastTypedAt, this.#lastHeardAt, this.#lastSpokeAt, this.#runEndedAt, this.#assistant?.answeredAt ?? 0)
@@ -1666,6 +1753,14 @@ class Session implements SessionControls {
 type WithoutAt<T> = T extends unknown ? Omit<T, 'at'> : never
 
 const wordsIn = (text: string) => text.toLowerCase().replace(/['’]/g, '').match(/[\p{L}\p{N}]+/gu) ?? []
+
+// What comes after a start that was dealt with. If it doesn't start like that any more, all of it.
+function after(start: string, text: string): string {
+  const words = text.trim().split(/\s+/)
+  const before = start ? start.split(/\s+/) : []
+  const same = before.every((word, i) => wordsIn(word).join() === wordsIn(words[i] ?? '').join())
+  return same && before.length ? words.slice(before.length).join(' ') : text
+}
 
 const startOfLastSentence = (text: string) => (/^.*[.!?]\s+/s.exec(text)?.[0].length ?? 0)
 

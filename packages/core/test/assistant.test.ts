@@ -118,7 +118,7 @@ test('the assistant only knows the files and the last run, and what they take fr
   // The second line is pasted from the answer, so it isn't theirs.
   session.edit({ path: 'book.hpp', who: 'you', startLine: 1, startColumn: 1, endLine: 1, endColumn: 1, text: 'int mine = 1;\nint spare = 2;\n' })
   await settle()
-  session.end()
+  session.leave()
 
   const code = events.findLast((e) => e.type === 'code')!
   expect(code.text.split('\n').map((line, i) => `${code.authors[i]} ${line.trim()}`).slice(0, 6)).toEqual([
