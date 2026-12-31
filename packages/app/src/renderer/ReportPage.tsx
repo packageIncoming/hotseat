@@ -109,6 +109,7 @@ export function ReportPage({ sessionId, onBack, onMake }: Props) {
 
 function Top({ report, named }: { report: Report; named: boolean }) {
   const chair = useChair(report.personaName)
+  const counted = report.areas.filter(({ level }) => level).length
   return (
     <div className="report-top">
       <p className="report-who lead">
@@ -125,6 +126,11 @@ function Top({ report, named }: { report: Report; named: boolean }) {
         <p className="report-score">
           <b>{report.score.toFixed(1)}</b>
           <span>out of 10</span>
+        </p>
+      )}
+      {report.score !== null && counted < report.areas.length && (
+        <p className="muted">
+          From {counted} of {report.areas.length} areas. The rest never came up, and that wasn't because of you.
         </p>
       )}
       {!report.scale && (

@@ -163,7 +163,7 @@ You can also [write one by hand](#add-an-interview-by-hand).
 
 ![A report: the score, the areas as a chart, quotes with their times and a Play button, and the one thing to fix](docs/images/report.png)
 
-You get a score out of 10. Each area has a level, with the words or code behind it. The report also has the hidden test results, the bugs and whether you caught them, what you should have asked, and one thing to fix next time.
+You get a score out of 10. It is strict: 5 is the middle, and 10 is somebody you'd hire on the spot. An answer that needed a hint or got lost in a long story isn't a strong one. What never came up because the app or your connection failed doesn't count. Each area has a level, with the words or code behind it. The report also has the hidden test results, the bugs and whether you caught them, what you should have asked, and one thing to fix next time.
 
 Both voices are recorded, so you can play any quote or the whole interview. An hour takes up to 20 MB. Delete a recording from its report, or turn recording off in Settings.
 
