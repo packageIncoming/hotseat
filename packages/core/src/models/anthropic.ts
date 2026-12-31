@@ -261,10 +261,13 @@ export async function tryAnthropicKey(apiKey: string): Promise<void> {
     })
 }
 
-// The last message differs on every call, so the part worth caching ends one message earlier.
+// The last message differs on every call, so the part worth caching ends one message earlier. What was cached
+// before is only looked for in the 20 before each mark, and more than that can come in between two calls.
+const MARKED = [2, 20, 38]
+
 function cached(messages: Prompt['messages']): Message[] {
   return messages.map(({ role, content, picture }, i) => {
-    const words = { type: 'text' as const, text: content, ...(i === messages.length - 2 && { cache_control: CACHE }) }
+    const words = { type: 'text' as const, text: content, ...(MARKED.includes(messages.length - i) && { cache_control: CACHE }) }
     if (!picture) return { role, content: [words] }
     return { role, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }, words] }
   })

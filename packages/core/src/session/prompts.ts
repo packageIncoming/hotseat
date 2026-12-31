@@ -17,6 +17,7 @@ import {
   TALKING_AT_THE_BOARD,
 } from './design.ts'
 import type { Kind } from './directive.ts'
+import { linesToSend } from './long-code.ts'
 import { linesIn } from '../repo/lines.ts'
 import { CODE_ON_SCREEN, NOTES_ON_OWN_CODE, NOTES_ON_PROJECTS, PIECE_BY_PIECE, RULES_FOR_PROJECTS, TALKING_ABOUT_PROJECTS } from './projects.ts'
 import type { Note } from './types.ts'
@@ -541,8 +542,14 @@ To add lines without replacing any, set last_line to first_line minus 1 and repl
 
 // ---- Shared
 
-export function describeFiles(files: ReadonlyMap<string, CodeFile>): string {
-  return [...files].map(([path, file]) => `### ${path}\n${numbered(file)}`).join('\n\n')
+// `about` is what was just said, for which parts to send of what is longer than `most` characters.
+export function describeFiles(files: ReadonlyMap<string, CodeFile>, most: number, about = ''): string {
+  const parts = linesToSend(files, most, about)
+  const heading = (path: string, { lines }: CodeFile) =>
+    parts.has(path)
+      ? `${path}, ${lines.length} lines, which is too long to send whole. Here is how it starts and ends, and what was worked on or talked about last. Don't say what is or isn't in the rest.`
+      : path
+  return [...files].map(([path, file]) => `### ${heading(path, file)}\n${numbered(file, parts.get(path))}`).join('\n\n')
 }
 
 function describeNotes(notes: Note[]): string {

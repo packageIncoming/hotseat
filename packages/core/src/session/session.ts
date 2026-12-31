@@ -27,6 +27,8 @@ const TICK_MS = 250
 const HOLD_MS = 100
 // A crash takes no more than this with it.
 const SAVE_MS = 2_000
+// Characters of a file. One of 40,000 is saved that often, and one ten times as long every 20 seconds.
+const SAVED_PER_MS = 20
 // Until something else happens, or for this long, what is saved goes on the same entry of the record.
 const ENTRY_MS = 30_000
 // Speech recognition went quiet in the middle of an utterance and never finished it. It finishes
@@ -61,10 +63,17 @@ const LONGEST_LOOK_RETRY_MS = 120_000
 const WRITE_LIMIT_MS = 60_000
 const WRITE_TRIES = 3
 const LOOK_UPS_IN_A_ROW = 2
+// Characters of their code. All of it stays in every request to the half that reads.
+const MOST_LOOKED_UP = 1_000_000
 // Lines around a piece of their code that come with it, to make sense of it.
 const AROUND = 15
 const TYPING_LIMIT_MS = 120_000
 const REPEAT_PROBLEM_MS = 60_000
+// Characters of code that a request gets at most. Only what somebody pastes in is longer than that. What goes
+// along once stays cached, the rest is paid for each time.
+const MOST_CODE = { once: 600_000, toTalk: 50_000, toRead: 100_000, toWrite: 200_000 }
+// Things said, by either of them, that say which part of it matters now.
+const LATELY = 10
 
 const TIME_LINE = "We're at time, so let's stop there. Thank you. Your report will be ready in a minute."
 const NO_ROOM_LINE = "There isn't enough time left for another part, so let's stop there. Thank you. Your report will be ready in a minute."
@@ -168,6 +177,7 @@ class Session implements SessionControls {
   #waiting: string[] = []
   // What they said since the interviewer last spoke that got nothing back.
   #unanswered: string[] = []
+  #lately: string[] = []
   // How often the model has been asked whether the silence after it means that they are finished.
   #wondered = 0
   #question: Question | null = null
@@ -204,7 +214,8 @@ class Session implements SessionControls {
   // Their own code: what is on the screen, and what the half that thinks has read of it.
   #onScreen: Lines | null = null
   #readLines: Lines[] = []
-  #saved = new Map<string, string>()
+  #lookedUp = 0
+  #saved = new Map<string, { text: string; at: number }>()
   #savedAt = 0
   #version = 0
   #running: AbortController | null = null
@@ -265,7 +276,7 @@ class Session implements SessionControls {
       const file = toFile(text, 'interviewer')
       this.#files.set(path, file)
       this.#given.set(path, textOf(file))
-      this.#saved.set(path, textOf(file))
+      this.#saved.set(path, { text: textOf(file), at: 0 })
     }
     if (parts.pack.meta.assistant)
       this.#assistant = new Assistant({
@@ -295,7 +306,7 @@ class Session implements SessionControls {
     this.#speakerHistory.push({ role: 'user', content: '(The interview begins.)' })
     this.#readerHistory.push({
       role: 'user',
-      content: this.#files.size ? `The files they were given:\n\n${prompts.describeFiles(this.#files)}` : this.#ownCode() ?? 'The interview begins.',
+      content: this.#files.size ? `The files they were given:\n\n${prompts.describeFiles(this.#files, MOST_CODE.once)}` : this.#ownCode() ?? 'The interview begins.',
     })
     this.#steps = [{ kind: 'line', text: meta.opening, from: 'opening' }, { kind: 'stage', index: 0 }]
     this.#background(() => this.#listen())
@@ -837,6 +848,7 @@ class Session implements SessionControls {
       this.#unanswered = []
       this.#brokenOff = null
       this.#readerBacklog.push(`Interviewer: "${outcome.heard}"`)
+      this.#lately = [...this.#lately, outcome.heard].slice(-LATELY)
     }
     return outcome
   }
@@ -1114,7 +1126,7 @@ class Session implements SessionControls {
       this.#lookAgain = true
       return
     }
-    this.#snapshot()
+    this.#snapshot(false)
     this.#lookAgain = false
     const quit = new AbortController()
     this.#looking = quit
@@ -1176,6 +1188,10 @@ class Session implements SessionControls {
     const files = this.#pack.own?.files
     if (!files || !asked?.length) return false
     const { text, seen } = lookUp(files, asked)
+    if ((this.#lookedUp += text.length) > MOST_LOOKED_UP) {
+      this.#readerBacklog.push('(There is no room to read more of their code. Go by what you have read.)')
+      return false
+    }
     this.#readLines.push(...seen)
     this.#readerBacklog.push(`(You looked in their code.\n\n${text})`)
     return true
@@ -1237,7 +1253,7 @@ class Session implements SessionControls {
     let wrong: string | null = null
     while (this.#writing === writing && writing.tries++ < WRITE_TRIES) {
       const before = this.#texts()
-      const ask = prompts.writeTurn(prompts.describeFiles(this.#files), writing.promised, wrong)
+      const ask = prompts.writeTurn(prompts.describeFiles(this.#files, MOST_CODE.toWrite, writing.promised), writing.promised, wrong)
       try {
         const edit = await this.#read(ask, LineEdit, WRITE_LIMIT_MS, writing.abort)
         const placed = placeEdit(edit, before[edit.path])
@@ -1311,7 +1327,7 @@ class Session implements SessionControls {
       brokenOff: this.#brokenOff,
       skipping: Boolean(this.#check?.skipped),
       letGo: this.#letGo.map(({ stage }) => stage),
-      code: changed.size ? prompts.describeFiles(changed) : null,
+      code: changed.size ? prompts.describeFiles(changed, MOST_CODE.toTalk, this.#lately.join('\n')) : null,
       board: this.#seenBoard(),
       boardChanges: changesIn(this.#spokenBoard, this.#board),
       onScreen: this.#onScreen && codeAt(this.#pack.own!.files, this.#onScreen),
@@ -1328,7 +1344,7 @@ class Session implements SessionControls {
 
   #changedCode(): string | null {
     const changed = this.#changedFiles()
-    if (changed.size) return `${prompts.describeFiles(changed)}\n\nAll other files are as they were given.`
+    if (changed.size) return `${prompts.describeFiles(changed, MOST_CODE.toRead, this.#lately.join('\n'))}\n\nAll other files are as they were given.`
     return this.#files.size ? 'Nothing has changed in the files they were given.' : null
   }
 
@@ -1400,17 +1416,19 @@ class Session implements SessionControls {
     })
   }
 
-  #snapshot(): void {
-    this.#save()
+  #snapshot(whole = true): void {
+    this.#save(whole)
     this.#snapshotBoard()
   }
 
-  #save(): void {
-    this.#savedAt = this.#clock.now()
+  // Now and then, a file that is very long waits for its turn, since saving all of it each time would fill the disk.
+  #save(whole = false): void {
+    const now = (this.#savedAt = this.#clock.now())
     for (const [path, file] of this.#files) {
       const text = textOf(file)
-      if (this.#saved.get(path) === text) continue
-      this.#saved.set(path, text)
+      const saved = this.#saved.get(path)
+      if (saved?.text === text || (!whole && saved && now - saved.at < text.length / SAVED_PER_MS)) continue
+      this.#saved.set(path, { text, at: now })
       this.#event({ type: 'code', id: this.#entry(path) ?? this.#newEntry(path, `c${++this.#ids.code}`), path, text, authors: [...file.authors] })
     }
     this.#saveBoard()
@@ -1452,6 +1470,7 @@ class Session implements SessionControls {
     this.#spoken = []
     this.#update({ type: 'said', id, who: 'you', text, at: this.#clock.now() - this.#startedAt })
     this.#readerBacklog.push(`Candidate: "${text}"`)
+    this.#lately = [...this.#lately, text].slice(-LATELY)
   }
 
   #setState(state: 'listening' | 'thinking' | 'speaking'): void {

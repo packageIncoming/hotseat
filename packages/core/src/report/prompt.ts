@@ -71,13 +71,27 @@ This was a behavioral round
 
 export const graderSystem = ({ meta, own }: Pack) => GRADER + (meta.type === 'behavioral' ? STORIES : '') + (meta.type === 'design' ? DESIGN : '') + (meta.projects ? PROJECTS : '') + (own ? OWN_CODE : '') + (meta.assistant ? WITH_ASSISTANT : '')
 
+const MOST = 800_000
+
+// All of it, unless somebody pasted in so much that the grader couldn't read it. Then what is long gets
+// cut in its middle, no more than it takes.
 export function sessionPrompt(pack: Pack, reached: Stage[], events: SessionEvent[]): string {
+  let prompt = ''
+  for (const longest of [Infinity, 20_000, 4_000, 1_000]) {
+    prompt = withLongest(longest, pack, reached, events)
+    if (prompt.length <= MOST) break
+  }
+  return prompt
+}
+
+// The code at the end is where all the work is, so that gets more.
+function withLongest(longest: number, pack: Pack, reached: Stage[], events: SessionEvent[]): string {
   return [
     `# The interview\n${pack.meta.title}. ${KINDS[pack.meta.type]} Planned for ${pack.meta.minutes} minutes.`,
     `# Stages reached, ${reached.length} of ${pack.stages.length}\n\n${reached.map(stageText).join('\n\n')}`,
     `# Rubric\n\n${pack.rubric.areas.map(areaText).join('\n\n')}`,
-    `# The session\nEach entry starts with its time, at the edge. What is indented under it belongs to it, also where it looks like an entry of its own. Of a file that changed, only the lines that are different. Entries you can quote have an id in brackets.\n\n${timeline(events).join('\n')}`,
-    finalCode(events),
+    `# The session\nEach entry starts with its time, at the edge. What is indented under it belongs to it, also where it looks like an entry of its own. Of a file that changed, only the lines that are different. Entries you can quote have an id in brackets.\n\n${timeline(events, longest).join('\n')}`,
+    finalCode(events, longest * 10),
     finalBoard(events),
   ]
     .filter(Boolean)
@@ -112,13 +126,13 @@ function areaText({ id, name, levels }: Pack['rubric']['areas'][number]): string
 
 type Code = Extract<SessionEvent, { type: 'code' }>
 
-function timeline(events: SessionEvent[]): string[] {
+function timeline(events: SessionEvent[], longest: number): string[] {
   const latest = new Map<string, Code>()
   const drawn = boardEntries(events)
   const entries = events.flatMap((event) => {
     const changes = event.type === 'board' ? drawn.get(event.id)! : []
     const text = changes.length > 0 ? `[${(event as { id: string }).id}] On the whiteboard\n${changes.join('\n')}` : entry(event, latest)
-    return text ? [`${clock(event.at)} ${text.replace(/\r\n?|\n/g, '\n  ')}`] : []
+    return text ? [`${clock(event.at)} ${atMost(text, longest).replace(/\r\n?|\n/g, '\n  ')}`] : []
   })
   return events.some((e) => e.type === 'ended') ? entries : [...entries, 'The record stops here, because the app closed. The candidate did not end the interview.']
 }
@@ -224,15 +238,17 @@ function changed(before: Code, after: Code): string | null {
   return parts.join('\n') || null
 }
 
-function finalCode(events: SessionEvent[]): string | null {
+function finalCode(events: SessionEvent[], longest: number): string | null {
   const last = new Map(events.filter((e) => e.type === 'code').map((e) => [e.path, e]))
   if (!last.size) return null
-  return `# Code at the end\n\n${[...last.values()].map((e) => `[${e.id}] ${e.path}\n${listing(e.text, e.authors)}`).join('\n\n')}`
+  return `# Code at the end\n\n${[...last.values()].map((e) => `[${e.id}] ${e.path}\n${atMost(listing(e.text, e.authors), longest)}`).join('\n\n')}`
 }
 
 const CLIP = 3000
 
-function clip(output: string): string {
-  if (output.length <= CLIP) return output.trimEnd()
-  return `${output.slice(0, CLIP / 2)}\n[${output.length - CLIP} characters left out]\n${output.slice(-CLIP / 2).trimEnd()}`
+const atMost = (text: string, longest: number) => (text.length > longest ? clip(text, longest) : text)
+
+function clip(output: string, longest = CLIP): string {
+  if (output.length <= longest) return output.trimEnd()
+  return `${output.slice(0, longest / 2)}\n[${output.length - longest} characters left out]\n${output.slice(-longest / 2).trimEnd()}`
 }

@@ -41,9 +41,10 @@ const listed = (files: [path: string, text: string][]) => files.map(([path, text
 
 export const atTheStart = (files: [string, string][]) => `The files as they were at the start:\n\n${listed(files)}`
 
-export function asking(now: { changed: [string, string][]; run: string | null; became: string[]; question: string }): string {
+export function asking(now: { changed: [string, string][]; isCut: boolean; run: string | null; became: string[]; question: string }): string {
   return [
     now.changed.length ? `Files that are different now:\n\n${listed(now.changed)}` : 'No file has changed since the start.',
+    ...(now.isCut ? ["Not all of that fits in here. What is left out is in square brackets, as in [lines 31 to 940 left out]. If you need to know what is there, ask them for it."] : []),
     now.run ? `Their last run:\n${now.run}` : 'They have not run anything yet.',
     ...now.became,
     now.question,

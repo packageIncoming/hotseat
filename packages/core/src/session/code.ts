@@ -1,3 +1,4 @@
+import { withGaps } from './long-code.ts'
 import type { Author, Authors, Edit } from './types.ts'
 
 export type CodeFile = {
@@ -7,7 +8,14 @@ export type CodeFile = {
   taken?: Map<string, Author>
   // Lines the assistant showed them, in case one is pasted in.
   offered?: ReadonlySet<string>
+  // By line, the number of the change that it is from. Below zero when it was pasted in with many others,
+  // and 0 when it was there from the start.
+  touched?: number[]
+  changes?: number
 }
+
+// More lines than this at once are pasted, not written.
+const PASTED = 200
 
 const solid = (text: string) => /\S/.test(text)
 
@@ -73,6 +81,10 @@ export function applyEdit(file: CodeFile, edit: Edit): void {
   }
   added[0] = head + added[0]!
   added[added.length - 1] += tail
+  file.changes = (file.changes ?? 0) + 1
+  const change = added.length > PASTED ? -file.changes : file.changes
+  const touched = file.touched ?? lines.map(() => 0)
+  file.touched = touched.slice(0, first).concat(added.map(() => change), touched.slice(last + 1))
   file.lines = lines.slice(0, first).concat(added, lines.slice(last + 1))
   file.authors = authors.slice(0, first).concat(owners, authors.slice(last + 1))
 }
@@ -82,6 +94,6 @@ const clamp = (n: number, low: number, high: number) => Math.min(Math.max(n, low
 const MARKS: Record<Author, string> = { you: ' ', interviewer: '*', assistant: 'a' }
 
 // The interviewer's lines, and the lines the pack came with, carry a star. The assistant's carry an a.
-export function numbered(file: CodeFile): string {
-  return file.lines.map((line, i) => `${i + 1}${MARKS[file.authors[i]!]}| ${line}`).join('\n')
+export function numbered({ lines, authors }: CodeFile, shown?: number[]): string {
+  return withGaps(lines, shown, (line, i) => `${i + 1}${MARKS[authors[i]!]}| ${line}`)
 }

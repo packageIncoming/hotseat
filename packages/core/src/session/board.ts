@@ -114,7 +114,9 @@ function same(before: Board, after: Board, id: string): boolean {
   return JSON.stringify(facts(before)) === JSON.stringify(facts(after))
 }
 
-const oneLine = (text: string) => text.trim().replace(/\s*\n\s*/g, ' / ').replaceAll('"', "'")
+// Something long that was pasted in doesn't go along with every request.
+const LONGEST_TEXT = 500
+const oneLine = (text: string) => text.trim().slice(0, LONGEST_TEXT).replace(/\s*\n\s*/g, ' / ').replaceAll('"', "'")
 const quoted = (text: string) => `"${oneLine(text)}"`
 
 // Two things with the same name are told apart by a number.

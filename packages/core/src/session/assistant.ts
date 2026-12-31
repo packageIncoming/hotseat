@@ -3,6 +3,7 @@ import type { RunResult } from '../run/types.ts'
 import { asDiff, ASSISTANT, asking, atTheStart, lines } from './assistant-prompts.ts'
 import { changesIn, isInTheWay, type Rewrite, shownIn } from './changes.ts'
 import { type CodeFile, textOf } from './code.ts'
+import { linesToSend, withGaps } from './long-code.ts'
 import { clip, describeRun } from './prompts.ts'
 import { steady } from './stream.ts'
 import type { Change, Clock, Decision, SessionUpdate } from './types.ts'
@@ -10,6 +11,9 @@ import { messageOf } from './utterance.ts'
 
 // It thinks before the first word, so it gets longer than whoever is talking.
 const STALL_MS = 90_000
+// Characters of code that go along with a question, and of a question itself.
+const MOST_CODE = 100_000
+const MOST_ASKED = 50_000
 
 type Parts = {
   models: Models
@@ -53,7 +57,7 @@ export class Assistant {
   }
 
   async ask(text: string): Promise<void> {
-    const question = text.trim()
+    const question = clip(text, MOST_ASKED)
     if (!question || this.#asking) return
     const { models, clock, files, onUpdate, onEvent, onSeen } = this.#parts
     const quit = (this.#asking = new AbortController())
@@ -134,9 +138,16 @@ export class Assistant {
   }
 
   #turn(question: string, became: string[]): string {
-    const now = [...this.#parts.files].map(([path, file]): [string, string] => [path, textOf(file)])
+    const changed = new Map([...this.#parts.files].filter(([path, file]) => this.#given.get(path) !== textOf(file)))
+    const parts = linesToSend(changed, MOST_CODE, question)
     const run = this.#parts.lastRun()
-    return asking({ changed: now.filter(([path, text]) => this.#given.get(path) !== text), run: run && describeRun(run), became, question })
+    return asking({
+      changed: [...changed].map(([path, { lines }]) => [path, withGaps(lines, parts.get(path), (line) => line)]),
+      isCut: parts.size > 0,
+      run: run && describeRun(run),
+      became,
+      question,
+    })
   }
 
   #became(): string[] {

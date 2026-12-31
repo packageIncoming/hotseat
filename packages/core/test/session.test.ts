@@ -640,3 +640,16 @@ test('half a line of the interviewer is not in the code that gets graded', async
   s.session.end()
   expect(s.of('code').at(-1)!.text).toBe('// mine\nstruct Book {\n};\n')
 })
+
+test('of a log they paste in, only the parts that matter go along with what they say', async () => {
+  const s = await begin({})
+  const paste = (line: number, lines: string[]) =>
+    s.session.edit({ path: 'book.hpp', who: 'you', startLine: line, startColumn: 1, endLine: line, endColumn: 1, text: `${lines.join('\n')}\n` })
+  paste(1, Array.from({ length: 250 }, (_, i) => `int mine${i};`))
+  paste(251, Array.from({ length: 9000 }, (_, i) => (i === 7000 ? 'at parse_header, 12 bytes' : `order ${i} accepted`)))
+  paste(4000, ['int typed;'])
+  await s.say('it stops somewhere in parse header')
+  const sent = s.prompts.at(-1)!
+  expect(sent.length).toBeLessThan(15_000)
+  for (const line of ['250 | int mine249;', '4000 | int typed;', '7252 | at parse_header, 12 bytes', '[lines 7263 to']) expect(sent).toContain(line)
+})
