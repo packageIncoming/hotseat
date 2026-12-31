@@ -54,7 +54,9 @@ export async function hearWhole(
 
   const last = words.findLastIndex(({ type }) => type === 'word')
   const broken = goesOn && last >= 0 && (words[last]!.end ?? 0) * 1000 > length - CUT_MS
-  const heard = broken ? Math.max(0, words[last]!.start! * 1000 - 100) : length
+  // A little before it, but nothing of the word in front of it.
+  const before = words.slice(0, Math.max(last, 0)).findLast(({ type }) => type === 'word')?.end ?? 0
+  const heard = broken ? Math.max(before, words[last]!.start! - 0.1) * 1000 : length
   const lines: Line[] = []
   for (const { text, type, start, end } of broken ? words.slice(0, last) : words) {
     let line = lines.at(-1)

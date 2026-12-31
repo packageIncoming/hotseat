@@ -169,7 +169,7 @@ function listen({ apiKey, host, keyTerms }: { apiKey: string; host: string; keyT
       const { lines, heard } = await hearWhole(apiKey, together(missed), { keyTerms, goesOn: true, within, host })
       if (over) return
       const ago = (ms: number) => performance.now() - missed[Math.min(Math.floor(ms / PIECE_MS), missed.length - 1)]!.heardAt
-      const done = new Set(missed.slice(0, Math.floor(heard / PIECE_MS)))
+      const done = new Set(missed.slice(0, Math.round(heard / PIECE_MS)))
       pieces = pieces.filter((piece) => !done.has(piece))
       if (lines.length) events.onLate(lines.map(({ text, until, spoken }) => ({ text, ago: ago(until), spoken: spoken.map(([at, letters]) => [ago(at), letters]) })))
     } catch {
