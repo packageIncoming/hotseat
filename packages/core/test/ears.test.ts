@@ -48,7 +48,7 @@ test('a dropped connection loses none of what was said, however long it takes to
   }
   await expect.poll(() => finals, { timeout: 3000 }).toEqual([said.join(' ')])
   expect(connections).toBe(2)
-  expect(troubles[0]).toContain('503')
+  expect(troubles[0]).toContain('on its side')
 
   await ears.stop()
   server.close()

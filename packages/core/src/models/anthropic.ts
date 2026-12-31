@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import Anthropic, { AnthropicError, APIConnectionError, APIConnectionTimeoutError, APIError, APIUserAbortError } from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import type { ZodType } from 'zod'
-import { whyUnreachable } from '../network.ts'
+import { turnedAway, whyUnreachable } from '../network.ts'
 import { DEFAULT_MODELS, type ModelChoice, type Models, PassingError, type Prompt, type Role } from './types.ts'
 
 type Message = Anthropic.Messages.MessageParam
@@ -291,8 +291,7 @@ function reason(error: APIError, model: string): string {
   if (error.type === 'overloaded_error') return 'Anthropic is overloaded right now. Wait a minute, then try again.'
   if (error.status === 413) return 'That was more than Anthropic takes at once. Try again with less.'
   if (isServers(error)) return 'Anthropic had a problem on its side. Try again in a minute.'
-  // Not from Anthropic itself, so what came back is a whole web page.
-  if (!error.apiMessage) return `Something between this computer and Anthropic turned the request away (error ${error.status}). A VPN, a proxy or wifi that wants you to sign in can do that.`
+  if (!error.apiMessage) return turnedAway('Anthropic', error.status)
   if (error.type === 'permission_error') return `Anthropic refused this API key for ${model}: ${error.apiMessage}`
   return `Anthropic rejected the request: ${error.apiMessage}`
 }

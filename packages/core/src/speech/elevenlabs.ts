@@ -1,5 +1,5 @@
 import WebSocket from 'ws'
-import { whyUnreachable } from '../network.ts'
+import { turnedAway, whyUnreachable } from '../network.ts'
 
 export const API = 'https://api.elevenlabs.io'
 
@@ -51,18 +51,19 @@ export function failure(code: string, detail: string): Failure {
 }
 
 export function httpFailure(status: number, body: string): Failure {
-  let detail: { code?: string; status?: string; message?: string } = {}
+  let answer: { detail?: { code?: string; status?: string; message?: string } } | null = null
   try {
-    detail = JSON.parse(body).detail ?? {}
+    answer = JSON.parse(body)
   } catch {
     // Not every refusal comes with a JSON body.
   }
-  const code = detail.code ?? detail.status
-  if (code) return failure(code, detail.message ?? '')
-  if (status === 401 || status === 403) return failure('auth', '')
+  const detail = answer?.detail
+  const code = detail?.code ?? detail?.status
+  if (code) return failure(code, detail?.message ?? '')
+  if (status === 401 || (status === 403 && answer)) return failure('auth', '')
   if (status === 402) return failure('payment_required', '')
-  const temporary = status === 408 || status === 429 || status >= 500
-  return { message: `ElevenLabs answered with error ${status}. Try again in a minute.`, retry: temporary }
+  if (status === 408 || status === 429 || (status >= 500 && status !== 511)) return failure('server', '')
+  return { message: answer ? `ElevenLabs answered with error ${status}. Try again in a minute.` : turnedAway('ElevenLabs', status), retry: false }
 }
 
 export type Link = {

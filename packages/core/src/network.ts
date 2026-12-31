@@ -1,3 +1,7 @@
+// For an answer that the service itself would never give, such as a whole web page.
+export const turnedAway = (service: string, status?: number) =>
+  `Something between this computer and ${service} turned the request away (error ${status}). A VPN, a proxy or wifi that wants you to sign in can do that.`
+
 // Why nothing got through. The code that says it can be several causes deep.
 export function whyUnreachable(service: string, error: unknown): string {
   let code = ''
