@@ -406,6 +406,14 @@ If there isn't, run `wsl --install -d Ubuntu`. Docker keeps working.
 - **This ElevenLabs account can't use the interviewer's voice.** The free plan can't. Move to the Starter plan.
 - **ElevenLabs wants its Speech to Text terms accepted first.** Sign in at elevenlabs.io, open Speech to Text and accept them.
 
+### It can't reach Anthropic or ElevenLabs, but the browser works
+
+- **Something on this network answers in its place.** On hotel or airport wifi, open any page in the browser and sign in there first. A company network or a virus scanner that reads along gets the same message, and so does a VPN sometimes. Try another network, such as your phone's.
+- **The date or time may be wrong.** Set both to automatic in your system's settings.
+- **It only says it can't reach them.** If your network needs a proxy, Hotseat can't go through it.
+
+When the connection drops in the middle of an interview, stay where you are. What you say is kept for five minutes and heard once it's back.
+
 ### It says an account is out of credit
 
 Buy more on the [Anthropic billing page](https://platform.claude.com/spending/billing), or on the subscription page at elevenlabs.io. An ElevenLabs key can also have its own credit limit, which runs out even when the account has credits left. An interview is saved as it goes. If the report couldn't be made, add credit and press **Grade it** under **Past sessions**.

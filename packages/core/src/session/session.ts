@@ -40,7 +40,9 @@ const LONG_TALK_LOOK_MS: Partial<Record<Pack['meta']['type'], number>> = { behav
 // Twice as long the second time, or a slow connection would never get an answer through.
 const MODEL_STALL_MS = 10_000
 const LOOK_LIMIT_MS = 120_000
+// Doubles each time up to the longest, because one that comes to nothing can be charged all the same.
 const LOOK_RETRY_MS = 15_000
+const LONGEST_LOOK_RETRY_MS = 120_000
 const WRITE_LIMIT_MS = 60_000
 const WRITE_TRIES = 3
 const LOOK_UPS_IN_A_ROW = 2
@@ -192,7 +194,7 @@ class Session implements SessionControls {
   #seenVersion = 0
   #looking: AbortController | null = null
   #lookAgain = false
-  #lookFailed = false
+  #failedLooks = 0
   #justLooked = false
   #lastLookAt = 0
   #nextLookAt = 0
@@ -941,18 +943,18 @@ class Session implements SessionControls {
         }
         this.#seenNews = seen.news
         this.#seenVersion = seen.version
-        this.#lookFailed = false
+        this.#failedLooks = 0
       } catch (error) {
         if (!quit.signal.aborted) {
-          this.#nextLookAt = this.#clock.now() + LOOK_RETRY_MS
+          this.#nextLookAt = this.#clock.now() + Math.min(LOOK_RETRY_MS * 2 ** this.#failedLooks, LONGEST_LOOK_RETRY_MS)
           // Said once, not on every retry.
-          if (!this.#lookFailed) this.#problem(`The model that follows your work is not answering. It will be tried again. ${messageOf(error)}`)
-          this.#lookFailed = true
+          if (!this.#failedLooks) this.#problem(`The model that follows your work is not answering. It will be tried again. ${messageOf(error)}`)
+          this.#failedLooks++
         }
       }
       this.#looking = null
       this.#lastLookAt = this.#clock.now()
-      if (this.#lookAgain && this.#changed() && !this.#lookFailed) this.#look()
+      if (this.#lookAgain && this.#changed() && !this.#failedLooks) this.#look()
       else this.#justLooked = true
     })
   }
