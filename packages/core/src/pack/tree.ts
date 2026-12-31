@@ -1,6 +1,10 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
+// The files in one of its folders, by their path from there.
+export const inside = (tree: ReadonlyMap<string, Buffer> = new Map(), folder: string) =>
+  new Map([...tree].filter(([path]) => path.startsWith(`${folder}/`)).map(([path, bytes]) => [path.slice(folder.length + 1), bytes]))
+
 const JUNK = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
 
 // All of it is in memory at once, and the folder can be somebody's whole Documents.

@@ -10,11 +10,11 @@ import {
   gradeSession,
   hearRest,
   hearWhole,
+  keepPack,
   keepPaid,
+  keptPack,
   listModelIds,
-  loadPack,
   nameFrom,
-  openStore,
   PassingError,
   readRecord,
   surpriseOrder,
@@ -29,8 +29,8 @@ import {
   type Store,
   type Target,
 } from '@hotseat/core'
-import { cpSync, existsSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { access, constants } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { Api, PastSession } from '../shared/api.ts'
 import { letSleep, stayAwake } from './awake.ts'
 import type { Unfinished } from './closing.ts'
@@ -40,7 +40,11 @@ import { allowed, allPacks, checkOnce, failedBefore, findPack } from './packs.ts
 import { allPersonas, findPersona } from './personas.ts'
 import { readNew } from './progress.ts'
 import { goOver, pickFor } from './rematch.ts'
-import { readSettings, whyNotSaved } from './settings.ts'
+import { HERE, putSessionAway, sessionStore as store, storeHere, whyNotSaved } from './places.ts'
+import { readSettings } from './settings.ts'
+
+const AGAIN_MS = 1000
+const SAY_AFTER_MS = 4000
 
 type Active = { controls: SessionControls; close(): Promise<void> }
 
@@ -49,8 +53,6 @@ let opening: { cancelled: boolean; done: Promise<void> } | null = null
 const grading = new Map<string, Promise<Report>>()
 
 export const controls = () => active?.controls ?? null
-
-const store = async () => openStore((await readSettings()).sessionsDir)
 
 // What was being got ready is still finished, out of sight, and then put away.
 export async function cancelOpening() {
@@ -150,7 +152,7 @@ async function prepare(
   if (!elevenlabs) return no('The ElevenLabs key is missing or can no longer be read. Enter it again in Settings.')
 
   const settings = await readSettings()
-  const notSaved = await whyNotSaved(settings.sessionsDir)
+  const notSaved = await whyNotSaved(HERE.sessions())
   if (notSaved) return no(notSaved)
   const usable = await listModelIds(anthropic)
   // The writer only makes packs.
@@ -183,16 +185,35 @@ async function prepare(
     throw error
   }
 
-  const sessions = await store()
-  const sessionId = sessions.create()
+  const sessionId = (await store()).create()
+  const sessions = storeHere()
 
   // What a session needs besides its events, once its folder is there.
   let begin: (() => void) | null = () => {
     const folder = sessions.folder(sessionId)
     keep?.(folder)
     // Graded later, it has to be against this one, and an update or a change by hand can have replaced it.
-    if (existsSync(pack.dir)) cpSync(pack.dir, join(folder, 'pack'), { recursive: true, filter: (from) => dirname(from) !== pack.dir || !basename(from).startsWith('.') })
+    keepPack(folder, pack)
     if (targets) sessions.saveRematch(sessionId, { targets, found: null })
+  }
+
+  // Tried again until it works. Most of the time that is before anybody has to know.
+  let failingSince: number | null = null
+  let again: NodeJS.Timeout | undefined
+  function save(write: () => void) {
+    clearTimeout(again)
+    try {
+      write()
+      begin?.()
+      begin = null
+      failingSince = null
+    } catch (error) {
+      again = setTimeout(() => save(() => sessions.flush(sessionId)), AGAIN_MS)
+      failingSince ??= performance.now()
+      if (performance.now() - failingSince < SAY_AFTER_MS) return
+      const message = `The interview isn't being saved right now. ${fileTrouble(error)} Nothing is lost while Hotseat stays open.`
+      onUpdate({ type: 'problem', message, fatal: false })
+    }
   }
 
   let closed: Promise<void> | undefined
@@ -211,17 +232,8 @@ async function prepare(
     mouth,
     models,
     targets,
-    onEvent(event) {
-      try {
-        // First, since a session without its first line is lost, whatever else goes wrong.
-        sessions.append(sessionId, event)
-        begin?.()
-        begin = null
-      } catch (error) {
-        const message = `The interview isn't being saved right now. ${fileTrouble(error)} Nothing is lost while Hotseat stays open.`
-        onUpdate({ type: 'problem', message, fatal: false })
-      }
-    },
+    // First, since a session without its first line is lost, whatever else goes wrong.
+    onEvent: (event) => save(() => sessions.append(sessionId, event)),
     onUpdate(update) {
       if (update.type === 'ended') void close()
       onUpdate(update)
@@ -301,11 +313,14 @@ async function hearLastWords(sessions: Store, sessionId: string, pack: Pack) {
 async function whatHappened(sessionId: string) {
   const sessions = await store()
   const started = sessions.started(sessionId)
-  if (!started) throw new Error("The record of this interview is gone, or its beginning is damaged, so it can't be graded. What is left is in its folder.")
+  if (!started) {
+    const why = await access(join(sessions.folder(sessionId), 'events.jsonl'), constants.R_OK).then(() => 'Its beginning is damaged. What is left is in its folder.', fileTrouble)
+    throw new Error(`The record of this interview can't be read, so it can't be graded. ${why}`)
+  }
   const events = sessions.events(sessionId)
   const record = readRecord(sessions.folder(sessionId))
-  const kept = await loadPack(join(sessions.folder(sessionId), 'pack'))
-  const loaded = record ? { ok: true as const, pack: record.pack } : kept.ok && kept.pack.hash === started.packHash ? kept : await findPack(started.packId)
+  const kept = record ? null : await keptPack(sessions.folder(sessionId))
+  const loaded = record ? { ok: true as const, pack: record.pack } : kept?.ok && kept.pack.hash === started.packHash ? kept : await findPack(started.packId)
   // It stays unnamed until the report, but there has to be a way to find out which one to put right.
   const which = "The first line of events.jsonl in this session's folder says which pack it was."
   if (!loaded.ok) throw new Error(`This session can't be graded, because its pack is gone or can't be used any more. ${which}`)
@@ -360,8 +375,9 @@ async function grade(sessionId: string): Promise<Report> {
   }
   // The report stands without it, and the page asks again if it failed.
   await goOver(sessions, sessionId, async () => ({ pack, events })).catch(() => {})
-  // Not waited for. It gets the progress page ready, which tries again if this fails.
-  readNew().catch(() => {})
+  // Not waited for. It gets the progress page ready, which tries again if this fails. It goes through every
+  // session there is, so not while somebody sits in the next round.
+  void (active ? Promise.resolve() : readNew().catch(() => {})).then(() => putSessionAway(sessionId))
   return report
 }
 

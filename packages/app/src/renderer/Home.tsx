@@ -180,6 +180,7 @@ function useLists() {
   useEffect(() => {
     loadPacks()
     window.hotseat.settings().then((settings) => setPacksDir(settings.packsDir), failed)
+    window.hotseat.troubles().then((found) => found.forEach(failed), failed)
     // Someone who just put a pack in the folder comes back to this window and expects to see it.
     window.addEventListener('focus', loadPacks)
     return () => window.removeEventListener('focus', loadPacks)

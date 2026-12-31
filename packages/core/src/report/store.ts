@@ -1,6 +1,6 @@
 import { appendFileSync, close, closeSync, existsSync, fsync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
-import { fileTrouble, replaceFile } from '../files.ts'
+import { fileTrouble, patientlyNow, replaceFile } from '../files.ts'
 import { isOpen, scoreOfDay } from '../onsite/plan.ts'
 import type { Onsite, Scorecard } from '../onsite/types.ts'
 import type { Paid } from '../models/paid.ts'
@@ -22,8 +22,9 @@ type Started = Extract<SessionEvent, { type: 'started' }>
 export type Store = {
   // Picks a folder name. Nothing is written until the first event.
   create(): string
-  // Throws when it can't be written, and then writes it with the next one. Until then it is only in memory.
+  // Throws when it can't be written. It is in memory then, and read from there, until `flush` or the next one writes it.
   append(id: string, event: SessionEvent): void
+  flush(id: string): void
   events(id: string): SessionEvent[]
   started(id: string): Started | null
   report(id: string): Report | null
@@ -52,28 +53,34 @@ export type Store = {
   folder(id: string): string
 }
 
-export function openStore(dir: string): Store {
+// New ones go into `dir`. Those in `other` are there as well.
+export function openStore(dir: string, other?: string): Store {
   function folder(id: string): string {
     if (!id || id !== basename(id) || id.startsWith('.')) throw new Error(`Not a session: ${id}`)
-    return join(dir, id)
+    return other && !existsSync(join(dir, id)) && existsSync(join(other, id)) ? join(other, id) : join(dir, id)
   }
 
   function append(id: string, event: SessionEvent): void {
-    writeOut(id, `${JSON.stringify(event)}\n`)
-    if (event.type === 'ended') writeReadable(id)
+    const file = join(folder(id), 'events.jsonl')
+    unwritten.set(file, `${unwritten.get(file) ?? '\n'}${JSON.stringify(event)}\n`)
+    if (event.type !== 'ended') return flush(id)
+    // The app can be closing, so there may be no later.
+    patientlyNow(() => flush(id))
+    writeReadable(id)
   }
 
-  // With whatever couldn't be written before it.
-  function writeOut(id: string, line = ''): void {
+  function flush(id: string): void {
     const file = join(folder(id), 'events.jsonl')
-    const left = unwritten.get(file)
-    const text = (left ?? '') + line
+    const text = unwritten.get(file)
     if (!text) return
-    unwritten.set(file, text)
-    mkdirSync(dirname(file), { recursive: true })
-    // Half a line can be at the end of it, from a full disk or from before a crash.
-    addTo(file, left === '' || !existsSync(file) ? text : `\n${text}`)
-    unwritten.set(file, '')
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      addTo(file, existsSync(file) ? text : text.trimStart())
+      unwritten.set(file, '')
+    } catch (error) {
+      unwritten.set(file, `\n${text.trimStart()}`)
+      throw error
+    }
   }
 
   function events(id: string): SessionEvent[] {
@@ -119,10 +126,10 @@ export function openStore(dir: string): Store {
   // What says that it is there comes last, and goes first.
   function saveUnheard(id: string, sound: Unheard | null): void {
     const file = join(folder(id), 'unheard')
-    rmSync(`${file}.json`, { force: true })
-    if (!sound) return rmSync(`${file}.pcm`, { force: true })
+    patientlyNow(() => rmSync(`${file}.json`, { force: true }))
+    if (!sound) return patientlyNow(() => rmSync(`${file}.pcm`, { force: true }))
     const { pcm, ...about } = sound
-    writeFileSync(`${file}.pcm`, pcm)
+    patientlyNow(() => writeFileSync(`${file}.pcm`, pcm))
     write(id, 'unheard.json', about)
   }
 
@@ -135,8 +142,9 @@ export function openStore(dir: string): Store {
   function saveHeard(id: string, said: SessionEvent[]): void {
     const file = join(folder(id), 'events.jsonl')
     const left = unwritten.get(file)
+    unwritten.set(file, `${left ?? '\n'}${said.map((event) => `${JSON.stringify(event)}\n`).join('')}`)
     try {
-      writeOut(id, said.map((event) => `${JSON.stringify(event)}\n`).join(''))
+      patientlyNow(() => flush(id))
     } catch (error) {
       // The sound is still there, and would be heard twice.
       if (left) unwritten.set(file, left)
@@ -190,7 +198,7 @@ export function openStore(dir: string): Store {
   function saveReport(id: string, graded: Report): void {
     if (report(id)) throw new Error('This session already has a report. A session is graded once.')
     // Nothing more is added after this, so the end of the interview would be gone with the app.
-    writeOut(id)
+    patientlyNow(() => flush(id))
     // They are there since the end of the interview, unless it crashed, and people write in them.
     if (!existsSync(join(folder(id), 'transcript.md'))) writeReadable(id)
     copy(join(folder(id), 'report.md'), reportMarkdown(graded))
@@ -210,27 +218,27 @@ export function openStore(dir: string): Store {
 
   // Only to look at, and it must not cost them the report. A file can be open in another program, or have
   // a name that this system can't have, like aux.hpp on Windows.
-  function copy(file: string, text: string): void {
-    quietly(() => {
-      mkdirSync(dirname(file), { recursive: true })
-      replaceFile(file, text)
-    })
-  }
+  const copy = (file: string, text: string) => quietly(() => replaceFile(file, text, undefined, 5))
 
+  // Newest first.
   function inside(): string[] {
+    let names: string[]
     try {
-      return readdirSync(dir)
+      names = readdirSync(dir)
     } catch (error) {
       throw new Error(`Your sessions folder can't be opened: ${dir}. ${fileTrouble(error)}`)
     }
+    const others = (other && quietly(() => readdirSync(other))) || []
+    return [...new Set([...names, ...others])].filter((name) => !name.startsWith('.')).sort().reverse()
   }
+
+  // One of these that nobody may look into. It would silently be gone from the list.
+  const isClosed = (id: string) => dateOf(id) !== null && !id.endsWith(ONSITE) && quietly(() => readdirSync(folder(id))) === null
 
   function list(): SessionSummary[] {
     const sealed = new Set(onsites().filter((one) => isOpen(one)).flatMap(({ rounds }) => rounds.map(({ sessionId }) => sessionId)))
     return inside()
-      .filter((id) => existsSync(join(dir, id, 'events.jsonl')))
-      .sort()
-      .reverse()
+      .filter((id) => existsSync(join(folder(id), 'events.jsonl')) || isClosed(id))
       .flatMap((id): SessionSummary[] => {
         // One that another program is holding must not take the list with it. Opening it says so.
         const graded = sealed.has(id) ? null : quietly(() => report(id))
@@ -243,13 +251,10 @@ export function openStore(dir: string): Store {
   function onsites(): Onsite[] {
     return inside()
       .filter((id) => id.endsWith(ONSITE))
-      .sort()
-      .reverse()
       .flatMap((id): Onsite[] => quietly(() => read(id, 'onsite.json', (one) => one.id === id && isDate(one.date) && isList(one.rounds) && one.rounds.length > 0)) ?? [])
   }
 
   function saveOnsite(onsite: Onsite): void {
-    mkdirSync(folder(onsite.id), { recursive: true })
     write(onsite.id, 'onsite.json', onsite)
   }
 
@@ -270,11 +275,11 @@ export function openStore(dir: string): Store {
     // The clock can have been put back.
     for (let n = 1; ; n++) {
       const id = n === 1 ? name : `${name}-${n}`
-      if (!existsSync(join(dir, id)) && !existsSync(join(dir, id + ONSITE))) return id
+      if (!existsSync(folder(id)) && !existsSync(folder(id + ONSITE))) return id
     }
   }
 
-  return { create, append, events, started, report, saveReport, unheard, saveUnheard, saveHeard, paid, savePaid, patterns, savePatterns, rematch, saveRematch, list, onsites, saveOnsite, scorecard, saveScorecard, folder }
+  return { create, append, flush, events, started, report, saveReport, unheard, saveUnheard, saveHeard, paid, savePaid, patterns, savePatterns, rematch, saveRematch, list, onsites, saveOnsite, scorecard, saveScorecard, folder }
 }
 
 // How the folder of an onsite ends. In front of it is a name from create().
@@ -291,8 +296,9 @@ function parse(json: string) {
   }
 }
 
-// What still has to be written, by file, and empty once the file ends with a whole line. For every store,
-// so that a session can be graded while its last lines are only here.
+// What still has to be written, by file. It starts on a new line when half of one can be at the end of the file,
+// from a full disk or from before a crash. For every store, so that a session can be graded while its last
+// lines are only here.
 const unwritten = new Map<string, string>()
 const paidFor = new Map<string, Paid>()
 

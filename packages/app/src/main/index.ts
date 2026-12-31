@@ -16,6 +16,7 @@ import type { Reply } from '../shared/reply.ts'
 import { checkCalls } from './check.ts'
 import { askBeforeClosing } from './closing.ts'
 import * as interview from './interview.ts'
+import { damage } from './json.ts'
 import { keysAreSaved, lookForKeyring, readKey, saveKey } from './keys.ts'
 import { leetcodeCalls, preparedProblem } from './leetcode.ts'
 import * as making from './making.ts'
@@ -23,12 +24,13 @@ import { isOurs, lockNavigation, PAGE, registerScheme, servePage } from './page.
 import { onsiteCalls, pastEntries } from './onsite.ts'
 import { packEntries, trustWhatIsThere } from './packs.ts'
 import * as personas from './personas.ts'
+import { makeFolders, troubles } from './places.ts'
 import { practise, progress, progressSoFar } from './progress.ts'
 import * as recordings from './recordings.ts'
 import { scheduleCalls } from './schedule.ts'
 import * as repos from './repos.ts'
 import * as resume from './resume.ts'
-import { makeFolders, readSettings, saveSettings } from './settings.ts'
+import { readSettings, saveSettings } from './settings.ts'
 import * as themes from './themes.ts'
 
 const CRASHED_AGAIN_MS = 10_000
@@ -67,7 +69,10 @@ function createWindow(backgroundColor: string) {
       backgroundThrottling: false,
     },
   })
-  window.once('ready-to-show', () => window?.show())
+  window.once('ready-to-show', () => {
+    window?.show()
+    tellDamage()
+  })
   window.webContents.on('render-process-gone', () => void afterCrash())
   askBeforeClosing(window, () => [...making.unfinished(), ...interview.unfinished()])
   personas.askBeforeClosing(window)
@@ -92,6 +97,12 @@ const tell = (what: string, value: unknown) => {
 const tellMaking = (now: Making | null) => tell('making', now)
 const onUpdate = (update: SessionUpdate) => tell('update', update)
 
+// Said once, as soon as there is a window to say it in.
+function tellDamage() {
+  if (!window?.isVisible()) return
+  for (const detail of damage.splice(0)) void dialog.showMessageBox(window, { type: 'warning', title: 'Hotseat', message: 'A file of Hotseat was damaged', detail })
+}
+
 type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode' | 'schedule' | 'onsite' | 'check'> & { 'session.start': SessionControls['start'] }
 
 const calls: Calls = {
@@ -104,6 +115,7 @@ const calls: Calls = {
   readPersonaFile: personas.readPersonaFile,
   showPersonasFolder: personas.openPersonasFolder,
   settings: readSettings,
+  troubles,
   async saveSettings(settings) {
     await saveSettings(settings)
     await themes.dress(window)
@@ -118,10 +130,10 @@ const calls: Calls = {
   deleteTheme: themes.deleteTheme,
   addThemeFile: () => themes.addThemeFile(window!),
   showThemesFolder: themes.openThemesFolder,
-  hasKeys: async () => ({
-    anthropic: (await readKey('anthropic')) !== null,
-    elevenlabs: (await readKey('elevenlabs')) !== null,
-  }),
+  async hasKeys() {
+    const [anthropic, elevenlabs] = await Promise.all([readKey('anthropic'), readKey('elevenlabs')])
+    return { anthropic: anthropic !== null, elevenlabs: elevenlabs !== null }
+  },
   saveKey,
   showKeyPage: (name) => shell.openExternal(KEY_PAGES[name]),
   modelIds: async () => listModelIds(await needKey('anthropic')),
@@ -179,6 +191,8 @@ for (const [name, call] of [...Object.entries(calls), ...under('leetcode', leetc
     } catch (error) {
       const { path } = error as NodeJS.ErrnoException
       return { ok: false, message: path ? `${path} can't be used. ${fileTrouble(error)}` : error instanceof Error ? error.message : String(error) }
+    } finally {
+      tellDamage()
     }
   })
 }

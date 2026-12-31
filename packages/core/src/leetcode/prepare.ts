@@ -133,7 +133,7 @@ export async function prepareInterview({ problem, topic, setup, fetched, models,
     files: { [file]: fetched.starter, [INPUTS]: `${fetched.inputs.trim()}\n` },
   }
   const hash = createHash('sha256').update(JSON.stringify(body)).digest('hex')
-  return { problem, topic, language, inputNames: fetched.inputNames, pack: { id: 'leetcode', dir: '', hash, ...body } }
+  return { problem, topic, language, inputNames: fetched.inputNames, pack: { id: 'leetcode', hash, ...body } }
 }
 
 // The model says what each answer is about, and that is enough to name it.

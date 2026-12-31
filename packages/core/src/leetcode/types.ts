@@ -58,7 +58,7 @@ export type Setup = {
   statement: PackMeta['statement'] | null
 }
 
-// All that is kept of a LeetCode interview besides its events, as leetcode.json in the session's folder.
+// All that is kept of a LeetCode interview besides its events, packed in the session's folder.
 export type LeetcodeRecord = {
   problem: Problem
   // The topic it counts for.

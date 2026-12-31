@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join, posix } from 'node:path'
 import { languagesOf } from '../make/languages.ts'
 import type { Case, Pack } from '../pack/schema.ts'
-import { readTree } from '../pack/tree.ts'
+import { inside } from '../pack/tree.ts'
 import { markEnds } from './ending.ts'
 import { quote } from './shell.ts'
 import { tar } from './tar.ts'
@@ -44,7 +44,7 @@ export function activeCases(pack: Pack, stageId: string): (Case & { stage: strin
 export async function createRunner(pack: Pack, shell: Shell): Promise<Runner> {
   const { code, tests } = pack.meta
   if (!code) throw new Error('This pack has no code to run.')
-  const hidden = await readTree(join(pack.dir, 'tests'))
+  const hidden = inside(pack.tree, 'tests')
 
   // Whatever happens to the app, its folder goes away with this command. Only the computer going down
   // leaves one, which nobody touches any more, so it goes here.
@@ -107,8 +107,8 @@ export async function createRunner(pack: Pack, shell: Shell): Promise<Runner> {
   // Whether the end of this pack's tests can be seen at all. The pack's own solution comes to it.
   let visible: Promise<boolean> | undefined
   const endIsVisible = (tests: Tests, stageId: string, name: string) =>
-    (visible ??= readTree(join(pack.dir, 'reference', stageId)).then(
-      async (solution) => (await attempt(Object.fromEntries(solution), tests, [name])).get(name)?.ended ?? false,
+    (visible ??= attempt(Object.fromEntries(inside(pack.tree, `reference/${stageId}`)), tests, [name]).then(
+      (parts) => parts.get(name)?.ended ?? false,
     ))
 
   return {

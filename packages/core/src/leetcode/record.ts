@@ -1,23 +1,24 @@
-import { mkdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { replaceFile } from '../files.ts'
+import { seal, unseal } from '../report/sealed.ts'
 import type { SessionEvent } from '../session/types.ts'
 import { TOO_SLOW } from './judge.ts'
 import type { Attempt, LeetcodeRecord } from './types.ts'
 
-const NAME = 'leetcode.json'
+const NAME = 'leetcode.bin'
+// How it was kept until December 31, 2026.
+const OLD_NAME = 'leetcode.json'
 
 // Kept with the session, so that grading it later needs nothing from LeetCode or the model again, and
 // so that deleting the session's folder takes it out of what was done.
 export function saveRecord(folder: string, record: LeetcodeRecord): void {
-  mkdirSync(folder, { recursive: true })
-  replaceFile(join(folder, NAME), JSON.stringify(record, null, 2))
+  seal(join(folder, NAME), record)
 }
 
 // Null for a session that wasn't one of LeetCode's. One that is damaged must not take the whole list with it.
 export function readRecord(folder: string): LeetcodeRecord | null {
   try {
-    const record = JSON.parse(readFileSync(join(folder, NAME), 'utf8'))
+    const record = unseal(join(folder, NAME)) ?? JSON.parse(readFileSync(join(folder, OLD_NAME), 'utf8'))
     return record.problem.slug && record.pack.meta ? record : null
   } catch {
     return null

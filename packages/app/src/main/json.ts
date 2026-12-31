@@ -1,9 +1,19 @@
 import { fileTrouble, replaceFile } from '@hotseat/core'
-import { mkdir, readFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { readFile, rename } from 'node:fs/promises'
 
-// Damaged counts as missing, and so does anything that isn't the kind of thing that `missing` is.
-export async function readJson<T extends object | null>(file: string, missing: T): Promise<T> {
+// What was put aside, for the window to say once.
+export const damage: string[] = []
+
+// The file as it was stays next to it, under a name of its own.
+export async function putAside(file: string, lost: string, how = rename) {
+  const aside = file.replace(/\.json$/, `-damaged-${Date.now()}.json`)
+  // Whoever else read it at the same moment has done it already.
+  if (await how(file, aside).then(() => true, () => false)) damage.push(`${lost} The file as it was is kept as ${aside}.`)
+}
+
+// Damaged counts as missing, and so does anything that isn't the kind of thing that `missing` is. With
+// `lost`, which says what is gone with it, it is put aside.
+export async function readJson<T extends object | null>(file: string, missing: T, lost?: string): Promise<T> {
   let text: string
   try {
     text = await readFile(file, 'utf8')
@@ -13,23 +23,10 @@ export async function readJson<T extends object | null>(file: string, missing: T
   }
   try {
     const found = JSON.parse(text)
-    return found && typeof found === 'object' && Array.isArray(found) === Array.isArray(missing) ? found : missing
-  } catch {
-    return missing
-  }
+    if (found && typeof found === 'object' && Array.isArray(found) === Array.isArray(missing)) return found
+  } catch {}
+  if (lost) await putAside(file, lost)
+  return missing
 }
 
-let line: Promise<unknown> = Promise.resolve()
-
-// One after the other. Two at once would write the same new file, and what is left can't be read, which
-// counts as no settings and no keys at all.
-export function writeJson(file: string, value: unknown): Promise<void> {
-  const mine = line.then(() => write(file, value))
-  line = mine.catch(() => {})
-  return mine
-}
-
-async function write(file: string, value: unknown) {
-  await mkdir(dirname(file), { recursive: true })
-  replaceFile(file, JSON.stringify(value, null, 2), 0o600)
-}
+export const writeJson = async (file: string, value: unknown) => replaceFile(file, JSON.stringify(value, null, 2), 0o600)

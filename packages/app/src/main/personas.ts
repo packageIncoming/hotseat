@@ -1,15 +1,20 @@
-import { blurbOf, loadPersonas, readPersona, savePersona, shipped, type FoundPersona, type PersonaFolders } from '@hotseat/core'
+import { blurbOf, loadPersonas, patiently, readPersona, savePersona, shipped, type FoundPersona, type PersonaFolders } from '@hotseat/core'
 import { dialog, shell, type BrowserWindow } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import type { PersonaCard, PersonaDraft, PersonaToEdit } from '../shared/api.ts'
+import { answers } from './places.ts'
 import { readSettings } from './settings.ts'
 
 async function folders(): Promise<PersonaFolders> {
   return { builtIn: shipped('personas'), own: (await readSettings()).personasDir }
 }
 
-export const allPersonas = async () => loadPersonas(await folders())
+// A drive that is gone leaves the ones that came with the app.
+export async function allPersonas() {
+  const { builtIn, own } = await folders()
+  return loadPersonas({ builtIn, own: (await answers(own)) ? own : '' })
+}
 
 // An id is only ever compared with the files that are there, and never made into a path.
 export const findPersona = async (id: string) => (await allPersonas()).find(({ persona }) => persona.id === id)
@@ -30,7 +35,7 @@ export async function deletePersona(id: string) {
   const found = await findPersona(id)
   if (!found) throw new Error('That interviewer is already gone.')
   if (!found.own) throw new Error(`${found.persona.name} came with Hotseat and can't be deleted.`)
-  await shell.trashItem(found.file)
+  await patiently(() => shell.trashItem(found.file))
 }
 
 export async function pickPersonaFile(window: BrowserWindow): Promise<PersonaToEdit | null> {

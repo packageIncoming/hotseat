@@ -104,6 +104,8 @@ export type Api = {
   readPersonaFile(name: string, bytes: Uint8Array): Promise<PersonaToEdit>
   showPersonasFolder(): Promise<void>
   settings(): Promise<Settings>
+  // A line for each folder from them that can't be used now.
+  troubles(): Promise<string[]>
   saveSettings(settings: Settings): Promise<void>
   hasKeys(): Promise<Record<KeyName, boolean>>
   // Tries the key first, and fails if the service doesn't take it.

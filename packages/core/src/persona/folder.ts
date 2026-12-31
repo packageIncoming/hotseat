@@ -1,6 +1,6 @@
-import { mkdir, readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { replaceFile } from '../files.ts'
+import { replaceFile, unreadable } from '../files.ts'
 import { idFrom, plain } from './id.ts'
 import { type Persona, readPersona, writePersona } from './persona.ts'
 
@@ -10,6 +10,8 @@ export type PersonaFolders = { builtIn: string; own: string }
 
 // With problems it can't be used, and `persona` holds only what could be read.
 export type FoundPersona = { persona: Persona; own: boolean; file: string; problems: string[] }
+
+const MOST_BYTES = 1024 * 1024
 
 // The order for someone who has never seen them.
 const FIRST = ['direct', 'nudge', 'rude']
@@ -43,7 +45,6 @@ export async function savePersona(folders: PersonaFolders, id: string | null, dr
   const { problems } = readPersona(newId, Buffer.from(content))
   if (problems.length > 0) throw new Error(problems.join(' '))
 
-  await mkdir(folders.own, { recursive: true })
   replaceFile(file, content)
   return newId
 }
@@ -55,10 +56,11 @@ async function readFolder(dir: string, own: boolean): Promise<FoundPersona[]> {
       const file = join(dir, name)
       const id = name.slice(0, -'.md'.length)
       try {
+        if ((await stat(file)).size > MOST_BYTES) throw new Error(`${name} is far too big to be an interviewer.`)
         return { ...readPersona(id, await readFile(file)), own, file }
       } catch (error) {
         const { persona } = readPersona(id, Buffer.from(''))
-        return { persona, own, file, problems: [`${name} could not be read. ${(error as Error).message}`] }
+        return { persona, own, file, problems: [unreadable(error)] }
       }
     }),
   )

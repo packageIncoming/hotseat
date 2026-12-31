@@ -3,11 +3,12 @@ import { stat } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { parseDocument } from 'yaml'
 import type { z } from 'zod'
+import { unreadable } from '../files.ts'
 import { languagesOf } from '../make/languages.ts'
 import { isThere } from '../repo/lines.ts'
 import { ASSISTANT_AREAS, CodeFile, PackFile, RubricFile, StageFile } from './schema.ts'
-import type { Pack, PackCard } from './schema.ts'
-import { readTree } from './tree.ts'
+import type { Pack, PackCard, Tree } from './schema.ts'
+import { inside, readTree } from './tree.ts'
 
 const FILES_CAP = 600 * 1024
 // Reading YAML takes longer with the square of its length, and the list of interviews waits for all of them.
@@ -16,12 +17,17 @@ const TOP_LEVEL = new Set(['pack.yaml', 'interviewer.md', 'rubric.yaml', 'stages
 
 export type LoadedPack = { ok: true; pack: Pack } | { ok: false; problems: string[] }
 
-export async function loadPack(dir: string): Promise<LoadedPack> {
+export const loadPack = (dir: string) => inWords(() => load(resolve(dir)))
+
+// From files that were read before.
+export const packFrom = (tree: Tree, id: string) => inWords(async () => read(tree, id))
+
+async function inWords(load: () => Promise<LoadedPack>): Promise<LoadedPack> {
   try {
-    const loaded = await load(resolve(dir))
+    const loaded = await load()
     return loaded.ok ? loaded : { ok: false, problems: loaded.problems.map(inOneLine) }
   } catch (error) {
-    return { ok: false, problems: [`The pack could not be read. ${(error as Error).message}`] }
+    return { ok: false, problems: [`The pack could not be read. ${unreadable(error)}`] }
   }
 }
 
@@ -38,27 +44,33 @@ async function load(dir: string): Promise<LoadedPack> {
   const found = await stat(dir).catch(() => null)
   if (!found?.isDirectory()) return { ok: false, problems: [`There is no pack folder at ${dir}.`] }
   // Said before the rest is even read, since then it is most likely something else, or a pack in one folder too many.
-  if (!(await stat(join(dir, 'pack.yaml')).catch(() => null))?.isFile()) {
+  const top = await stat(join(dir, 'pack.yaml')).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (!top?.isFile()) {
     return { ok: false, problems: ['pack.yaml is missing. It has to be right in this folder, not in a folder inside it.'] }
   }
 
-  const problems: string[] = []
   // Dotfiles beside pack.yaml belong to git or an editor, not to the pack.
-  const tree = await readTree(dir, (path) => !path.startsWith('.'))
+  const loaded = read(await readTree(dir, (path) => !path.startsWith('.')), basename(dir))
+  return loaded.ok ? { ok: true, pack: { ...loaded.pack, dir } } : loaded
+}
+
+function read(tree: Tree, id: string): LoadedPack {
+  const problems: string[] = []
   const top = new Set([...tree.keys()].map((path) => path.split('/')[0]!))
   for (const name of top) if (!TOP_LEVEL.has(name)) problems.push(`${name} does not belong at the top of a pack.`)
 
-  const under = (folder: string) =>
-    new Map([...tree].filter(([path]) => path.startsWith(`${folder}/`)).map(([path, bytes]) => [path.slice(folder.length + 1), bytes]))
-  const read = <T>(path: string, schema: z.ZodType<T>) => {
+  const under = (folder: string) => inside(tree, folder)
+  const file = <T>(path: string, schema: z.ZodType<T>) => {
     const bytes = tree.get(path)
     if (bytes) return parse(path, bytes, schema, problems)
     problems.push(`${path} is missing.`)
     return { value: undefined, raw: undefined }
   }
 
-  const meta = read('pack.yaml', PackFile)
-  const rubric = read('rubric.yaml', RubricFile)
+  const meta = file('pack.yaml', PackFile)
+  const rubric = file('rubric.yaml', RubricFile)
   const interviewer = tree.get('interviewer.md')?.toString('utf8').trim() ?? ''
   if (!tree.has('interviewer.md')) problems.push('interviewer.md is missing.')
   else if (!interviewer) problems.push('interviewer.md is empty.')
@@ -82,7 +94,7 @@ async function load(dir: string): Promise<LoadedPack> {
     else if (!order.includes(path.slice(0, -5))) problems.push(`stages/${path} is not listed under stages in pack.yaml.`)
   }
   const stages = order.map((id) => {
-    if (stageFiles.has(`${id}.yaml`)) return { id, ...read(`stages/${id}.yaml`, StageFile) }
+    if (stageFiles.has(`${id}.yaml`)) return { id, ...file(`stages/${id}.yaml`, StageFile) }
     problems.push(`stages/${id}.yaml is missing, but pack.yaml lists the stage "${id}".`)
     return { id, value: undefined, raw: undefined }
   })
@@ -97,8 +109,8 @@ async function load(dir: string): Promise<LoadedPack> {
   return {
     ok: true,
     pack: {
-      id: basename(dir),
-      dir,
+      id,
+      tree,
       hash: hash.digest('hex'),
       meta: meta.value,
       interviewer,

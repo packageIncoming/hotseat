@@ -6,6 +6,7 @@ import type { KeyName } from '../shared/api.ts'
 import { readJson, writeJson } from './json.ts'
 import { followSystem } from './network.ts'
 
+const LOST = 'Your saved keys could not be read, so you have to enter them again.'
 type Stored = Partial<Record<KeyName | 'leetcode', string>>
 
 const file = () => join(app.getPath('userData'), 'keys.json')
@@ -24,6 +25,18 @@ const NO_STORE =
 export function lookForKeyring() {
   if (process.platform !== 'linux' || app.commandLine.hasSwitch('password-store')) return
   if (!/kde/i.test(process.env.XDG_CURRENT_DESKTOP ?? '')) app.commandLine.appendSwitch('password-store', 'gnome-libsecret')
+}
+
+const PATIENCE_MS = 15_000
+const NO_ANSWER =
+  "Your computer's password store hasn't answered. If it asks for its password in another window, type it there and try again. " +
+  'If nothing asks for one, restart the computer.'
+
+// A store that is locked waits for its own password, for as long as it takes, and says nothing meanwhile.
+function answered<T>(asked: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(NO_ANSWER)), PATIENCE_MS)))
+  return Promise.race([asked, late]).finally(() => clearTimeout(timer))
 }
 
 // Without a password store, Linux encrypts with a password that anyone can read in Chromium's source, and says
@@ -48,7 +61,7 @@ export async function saveKey(name: KeyName, value: string) {
 export const saveLeetcode = async (session: string | null) => keep('leetcode', session === null ? undefined : await encrypt(session))
 
 async function encrypt(text: string): Promise<string> {
-  const encrypted = await safeStorage.encryptStringAsync(text).catch(() => null)
+  const encrypted = await answered(safeStorage.encryptStringAsync(text).catch(() => null))
   if (!encrypted || isWeak(encrypted)) throw new Error(NO_STORE)
   return encrypted.toString('base64')
 }
@@ -56,7 +69,7 @@ async function encrypt(text: string): Promise<string> {
 // One after the other, or of two that are saved at the same moment one would be lost.
 let last: Promise<unknown> = Promise.resolve()
 function keep(name: keyof Stored, encrypted: string | undefined): Promise<void> {
-  const kept = last.then(async () => writeJson(file(), { ...(await readJson<Stored>(file(), {})), [name]: encrypted }))
+  const kept = last.then(async () => writeJson(file(), { ...(await readJson<Stored>(file(), {}, LOST)), [name]: encrypted }))
   last = kept.catch(() => {})
   return kept
 }
@@ -64,12 +77,8 @@ function keep(name: keyof Stored, encrypted: string | undefined): Promise<void> 
 // Whoever asks for a key is about to use it.
 export async function readKey(name: keyof Stored): Promise<string | null> {
   await followSystem()
-  const stored = (await readJson<Stored>(file(), {}))[name]
-  if (!stored) return null
-  try {
-    return (await safeStorage.decryptStringAsync(Buffer.from(stored, 'base64'))).result
-  } catch {
-    // Encrypted by another user account or on another computer. It has to be entered again.
-    return null
-  }
+  const stored = (await readJson<Stored>(file(), {}, LOST))[name]
+  if (typeof stored !== 'string') return null
+  // Null for one that was encrypted by another user account or on another computer. It has to be entered again.
+  return answered(safeStorage.decryptStringAsync(Buffer.from(stored, 'base64')).then(({ result }) => result, () => null))
 }

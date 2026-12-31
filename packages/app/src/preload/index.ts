@@ -27,6 +27,7 @@ const api: Api = {
   readPersonaFile: (name, bytes) => ask('readPersonaFile', name, bytes),
   showPersonasFolder: () => ask('showPersonasFolder'),
   settings: () => ask('settings'),
+  troubles: () => ask('troubles'),
   saveSettings: (settings) => ask('saveSettings', settings),
   hasKeys: () => ask('hasKeys'),
   saveKey: (name, value) => ask('saveKey', name, value),

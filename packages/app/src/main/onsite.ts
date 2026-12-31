@@ -6,7 +6,6 @@ import {
   kindsFrom,
   nextRound,
   ONSITE,
-  openStore,
   readDay,
   seatInterviewers,
   type GradedRound,
@@ -25,6 +24,7 @@ import { readKey } from './keys.ts'
 import { allowed, allPacks, findPack } from './packs.ts'
 import { allPersonas } from './personas.ts'
 import { readNew } from './progress.ts'
+import { putSessionAway, sessionStore as store, storeHere } from './places.ts'
 import { readSettings } from './settings.ts'
 
 type Outside = { onUpdate(update: SessionUpdate): void }
@@ -32,7 +32,6 @@ type Outside = { onUpdate(update: SessionUpdate): void }
 const MINUTE = 60_000
 const LONGER = 5 * MINUTE
 
-const store = async () => openStore((await readSettings()).sessionsDir)
 
 function find(sessions: Store, id: string): Onsite {
   const onsite = sessions.onsites().find((one) => one.id === id)
@@ -84,7 +83,7 @@ async function choosePacks({ rounds }: OnsitePlan): Promise<Pick<OnsiteRound, 'p
 
 // `find` gives the day, once there is one, and opens the first round that hasn't been sat.
 async function openRound(day: () => Promise<Onsite | Problems>, { personaId, drawn }: { personaId: string; drawn: boolean }, { onUpdate }: Outside) {
-  const sessions = await store()
+  const sessions = storeHere()
   let onsite: Onsite
   let round: OnsiteRound
   const opened = await openInterview(
@@ -220,7 +219,9 @@ async function readWhole(id: string, again: boolean): Promise<Scorecard> {
   }
   sessions.saveScorecard(id, card)
   // Progress leaves out the rounds of a day that is still going, so it hasn't read them yet.
-  readNew().catch(() => {})
+  void readNew()
+    .catch(() => {})
+    .then(() => putSessionAway(id))
   return card
 }
 

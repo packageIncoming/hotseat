@@ -1,7 +1,6 @@
 import {
   createModels,
   knownFrom,
-  openStore,
   PassingError,
   progressFrom,
   readPatterns,
@@ -13,13 +12,13 @@ import {
 } from '@hotseat/core'
 import { readKey } from './keys.ts'
 import { allPacks } from './packs.ts'
+import { sessionStore as store } from './places.ts'
 import { readSettings } from './settings.ts'
 
 let reading: Promise<string | null> | null = null
 
-const store = async () => openStore((await readSettings()).sessionsDir)
-
-async function gather(): Promise<GradedSession[]> {
+// `closed` gets a line for each one that can't be read.
+async function gather(closed: string[] = []): Promise<GradedSession[]> {
   const sessions = await store()
   const types = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok ? [[id, loaded.pack.meta.type] as const] : [])))
   return sessions.list().flatMap(({ id, graded }) => {
@@ -28,8 +27,9 @@ async function gather(): Promise<GradedSession[]> {
       const report = graded ? sessions.report(id) : null
       if (!report) return []
       return { id, report, type: types.get(sessions.started(id)?.packId ?? '') ?? readRecord(sessions.folder(id))?.pack.meta.type ?? null, patterns: withRematch(sessions.patterns(id), sessions.rematch(id)) }
-    } catch {
-      // Another program is holding one of its files. The rest still counts.
+    } catch (error) {
+      // Another program can be holding one of its files. The rest still counts.
+      closed.push((error as Error).message)
       return []
     }
   })
@@ -67,7 +67,8 @@ export const progressSoFar = async (): Promise<Progress> => progressFrom(await g
 
 export async function progress(): Promise<Progress & { problem: string | null }> {
   const problem = await readNew()
-  return { ...(await progressSoFar()), problem }
+  const closed: string[] = []
+  return { ...progressFrom(await gather(closed)), problem: problem ?? closed[0] ?? null }
 }
 
 export async function practise(topicName: string): Promise<string> {

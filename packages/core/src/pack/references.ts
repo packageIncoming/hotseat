@@ -1,9 +1,8 @@
-import { join } from 'node:path'
 import { activeCases, createRunner } from '../run/runner.ts'
 import type { Files, Shell } from '../run/types.ts'
 import { textOf } from './load.ts'
 import type { Pack } from './schema.ts'
-import { readTree } from './tree.ts'
+import { inside } from './tree.ts'
 
 export async function checkReferences(pack: Pack, shell: Shell): Promise<string[]> {
   return (await runReferences(pack, shell)).problems
@@ -22,7 +21,7 @@ export async function runReferences(pack: Pack, shell: Shell) {
   try {
     let files: Files = {}
     for (const { id } of stages) {
-      const solution = await readTree(join(pack.dir, 'reference', id))
+      const solution = inside(pack.tree, `reference/${id}`)
       files = Object.fromEntries([...solution].map(([path, bytes]) => [path, textOf(path, bytes, problems)]))
       const result = await runner.test(files, id, told)
       ran[id] = result.built ? result.cases.length : 0

@@ -52,7 +52,6 @@ test('changes land in the right place, and lines that were theirs stay theirs', 
 const levels = { miss: 'm', thin: 't', solid: 's', strong: 'x' }
 const pack = {
   id: 'book',
-  dir: '',
   hash: '',
   meta: {
     title: 'SECRET TITLE',

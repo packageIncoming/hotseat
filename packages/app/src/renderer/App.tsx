@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyName } from '../shared/api.ts'
 import { FirstSoundCheck } from './audio/index.ts'
+import { Broken } from './Broken.tsx'
 import { Home, type Picked } from './Home.tsx'
 import { LeetcodePage, RanOut } from './leetcode/index.ts'
 import { Navigation, type Place } from './look/index.ts'
@@ -55,9 +56,21 @@ export function App() {
   // Every page that says today or yesterday is drawn again when that is another day.
   useToday()
 
-  const loadKeys = () => window.hotseat.hasKeys().then(setKeys, (e: Error) => setError(e.message))
-  useEffect(() => void loadKeys(), [])
-  // A password store that is locked asks for its password first, in a window that can be behind this one.
+  // Until it works, since the password store can need its own password first.
+  function loadKeys() {
+    window.hotseat.hasKeys().then(
+      (have) => {
+        setKeys(have)
+        setError(null)
+      },
+      (e: Error) => {
+        setError(e.message)
+        setTimeout(loadKeys, 2000)
+      },
+    )
+  }
+  useEffect(loadKeys, [])
+  // The window it asks in can be behind this one.
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), 3000)
@@ -92,7 +105,7 @@ export function App() {
   if (!keys.anthropic || !keys.elevenlabs) {
     const saved = () => {
       setScreen({ at: 'sound' })
-      void loadKeys()
+      loadKeys()
     }
     return <FirstKeys have={keys} onSaved={saved} />
   }
@@ -185,7 +198,7 @@ export function App() {
 
   return (
     <Navigation value={{ go, asking }}>
-      <Fragment key={visit}>{page()}</Fragment>
+      <Broken key={`${visit} ${screen.at}`}>{page()}</Broken>
       <RanOut />
     </Navigation>
   )

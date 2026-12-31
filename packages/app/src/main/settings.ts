@@ -1,64 +1,49 @@
-import { DEFAULT_MODELS, DEFAULT_VOICE_ID, fileTrouble, type ModelChoice } from '@hotseat/core'
+import { DEFAULT_MODELS, DEFAULT_VOICE_ID, type ModelChoice } from '@hotseat/core'
 import { app } from 'electron'
-import { mkdir, mkdtemp, rmdir, statfs } from 'node:fs/promises'
+import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Settings } from '../shared/api.ts'
 import { DEFAULT_THEME } from '../shared/premade-themes.ts'
-import { readJson, writeJson } from './json.ts'
+import { putAside, readJson, writeJson } from './json.ts'
 
 const file = () => join(app.getPath('userData'), 'settings.json')
 
-let saved: Partial<Settings> = {}
+const LOST = "Some of your settings could not be read, so those are back to how they come. If you had picked other folders, pick them again."
 
-// Every page needs them, so there is always an answer: what isn't there or makes no sense is as it comes.
+let saved: Partial<Settings> = {}
+let mending = false
+
+// Every page needs them, so there is always an answer.
 export async function readSettings(): Promise<Settings> {
-  saved = await readJson<Partial<Settings>>(file(), {}).catch(() => saved)
+  saved = await readJson<Partial<Settings>>(file(), {}, LOST).catch(() => saved)
   const home = join(app.getPath('home'), 'Hotseat')
+  let damaged = false
+  // What isn't there is as it comes, and so is what makes no sense.
+  function like<T>(usual: T, found: unknown): T {
+    if (found === undefined) return usual
+    if (typeof found === typeof usual && found !== '') return found as T
+    damaged = true
+    return usual
+  }
+  const device = (found: Settings['mic'] | undefined) => (found ? like({ id: '', label: '' }, typeof found.id === 'string' ? found : 0) : null)
   const models = Object.entries(DEFAULT_MODELS).map(([role, id]) => [role, like(id, saved.models?.[role as keyof ModelChoice])])
-  return {
+  const settings: Settings = {
     models: Object.fromEntries(models),
     voiceId: like(DEFAULT_VOICE_ID, saved.voiceId),
-    mic: typeof saved.mic?.id === 'string' ? saved.mic : null,
-    speaker: typeof saved.speaker?.id === 'string' ? saved.speaker : null,
+    mic: device(saved.mic),
+    speaker: device(saved.speaker),
     packsDir: like(join(home, 'packs'), saved.packsDir),
     personasDir: like(join(home, 'personas'), saved.personasDir),
     sessionsDir: like(join(home, 'sessions'), saved.sessionsDir),
     theme: like(DEFAULT_THEME, saved.theme),
     keepRecordings: like(true, saved.keepRecordings),
   }
+  if (damaged && !mending) {
+    mending = true
+    await putAside(file(), LOST, copyFile)
+    await saveSettings(settings).finally(() => (mending = false))
+  }
+  return settings
 }
-
-const like = <T>(usual: T, found: unknown) => (typeof found === typeof usual && found !== '' ? (found as T) : usual)
 
 export const saveSettings = (settings: Settings) => writeJson(file(), settings)
-
-// One can be on a drive that isn't there today. The pages that need it say so.
-export async function makeFolders() {
-  const { packsDir, personasDir, sessionsDir } = await readSettings()
-  for (const folder of [packsDir, personasDir, sessionsDir]) await mkdir(folder, { recursive: true }).catch(() => {})
-}
-
-const ROOM = 50 * 1024 * 1024
-
-// Tried for real, since a folder can be there and take no files.
-async function whyNoFiles(folder: string): Promise<string | null> {
-  try {
-    await mkdir(folder, { recursive: true })
-    await rmdir(await mkdtemp(join(folder, '.try-')))
-    const { blocks, bavail, bsize } = await statfs(folder)
-    return blocks > 0 && bavail * bsize < ROOM ? 'There is almost no room left on the disk. An hour takes up to 20 MB.' : null
-  } catch (error) {
-    return fileTrouble(error)
-  }
-}
-
-export async function cantWrite(folder: string): Promise<string | null> {
-  const why = await whyNoFiles(folder)
-  return why && `Nothing can be saved in ${folder}. ${why}`
-}
-
-// Why an interview couldn't be saved, before anything is spent on it.
-export async function whyNotSaved(folder: string): Promise<string | null> {
-  const why = await whyNoFiles(folder)
-  return why && `The interview couldn't be saved in ${folder}. ${why} You can also pick another folder in Settings.`
-}

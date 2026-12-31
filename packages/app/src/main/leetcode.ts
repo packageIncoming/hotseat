@@ -10,7 +10,7 @@ import {
   fetchProblem,
   findIn,
   matching,
-  openStore,
+  patiently,
   prepareInterview,
   readRecord,
   saveRecord,
@@ -34,6 +34,7 @@ import type { LeetcodeAccount, LeetcodeApi, LeetcodeList } from '../shared/leetc
 import type { Problems, Room } from './interview.ts'
 import { readJson, writeJson } from './json.ts'
 import { readKey, saveLeetcode } from './keys.ts'
+import { sessionStore } from './places.ts'
 import { readSettings } from './settings.ts'
 
 const CHECK_AGAIN_MS = 60_000
@@ -98,7 +99,7 @@ async function connect(session: string, csrftoken: string): Promise<LeetcodeAcco
 async function disconnect() {
   await saveLeetcode(null)
   connected = checked = kept = null
-  await rm(listFile(), { force: true })
+  await patiently(() => rm(listFile(), { force: true }))
 }
 
 // ---- The list of problems, and what was done
@@ -137,7 +138,7 @@ async function fetchAll(username: string, onPage: (so: { got: number; total: num
 
 // Counted from the sessions every time, so that one whose folder was deleted doesn't count.
 async function countUp(list: ProblemList): Promise<Standing> {
-  const sessions = openStore((await readSettings()).sessionsDir)
+  const sessions = await sessionStore()
   const attempts = sessions.list().flatMap(({ id }) => {
     const record = readRecord(sessions.folder(id))
     return (record && attemptFrom(record, sessions.events(id))) ?? []
@@ -255,7 +256,7 @@ export function leetcodeCalls({ onListing, onSignedOut, open }: Outside): Omit<L
     find,
     open,
     async problemOf(sessionId) {
-      const sessions = openStore((await readSettings()).sessionsDir)
+      const sessions = await sessionStore()
       return sessions.report(sessionId) ? (readRecord(sessions.folder(sessionId))?.problem ?? null) : null
     },
     async showProblem(slug) {

@@ -1,4 +1,4 @@
-import { fileTrouble } from '@hotseat/core'
+import { fileTrouble, patiently } from '@hotseat/core'
 import { app, dialog, nativeTheme, shell, type BrowserWindow } from 'electron'
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -57,7 +57,7 @@ export async function saveTheme(id: string | null, draft: Theme): Promise<string
 
 export async function deleteTheme(id: string) {
   if (!(await savedThemes()).themes.some((one) => one.id === id)) throw new Error('That theme is already gone.')
-  await shell.trashItem(join(folder(), id))
+  await patiently(() => shell.trashItem(join(folder(), id)))
 }
 
 export async function addThemeFile(window: BrowserWindow): Promise<string | null> {

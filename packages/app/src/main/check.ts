@@ -3,7 +3,8 @@ import { app } from 'electron'
 import type { KeyName } from '../shared/api.ts'
 import type { CheckApi } from '../shared/check.ts'
 import { readKey } from './keys.ts'
-import { cantWrite, readSettings } from './settings.ts'
+import { cantWrite, HERE } from './places.ts'
+import { readSettings } from './settings.ts'
 
 const LIMIT_MS = 60_000
 
@@ -29,7 +30,7 @@ export const checkCalls = (needKey: (name: KeyName) => Promise<string>): CheckAp
   code: () => limited((signal) => tryCode(createShell(), signal)),
   async folders() {
     const { sessionsDir, packsDir, personasDir } = await readSettings()
-    const problems = await Promise.all([sessionsDir, packsDir, personasDir, app.getPath('userData')].map(cantWrite))
+    const problems = await Promise.all([HERE.sessions(), sessionsDir, packsDir, personasDir, app.getPath('userData')].map(cantWrite))
     const problem = problems.find((one) => one !== null)
     if (problem) throw new Error(problem)
   },

@@ -24,7 +24,6 @@ const stage = (id: string, title: string) => ({
 })
 const pack = {
   id: 'book',
-  dir: '',
   hash: '',
   meta: { title: 'Order book', type: 'coding', minutes: 45 },
   interviewer: '',

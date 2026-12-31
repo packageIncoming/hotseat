@@ -123,9 +123,14 @@ export type Rubric = z.infer<typeof RubricFile>
 // The other types are only talking.
 export const hasCode = (type: PackMeta['type']) => type === 'coding' || type === 'repo'
 
+export type Tree = ReadonlyMap<string, Buffer>
+
 export type Pack = {
   id: string
-  dir: string
+  // Where it was read from. The copy that a session keeps, and one of LeetCode's, has no folder.
+  dir?: string
+  // Every file in it, by path. One of LeetCode's has none.
+  tree?: Tree
   // Changes when any file in the pack changes.
   hash: string
   meta: PackMeta

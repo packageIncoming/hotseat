@@ -1,16 +1,17 @@
-import { cardOf, checkReferences, fileTrouble, loadPack, openStore, shipped, type LoadedPack, type Pack, type Shell } from '@hotseat/core'
+import { cardOf, checkReferences, loadPack, shipped, type LoadedPack, type Pack, type Shell } from '@hotseat/core'
 import { app, BrowserWindow, dialog } from 'electron'
 import { existsSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { PackEntry } from '../shared/api.ts'
 import { readJson, writeJson } from './json.ts'
+import { answers, HERE, sessionStore } from './places.ts'
 import { readSettings } from './settings.ts'
 
 async function packFolders(): Promise<Map<string, string>> {
   const { packsDir } = await readSettings()
   const found = new Map<string, string>()
-  for (const parent of [packsDir, shipped('packs')]) {
+  for (const parent of [...((await answers(packsDir)) ? [packsDir] : []), HERE.packs(), shipped('packs')]) {
     for (const name of await readdir(parent).catch(() => [])) {
       const folder = join(parent, name)
       if (name.startsWith('.') || found.has(name)) continue
@@ -33,8 +34,7 @@ export async function findPack(id: string): Promise<LoadedPack> {
 }
 
 export async function packEntries(): Promise<PackEntry[]> {
-  const { sessionsDir, packsDir } = await readSettings()
-  const sessions = openStore(sessionsDir)
+  const sessions = await sessionStore()
   const scores = new Map<string, number | null>()
   // Newest first, so the last score is the one that is there already.
   try {
@@ -46,14 +46,12 @@ export async function packEntries(): Promise<PackEntry[]> {
     // The list of past sessions says that their folder can't be opened. The interviews are still there.
   }
   const asked = await readJson<Record<string, string>>(askedFile(), {})
-  const unopened = await readdir(packsDir).then(() => [], (error) => [`This folder can't be opened. ${fileTrouble(error)}`])
-  const entries = (await allPacks()).map(({ id, loaded }): PackEntry => {
+  return (await allPacks()).map(({ id, loaded }): PackEntry => {
     if (!loaded.ok) return { card: null, id, problems: loaded.problems }
     const lastScore = scores.get(id) ?? null
     const title = scores.has(id) ? loaded.pack.meta.title : null
     return { card: { ...cardOf(loaded.pack), title, lastScore, about: asked[id] ?? null }, problems: [] }
   })
-  return unopened.length > 0 ? [...entries, { card: null, id: packsDir, problems: unopened }] : entries
 }
 
 // What people asked for, by the pack that was made from it.
@@ -94,7 +92,7 @@ const mayRunFile = () => join(app.getPath('userData'), 'may-run.json')
 export async function allowed(packs: Pack[], again: (pack: Pack) => boolean = () => false): Promise<Pack[]> {
   const [answers, passed] = await Promise.all([readJson<Record<string, boolean>>(mayRunFile(), {}), readJson<string[]>(checkedFile(), [])])
   // One that passed has run here before.
-  const ours = ({ meta, dir, hash }: Pack) => !meta.code || dirname(dir) === shipped('packs') || passed.includes(hash)
+  const ours = ({ meta, dir, hash }: Pack) => !meta.code || (dir !== undefined && dirname(dir) === shipped('packs')) || passed.includes(hash)
   const open = packs.filter((pack) => !ours(pack) && !answers[pack.hash] && (answers[pack.hash] === undefined || again(pack)))
   if (open.length > 0) {
     const yes = await askToRun(open.length, packs.length === 1)

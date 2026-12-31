@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { lstat, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
+import { patiently } from '../files.ts'
 import { hasSecret, isSecretPlace } from './secrets.ts'
 import type { Repo } from './types.ts'
 
@@ -91,7 +92,7 @@ export async function cloneRepo(link: string): Promise<Repo> {
     throw error
   } finally {
     clearInterval(watch)
-    await rm(dir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {})
+    await patiently(() => rm(dir, { recursive: true, force: true })).catch(() => {})
   }
 }
 

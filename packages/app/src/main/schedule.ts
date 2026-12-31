@@ -8,7 +8,6 @@ import {
   isOpen,
   kindOf,
   kindsFrom,
-  openStore,
   PlanFile,
   readRecord,
   slipsFrom,
@@ -27,7 +26,7 @@ import { writeJson } from './json.ts'
 import { readKey } from './keys.ts'
 import { allPacks } from './packs.ts'
 import { progressSoFar } from './progress.ts'
-import { readSettings } from './settings.ts'
+import { sessionStore } from './places.ts'
 
 const file = () => join(app.getPath('home'), 'Hotseat', 'plan.json')
 
@@ -50,7 +49,7 @@ const ended = new Map<string, { why: string; minutes: number }>()
 
 async function lookAround(): Promise<Facts> {
   const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok ? [[id, loaded.pack.meta]] : [])))
-  const store = openStore((await readSettings()).sessionsDir)
+  const store = await sessionStore()
   const sessions = store.list().flatMap(({ id, graded, old, score }): Practised[] => {
     const started = store.started(id)
     const record = readRecord(store.folder(id))

@@ -197,7 +197,7 @@ There are 16 in Settings, and you can make, save and share your own. A theme is 
 
 | What | Where |
 | --- | --- |
-| Interviews you took: transcript, code, report, recording, and a copy of the interview to grade it with | `Hotseat/sessions` in your home folder |
+| Interviews you took: transcript, code, report, recording, and in `interview.bin` what it is graded from, packed so that it gives nothing away | `Hotseat/sessions` in your home folder |
 | Interviews you made or added | `Hotseat/packs` in your home folder |
 | Interviewers you added | `Hotseat/personas` in your home folder |
 | Themes you made or added | `Hotseat/themes` in your home folder |
@@ -205,7 +205,7 @@ There are 16 in Settings, and you can make, save and share your own. A theme is 
 | Your resume, if you keep it | `Hotseat/resume` in your home folder |
 | Settings and keys | `%APPDATA%\Hotseat` on Windows, `~/Library/Application Support/Hotseat` on macOS, `~/.config/Hotseat` on Linux |
 
-Your operating system encrypts the keys. If it can't, Hotseat refuses to save them. The folders for sessions, interviews and interviewers can be changed in Settings.
+Your operating system encrypts the keys. If it can't, Hotseat refuses to save them. The folders for sessions, interviews and interviewers can be changed in Settings. An interview is still held in `Hotseat/sessions` in your home folder and moves once it has its report, so a drive that is slow or gone can't get in its way.
 
 ## What leaves your computer
 

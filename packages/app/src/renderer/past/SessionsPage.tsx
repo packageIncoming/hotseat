@@ -152,6 +152,8 @@ function useSessions() {
   const [problem, setProblem] = useState<string | null>(null)
   const load = () => void window.hotseat.pastSessions().then(setSessions, (error) => setProblem(messageOf(error)))
   useEffect(load, [useToday()])
+  // The one about the sessions comes first, and without that folder some of them are missing here.
+  useEffect(() => void window.hotseat.troubles().then(([first]) => first && setProblem(first)), [])
 
   const grading = sessions?.some((session) => session.grading) ?? false
   useEffect(() => {

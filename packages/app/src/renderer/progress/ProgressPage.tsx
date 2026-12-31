@@ -87,7 +87,7 @@ export function ProgressPage({ onHome, onSessions, onMake }: Props) {
       <div hidden={opened !== null}>
         <Split nav={<Nav at="progress" />} side={side}>
           <Title right={topic && <Key />}>Progress</Title>
-          {!progress && problem && (
+          {problem && unread.length === 0 && (
             <div className="pad">
               <Problems list={[problem]} />
             </div>

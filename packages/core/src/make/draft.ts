@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { setTimeout as wait } from 'node:timers/promises'
+import { patiently } from '../files.ts'
 import { shipped } from '../shipped.ts'
 import type { Made } from './types.ts'
 
@@ -18,7 +18,9 @@ export function allowed(path: string): boolean {
   return path.length <= 150 && PLACES.test(path) && path.split('/').every((name) => NAME.test(name) && !DEVICE.test(name))
 }
 
-export async function writeDraft(draft: Draft, dir: string): Promise<void> {
+export const writeDraft = (draft: Draft, dir: string): Promise<void> => patiently(() => write(draft, dir))
+
+async function write(draft: Draft, dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true })
   await mkdir(dir)
   for (const [path, content] of draft) {
@@ -40,14 +42,14 @@ export async function inDraftFolder(packsDir: string, signal: AbortSignal, work:
     await mkdir(packsDir, { recursive: true })
     // Whatever nobody is working in was left by an app that was closed or crashed in the middle.
     for (const name of await readdir(packsDir)) {
-      if (name.startsWith(HIDDEN) && !open.has(join(packsDir, name))) await rm(join(packsDir, name), { recursive: true, force: true })
+      if (name.startsWith(HIDDEN) && !open.has(join(packsDir, name))) await patiently(() => rm(join(packsDir, name), { recursive: true, force: true })).catch(() => {})
     }
     dir = await mkdtemp(join(packsDir, HIDDEN))
     open.add(dir)
     const id = await publish(dir, packsDir, await work(dir))
     return { ok: true, dir: join(packsDir, id), id }
   } catch (error) {
-    if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 5 }).catch(() => {})
+    if (dir) await patiently(() => rm(dir!, { recursive: true, force: true })).catch(() => {})
     return { ok: false, reason: signal.aborted ? 'Stopped. Nothing was added.' : reason(error, packsDir) }
   } finally {
     if (dir) open.delete(dir)
@@ -68,14 +70,6 @@ async function publish(dir: string, packsDir: string, title: string): Promise<st
   const taken = new Set(names.map((name) => name.toLowerCase()))
   let id = base
   for (let n = 2; taken.has(id) || DEVICE.test(id); n++) id = `${base}-${n}`
-  for (let tries = 5; ; tries--) {
-    try {
-      await rename(dir, join(packsDir, id))
-      return id
-    } catch (error) {
-      // Windows refuses to rename a folder while the virus scanner is still reading it.
-      if (tries === 0) throw error
-      await wait(1000)
-    }
-  }
+  await patiently(() => rename(dir, join(packsDir, id)))
+  return id
 }

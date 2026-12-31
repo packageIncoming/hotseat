@@ -27,7 +27,6 @@ function pack(meta: Partial<Pack['meta']> = {}): Pack {
   })
   return {
     id: 'book',
-    dir: '/nowhere',
     hash: 'abc',
     meta: {
       title: 'Order book',
