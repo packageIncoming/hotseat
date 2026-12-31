@@ -16,7 +16,7 @@ You need about 1.5 GB of free space, and a few GB more on Windows for WSL.
 
 ## 1. Install the tools
 
-You need three: Node.js runs the app, Git downloads it, and a C++ compiler builds the code you write.
+You need three: Node.js runs the app, Git downloads it, and a C++ compiler builds the code you write. The coding interviews that come with Hotseat are in C++. You can also make some in Python, Java, Go, Rust or JavaScript. Hotseat offers each one that it finds installed, on Windows inside WSL.
 
 ### Windows
 
@@ -234,7 +234,7 @@ It builds the app for a few seconds, and then the Hotseat window opens. Leave th
 3. **Pick an interview and an interviewer.** The 15 minute coding one is a warm-up. **Direct** is a good first interviewer.
 4. Press **Start interview**. The first start of each interview can take a minute, because its own solutions are built and tested first.
 
-You should hear the interviewer say hello within a few seconds of the interview screen opening. The four bars next to **Mic on** move when you speak.
+You should hear the interviewer say hello within a few seconds of the interview screen opening. The small chair next to **Mic on** fills up when you speak.
 
 To stop early, press **End interview**, then **End and grade**. The report takes a minute or two. You can find it later under **Past sessions**.
 
@@ -247,14 +247,19 @@ Close Hotseat. In the `hotseat` folder, run:
 ```sh
 git pull
 npm ci
+```
+
+On Ubuntu 24.04 or newer, run the two `chrome-sandbox` commands from [step 2](#2-get-hotseat) again now. `npm ci` downloads that file fresh each time.
+
+Then start it:
+
+```sh
 npm start
 ```
 
-On Ubuntu 24.04 or newer, run the two `chrome-sandbox` commands from [step 2](#2-get-hotseat) again after `npm ci`. It downloads that file fresh each time.
-
 On a Mac, an update can bring a new version of Electron, and the Mac may then ask whether Electron may use `Hotseat Safe Storage`. Choose **Always Allow**. Otherwise Hotseat can't read your keys.
 
-Your keys, settings, interviews and reports are kept outside this folder, so they stay.
+Your keys, settings, reports and everything else you made are kept outside this folder, so they stay.
 
 ## Remove
 
@@ -263,8 +268,8 @@ Everything Hotseat keeps is in these places. Delete the ones you want gone. Look
 | What | Windows | macOS | Linux |
 | --- | --- | --- | --- |
 | The app | the `hotseat` folder you cloned | the same | the same |
-| Reports, and interviews you added | `%USERPROFILE%\Hotseat` | `~/Hotseat` | `~/Hotseat` |
-| Settings and encrypted keys | `%APPDATA%\Hotseat` | `~/Library/Application Support/Hotseat` | `~/.config/Hotseat` |
+| Everything of yours: reports, transcripts, recordings, interviews and interviewers you made, themes, your practice plan, and your resume if you kept it | `%USERPROFILE%\Hotseat` | `~/Hotseat` | `~/Hotseat` |
+| Settings and encrypted keys, also for LeetCode | `%APPDATA%\Hotseat` | `~/Library/Application Support/Hotseat` | `~/.config/Hotseat` |
 | Leftover builds of your code | in WSL, `~/.cache/hotseat` | `~/.cache/hotseat` | `~/.cache/hotseat` |
 | Electron's download, shared with other apps built on it | `%LOCALAPPDATA%\electron\Cache` | `~/Library/Caches/electron` | `~/.cache/electron` |
 
@@ -345,7 +350,7 @@ Find Hotseat in the list of apps. It may be called Electron. Turn its volume up,
 
 On Linux, look for Hotseat on the Playback tab of `pavucontrol`, which does the same job.
 
-If you hear the test but not the interviewer, press **Show transcript** during an interview. If no words from the interviewer appear there either, it isn't talking. Look for a message at the top of the window.
+If you hear the test but not the interviewer, press **Transcript** during an interview. If no words from the interviewer appear there either, it isn't talking. Look for a message at the top of the window.
 
 ### My headphones sound bad, or go silent, once the interview starts
 
