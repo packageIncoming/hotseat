@@ -137,6 +137,41 @@ test('the candidate cannot replace the hidden tests', async () => {
   expect(cases.find((c) => c.name === 'word')?.status).toBe('fail')
 })
 
+test('code that ends the program before a test could check anything passes nothing', async () => {
+  const strict = 'case $1 in no_such_case) exit 2 ;; esac\n. ./answer.sh\n[ "$(answer "$1")" = "$1" ]\n'
+  const reference = 'answer() { echo "$1"; }\n'
+  const pack = await loaded({ ...good(), 'tests/run.sh': `. ./answer.sh\n${strict}`, 'reference/first/answer.sh': reference, 'reference/second/answer.sh': reference })
+  const runner = await createRunner(pack, createShell())
+  const { cases } = await runner.test({ 'answer.sh': 'echo hello\nexit\n' }, 'first', new Set())
+  const { cases: honest } = await runner.test({ 'answer.sh': reference }, 'first', new Set())
+  await runner.dispose()
+  expect(cases.map((c) => c.status)).toEqual(['fail', 'skipped', 'fail'])
+  expect(honest.map((c) => c.status)).toEqual(['pass', 'skipped', 'pass'])
+})
+
+test('a program that writes over its own files does not change what the next run builds', async () => {
+  const runner = await createRunner(await loaded(good()), createShell())
+  const files = { 'answer.sh': 'cat words.txt; echo oops > words.txt; rm answer.sh\n', 'words.txt': 'fine\n' }
+  const outputs = [await runner.run(files, () => {}), await runner.run(files, () => {})].map(({ output }) => output)
+  await runner.dispose()
+  expect(outputs).toEqual(['fine\n', 'fine\n'])
+})
+
+// Only Linux can be asked which processes belong to a run.
+test.runIf(process.platform === 'linux')('nothing a program started is left, also when the interview ends during a test', async () => {
+  const runner = await createRunner(await loaded(good()), createShell())
+  const alive = join(root, 'alive')
+  const answer = `setsid bash -c 'while :; do echo x > ${alive}; sleep 0.05; done' > /dev/null 2>&1 &\nsleep 0.2\n`
+  await runner.run({ 'answer.sh': answer }, () => {})
+  const testing = runner.test({ 'answer.sh': `${answer}sleep 60\n` }, 'first', new Set()).catch(() => {})
+  await new Promise((resolve) => setTimeout(resolve, 700))
+  await runner.dispose()
+  await testing
+  await rm(alive)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect(readdirSync(root)).not.toContain('alive')
+})
+
 const builtIn = join(import.meta.dirname, '../../../personas')
 
 test('any markdown file is an interviewer, and a broken one says why without stopping the rest', async () => {
