@@ -31,6 +31,14 @@ export default {
   electronVersion: createRequire(fromRoot('packages/app/package.json'))('electron/package.json').version,
   electronDist: fromRoot('node_modules/electron/dist'),
   npmRebuild: false,
+  // Another program could otherwise run its own code as Hotseat, which a Mac lets at the keys without asking,
+  // or attach to it while it runs. NODE_EXTRA_CA_CERTS stays, for networks that need it.
+  electronFuses: {
+    runAsNode: false,
+    enableNodeCliInspectArguments: false,
+    onlyLoadAppFromAsar: true,
+    grantFileProtocolExtraPrivileges: false,
+  },
   // The owner publishes a release by hand.
   publish: null,
 
