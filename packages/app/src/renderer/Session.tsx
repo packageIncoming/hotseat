@@ -795,7 +795,8 @@ function useShortcut(matches: (event: KeyboardEvent) => boolean, act: () => void
       if (!latest.current.matches(event)) return
       event.preventDefault()
       event.stopPropagation()
-      latest.current.act()
+      // Held down a moment too long, it would run the code, stop it and run it again.
+      if (!event.repeat) latest.current.act()
     }
     window.addEventListener('keydown', pressed, true)
     return () => window.removeEventListener('keydown', pressed, true)
