@@ -1,3 +1,4 @@
+import { fileTrouble } from '@hotseat/core'
 import { app, dialog, nativeTheme, shell, type BrowserWindow } from 'electron'
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -11,9 +12,13 @@ const folder = () => join(app.getPath('home'), 'Hotseat', 'themes')
 
 // A file name with its ending is never the id of a premade one.
 export async function savedThemes(): Promise<SavedThemes> {
-  await mkdir(folder(), { recursive: true })
   const found: SavedThemes = { themes: [], problems: [] }
-  for (const id of (await readdir(folder())).filter((name) => /^[^.].*\.json$/i.test(name))) {
+  const names = await readdir(folder()).catch((error: NodeJS.ErrnoException) => {
+    // The app wears one of these from the start, so it has to come up without them too.
+    if (error.code !== 'ENOENT') found.problems.push(`Your themes folder can't be opened: ${folder()}. ${fileTrouble(error)}`)
+    return []
+  })
+  for (const id of names.filter((name) => /^[^.].*\.json$/i.test(name))) {
     try {
       found.themes.push({ id, theme: await readFrom(join(folder(), id)) })
     } catch (error) {
@@ -83,7 +88,7 @@ async function readFrom(file: string) {
 }
 
 async function freeName(name: string) {
-  const taken = new Set((await readdir(folder())).map(plain))
+  const taken = new Set((await readdir(folder()).catch(() => [])).map(plain))
   const words = plain(name).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'theme'
   let file = `${words}.json`
   for (let n = 2; taken.has(file); n++) file = `${words}-${n}.json`

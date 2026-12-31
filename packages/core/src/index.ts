@@ -1,4 +1,5 @@
 export { shipped } from './shipped.ts'
+export { fileTrouble, replaceFile } from './files.ts'
 export * from './pack/schema.ts'
 export { cardOf, loadPack } from './pack/load.ts'
 export type { LoadedPack } from './pack/load.ts'

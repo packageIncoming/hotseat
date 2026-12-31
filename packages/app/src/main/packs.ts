@@ -1,4 +1,4 @@
-import { cardOf, checkReferences, loadPack, openStore, shipped, type LoadedPack, type Pack, type Shell } from '@hotseat/core'
+import { cardOf, checkReferences, fileTrouble, loadPack, openStore, shipped, type LoadedPack, type Pack, type Shell } from '@hotseat/core'
 import { app } from 'electron'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -32,20 +32,27 @@ export async function findPack(id: string): Promise<LoadedPack> {
 }
 
 export async function packEntries(): Promise<PackEntry[]> {
-  const sessions = openStore((await readSettings()).sessionsDir)
+  const { sessionsDir, packsDir } = await readSettings()
+  const sessions = openStore(sessionsDir)
   const scores = new Map<string, number>()
   // Newest first, so the last score is the one that is there already.
-  for (const { id, score } of sessions.list()) {
-    const packId = score === null ? undefined : sessions.started(id)?.packId
-    if (packId && !scores.has(packId)) scores.set(packId, score!)
+  try {
+    for (const { id, score } of sessions.list()) {
+      const packId = score === null ? undefined : sessions.started(id)?.packId
+      if (packId && !scores.has(packId)) scores.set(packId, score!)
+    }
+  } catch {
+    // The list of past sessions says that their folder can't be opened. The interviews are still there.
   }
   const asked = await readJson<Record<string, string>>(askedFile(), {})
-  return (await allPacks()).map(({ id, loaded }) => {
+  const unopened = await readdir(packsDir).then(() => [], (error) => [`This folder can't be opened. ${fileTrouble(error)}`])
+  const entries = (await allPacks()).map(({ id, loaded }): PackEntry => {
     if (!loaded.ok) return { card: null, id, problems: loaded.problems }
     const lastScore = scores.get(id) ?? null
     const title = lastScore === null ? null : loaded.pack.meta.title
     return { card: { ...cardOf(loaded.pack), title, lastScore, about: asked[id] ?? null }, problems: [] }
   })
+  return unopened.length > 0 ? [...entries, { card: null, id: packsDir, problems: unopened }] : entries
 }
 
 // What people asked for, by the pack that was made from it.

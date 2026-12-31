@@ -1,4 +1,4 @@
-import { listModelIds, listVoices, sampleVoice, type SessionControls, type SessionUpdate } from '@hotseat/core'
+import { fileTrouble, listModelIds, listVoices, sampleVoice, type SessionControls, type SessionUpdate } from '@hotseat/core'
 import {
   app,
   BrowserWindow,
@@ -171,7 +171,8 @@ for (const [name, call] of [...Object.entries(calls), ...under('leetcode', leetc
       if (!isOurs(event.senderFrame?.url ?? '')) throw new Error('Not allowed.')
       return { ok: true, value: await (call as (...args: unknown[]) => Promise<unknown>)(...args) }
     } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      const { path } = error as NodeJS.ErrnoException
+      return { ok: false, message: path ? `${path} can't be used. ${fileTrouble(error)}` : error instanceof Error ? error.message : String(error) }
     }
   })
 }

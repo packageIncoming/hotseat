@@ -3,6 +3,7 @@ import {
   changePlan,
   dayFrom,
   emptyPlan,
+  fileTrouble,
   followPlan,
   isOpen,
   kindOf,
@@ -34,7 +35,7 @@ const file = () => join(app.getPath('home'), 'Hotseat', 'plan.json')
 async function readPlan(): Promise<Plan> {
   const text = await readFile(file(), 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return null
-    throw error
+    throw new Error(`Your plan can't be read: ${file()}. ${fileTrouble(error)}`)
   })
   if (text === null) return emptyPlan(new Date())
   try {
@@ -56,7 +57,7 @@ async function lookAround(): Promise<Facts> {
     const meta = record?.pack.meta ?? packs.get(started?.packId ?? '')
     if (!started || !meta) return []
     if (!ended.has(id)) {
-      const report = store.report(id)
+      const report = score === null ? null : store.report(id)
       const events = report ? [] : store.events(id)
       const last = events.findLast(({ type }) => type === 'ended') ?? events.at(-1)
       if (report) ended.set(id, { why: report.why, minutes: report.minutes })

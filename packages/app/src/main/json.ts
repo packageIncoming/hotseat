@@ -1,12 +1,21 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { fileTrouble, replaceFile } from '@hotseat/core'
+import { mkdir, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
-export async function readJson<T>(file: string, missing: T): Promise<T> {
+// Damaged counts as missing, and so does anything that isn't the kind of thing that `missing` is.
+export async function readJson<T extends object | null>(file: string, missing: T): Promise<T> {
+  let text: string
   try {
-    return JSON.parse(await readFile(file, 'utf8')) as T
+    text = await readFile(file, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) return missing
-    throw error
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return missing
+    throw new Error(`${file} can't be read. ${fileTrouble(error)}`)
+  }
+  try {
+    const found = JSON.parse(text)
+    return found && typeof found === 'object' && Array.isArray(found) === Array.isArray(missing) ? found : missing
+  } catch {
+    return missing
   }
 }
 
@@ -22,6 +31,5 @@ export function writeJson(file: string, value: unknown): Promise<void> {
 
 async function write(file: string, value: unknown) {
   await mkdir(dirname(file), { recursive: true })
-  await writeFile(`${file}.new`, JSON.stringify(value, null, 2), { mode: 0o600 })
-  await rename(`${file}.new`, file)
+  replaceFile(file, JSON.stringify(value, null, 2), 0o600)
 }

@@ -24,7 +24,8 @@ export async function writeDraft(draft: Draft, dir: string): Promise<void> {
   for (const [path, content] of draft) {
     if (path.startsWith('wrong/')) continue
     await mkdir(dirname(join(dir, path)), { recursive: true })
-    await writeFile(join(dir, path), content)
+    // It costs dollars and becomes a pack in one rename, so it has to be on the disk by then.
+    await writeFile(join(dir, path), content, { flush: true })
   }
 }
 

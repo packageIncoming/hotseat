@@ -1,5 +1,6 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { replaceFile } from '../files.ts'
 import { idFrom, plain } from './id.ts'
 import { type Persona, readPersona, writePersona } from './persona.ts'
 
@@ -43,7 +44,7 @@ export async function savePersona(folders: PersonaFolders, id: string | null, dr
   if (problems.length > 0) throw new Error(problems.join(' '))
 
   await mkdir(folders.own, { recursive: true })
-  await writeFile(file, content, { flag: changed ? 'w' : 'wx' })
+  replaceFile(file, content)
   return newId
 }
 
