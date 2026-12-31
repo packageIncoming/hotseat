@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Logo } from './logo.tsx'
 
 export type Place = 'home' | 'calendar' | 'interviewers' | 'progress' | 'settings'
@@ -96,6 +96,16 @@ type SlabProps = {
   children?: ReactNode
 }
 
+// What a slab does mostly brings up the next one in the same place, where the second click of a double
+// click would cancel, start or pay for something that nobody has read yet.
+const onceOnly = {
+  onClickCapture(event: MouseEvent) {
+    if (event.detail < 2) return
+    event.preventDefault()
+    event.stopPropagation()
+  },
+}
+
 export function Slab({ title, note, onClick, form, is = 'ready', children }: SlabProps) {
   const words = (
     <>
@@ -105,13 +115,13 @@ export function Slab({ title, note, onClick, form, is = 'ready', children }: Sla
   )
   if (onClick || form) {
     return (
-      <button className={`slab ${is}`} type={form ? 'submit' : 'button'} form={form} onClick={onClick}>
+      <button className={`slab ${is}`} type={form ? 'submit' : 'button'} form={form} onClick={onClick} {...onceOnly}>
         {words}
       </button>
     )
   }
   return (
-    <section className={`slab ${is}`} role={is === 'ready' ? undefined : 'status'}>
+    <section className={`slab ${is}`} role={is === 'ready' ? undefined : 'status'} {...onceOnly}>
       {is === 'busy' && <i className="moving" aria-hidden="true" />}
       {words}
       {children}

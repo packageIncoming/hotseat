@@ -183,7 +183,7 @@ pre {
   --text-muted: var(--on-accent);
   --edge: var(--on-accent);
   --focus: var(--on-accent);
-  --surface-4: color-mix(in srgb, var(--accent) 82%, var(--on-accent));
+  --surface-4: var(--accent-hover);
 }
 
 /* ---- Chairs */
@@ -283,6 +283,7 @@ pre {
   flex-direction: column;
   min-height: 0;
   overflow: auto;
+  container-type: inline-size;
 }
 
 /* Nothing in it gives up its height. What should scroll by itself says so. */
@@ -373,6 +374,21 @@ pre {
   border-color: var(--text);
   color: var(--text);
   font-weight: 650;
+}
+
+/* The places come before the name of the app. Its word goes as soon as they don't all fit next to it. */
+@container (max-width: 744px) {
+  .nav {
+    gap: 22px;
+  }
+
+  .logo .logo-word {
+    display: none;
+  }
+
+  .nav nav {
+    gap: 18px;
+  }
 }
 
 .title {
@@ -1084,16 +1100,7 @@ textarea.entry {
   }
 
   .nav {
-    gap: 22px;
     height: 58px;
-  }
-
-  .logo .logo-word {
-    display: none;
-  }
-
-  .nav nav {
-    gap: 18px;
   }
 
   .split.wide .nav nav {

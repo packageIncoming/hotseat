@@ -124,8 +124,8 @@
 }
 
 .tool-key {
+  color: var(--text-muted);
   font-size: 13px;
-  opacity: 0.72;
 }
 
 @container (max-width: 900px) {

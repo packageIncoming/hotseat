@@ -181,6 +181,11 @@
     font-size: 15px;
   }
 
+  .home-kinds .set-one {
+    padding-inline: 8px;
+    font-size: 14.5px;
+  }
+
   .home .list {
     --columns: 60px minmax(0, 1fr) 62px 96px !important;
   }
