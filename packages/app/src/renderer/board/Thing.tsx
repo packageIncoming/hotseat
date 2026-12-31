@@ -1,5 +1,6 @@
 import { isBox, type Board, type Item } from '@hotseat/core/board'
-import { details, isAround, LINE, linesIn, nameArea, outline, routeOf, sizeOf, strokePath, type Point } from './geometry.ts'
+import { memo } from 'react'
+import { details, LINE, linesIn, nameArea, outerOnes, outline, routeOf, sizeOf, strokePath, type Point } from './geometry.ts'
 
 type LinesProps = { lines: string[]; x: number; y: number; middle?: boolean }
 
@@ -34,10 +35,20 @@ type ThingProps = {
   untold?: boolean
 }
 
-export function Thing({ item, board, picked = false, untold = false }: ThingProps) {
+// Only what looks different is drawn again. Most steps change one of many things.
+const looksOf = ({ item, board, picked, untold }: ThingProps) => {
+  const route = item.is === 'arrow' ? routeOf(item, board) : null
+  return [item, picked, untold, route?.line, route?.heads, outerOnes(board).has(item.id)]
+}
+export const Thing = memo(Drawn, (before, now) => {
+  const looks = looksOf(now)
+  return looksOf(before).every((look, i) => look === looks[i])
+})
+
+function Drawn({ item, board, picked = false, untold = false }: ThingProps) {
   const look = `thing ${item.is === 'arrow' || item.is === 'stroke' || item.is === 'words' ? item.is : 'box'}${picked ? ' picked' : ''}`
   if (isBox(item)) {
-    const around = isAround(item, board)
+    const around = outerOnes(board).has(item.id)
     const area = nameArea(item, around)
     const lines = linesIn(item.text, area.w)
     return (

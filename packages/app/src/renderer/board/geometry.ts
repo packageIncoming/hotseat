@@ -1,4 +1,4 @@
-import { edges, holds, isBox, isPlaced, type Arrow, type Board, type Box, type Edges, type Item, type Placed, type Shape } from '@hotseat/core/board'
+import { byId, edges, holds, insides, isBox, isPlaced, once, type Arrow, type Board, type Box, type Edges, type Item, type Placed, type Shape } from '@hotseat/core/board'
 
 export type Point = { x: number; y: number }
 
@@ -46,13 +46,15 @@ export function nameArea(box: Box, around: boolean): Edges {
 }
 
 export const isAround = (box: Box, board: Board) => board.some((item) => item.id !== box.id && isPlaced(item) && holds(box, item))
+// The boxes that have others in them.
+export const outerOnes = once((board) => new Set([...insides(board)].flatMap(([{ id }, inside]) => (inside.length ? [id] : []))))
 
 // Moving a box takes along what is in it.
 export function withInside(ids: ReadonlySet<string>, board: Board): Set<string> {
   const all = new Set(ids)
   for (const box of board.filter(isBox)) {
     if (!ids.has(box.id)) continue
-    for (const item of board) if (item.is !== 'arrow' && item.id !== box.id && holds(box, edgesOf(item, board))) all.add(item.id)
+    for (const item of board) if (item.is !== 'arrow' && !all.has(item.id) && holds(box, edgesOf(item, board))) all.add(item.id)
   }
   return all
 }
@@ -114,12 +116,21 @@ const HEAD = 12
 const APART = 44
 
 const middleOf = ({ x, y, w, h }: Edges): Point => ({ x: x + w / 2, y: y + h / 2 })
-const placed = (board: Board, id: string) => board.find((item): item is Placed => item.id === id && isPlaced(item))
+function placed(board: Board, id: string): Placed | undefined {
+  const item = byId(board).get(id)
+  return item && isPlaced(item) ? item : undefined
+}
+const pairOf = ({ from, to }: Arrow) => [from, to].sort().join()
+const byPair = once((board) => {
+  const pairs = new Map<string, Arrow[]>()
+  for (const item of board) if (item.is === 'arrow' && !pairs.get(pairOf(item))?.push(item)) pairs.set(pairOf(item), [item])
+  return pairs
+})
 
 // Two between the same boxes would lie on top of each other, so they bow away from each other.
 function bendOf(arrow: Arrow, board: Board): number {
   if (arrow.bend) return arrow.bend
-  const between = board.filter((one) => one.is === 'arrow').filter((one) => [arrow.from, arrow.to].includes(one.from) && [arrow.from, arrow.to].includes(one.to))
+  const between = byPair(board).get(pairOf(arrow)) ?? []
   const apart = (between.findIndex(({ id }) => id === arrow.id) - (between.length - 1) / 2) * APART
   return arrow.from < arrow.to ? apart : -apart
 }
@@ -236,7 +247,7 @@ export function boundsOf(board: Board): Edges | null {
 
 // What lies under what: boxes around others, arrows, the other boxes, then text and drawing on top.
 export function inLayers(board: Board): Item[] {
-  const layer = (item: Item) => (isBox(item) ? (isAround(item, board) ? 0 : 2) : { arrow: 1, words: 3, stroke: 4 }[item.is])
+  const layer = (item: Item) => (isBox(item) ? (outerOnes(board).has(item.id) ? 0 : 2) : { arrow: 1, words: 3, stroke: 4 }[item.is])
   const area = (item: Item) => (isBox(item) ? item.w * item.h : 0)
   return board.toSorted((a, b) => layer(a) - layer(b) || area(b) - area(a))
 }
