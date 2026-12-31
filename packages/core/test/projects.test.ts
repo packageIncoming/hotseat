@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { deflateRawSync } from 'node:zlib'
+import { deflateRawSync, deflateSync } from 'node:zlib'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { cardOf, loadPack, makeFromProjects, readSource, type Models, type ProjectsRequest } from '../src/index.ts'
 
@@ -9,7 +9,7 @@ let packsDir: string
 beforeEach(async () => void (packsDir = await mkdtemp(join(tmpdir(), 'hotseat-projects-'))))
 afterEach(() => rm(packsDir, { recursive: true, force: true }))
 
-const RESUME = 'Maya Okonjo, 555 0142\nTidewatch: a flood warning site\n- Handles 2 million readings a day\n  with sub-second dashboards'
+const RESUME = 'Maya Okonjo, 555 0142\nTidewatch: a flood warning site\n- Handles 2 million readings a day\n  with sub-second dashboards\n- Moved it to the Zürich office'.normalize('NFD')
 
 const claim = (quote: string) => ({ file: 'cv.md', quote, doubt: 'Measured how?', asks: ['Where do they go?', 'How do you know?', 'What breaks first?'], knows: 'How it was timed.', hollow: 'Repeats the number.' })
 const topic = (name: string, ...quotes: string[]) => ({ name, says: 'A site.', claims: quotes.map(claim), chunks: [], say: `Walk me through ${name}.`, last: "What still isn't good?" })
@@ -23,13 +23,13 @@ const make = (reply: object, more: Partial<ProjectsRequest> = {}) =>
   })
 
 test('asks only about claims that are in the files', async () => {
-  const topics = [topic('Tidewatch', 'Handles 2 million readings a day with sub-second dashboards', 'Runs on nine hundred servers'), topic('Moonshot', 'Beat every rival')]
+  const topics = [topic('Tidewatch', 'Handles 2 million readings a day with sub-second dashboards', 'Moved it to the Zürich office', 'Runs on nine hundred servers'), topic('Moonshot', 'Beat every rival')]
   const made = await make({ problem: null, job: null, topics, key_terms: ['Tidewatch'] })
   const loaded = await loadPack(made.ok ? made.dir : '')
   if (!loaded.ok) throw new Error(loaded.problems.join('\n'))
   expect(cardOf(loaded.pack)).toMatchObject({ type: 'behavioral', projects: true, minutes: 30 })
   expect(loaded.pack.stages.map(({ title }) => title)).toEqual(['Tidewatch'])
-  expect(JSON.stringify(loaded.pack)).toContain('sub-second dashboards')
+  expect(JSON.stringify(loaded.pack)).toMatch(/sub-second dashboards[^]*Zürich/)
   expect(JSON.stringify(loaded.pack)).not.toMatch(/nine hundred|rival/)
 })
 
@@ -78,4 +78,15 @@ test('reads the words of a Word file, and refuses what it cannot read', () => {
   expect(readSource('cv.docx', docx(xml))).toEqual({ name: 'cv.docx', text: 'R&D at\t Harborline\nTidewatch' })
   expect(() => readSource('cv.docx', Buffer.from('not a zip'))).toThrow('Save it again as .docx')
   expect(() => readSource('cv.doc', Buffer.from('x'))).toThrow('Use a PDF')
+})
+
+test('refuses a PDF that cannot be used, or is far too long, before it is sent anywhere', () => {
+  const pdf = (inside: string | Buffer) => Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.from(inside), Buffer.from('\nstartxref\n9\n%%EOF')])
+  const pages = (count: number) => `<< /Type /Pages /Count ${count} /Kids [ 3 0 R ] >>`
+  const packed = (text: string) => Buffer.concat([Buffer.from('<< /Type /ObjStm /Filter /FlateDecode >>\nstream\n'), deflateSync(text), Buffer.from('\nendstream')])
+  expect(readSource('cv.pdf', pdf(pages(2)))).toHaveProperty('pdf')
+  expect(() => readSource('cv.pdf', pdf(pages(300)))).toThrow('300 pages')
+  expect(() => readSource('cv.pdf', pdf(packed(pages(300))))).toThrow('300 pages')
+  expect(() => readSource('cv.pdf', pdf('trailer << /Encrypt 7 0 R >>'))).toThrow('protected')
+  expect(() => readSource('cv.pdf', Buffer.from('%PDF-1.7\n<< /Type'))).toThrow('missing')
 })

@@ -47,7 +47,8 @@ export function makeFromProjects({ request, models, packsDir, signal }: Options)
 // Ten minutes get to the bottom of one topic, and six to that of a few lines. In a short round, two still show more than one.
 const mostTopics = ({ minutes, walk }: ProjectsRequest) => Math.max(2, Math.round(minutes / (walk ? 6 : 10)))
 
-const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+// A Mac and many PDFs write é as an e and a mark, or fi as one letter, and the model doesn't.
+const letters = (text: string) => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 // Nobody may be asked about a claim they never made. What a PDF says can't be looked up here.
 function backedUp(topics: Topic[], request: ProjectsRequest, read: Set<string>): Topic[] {
