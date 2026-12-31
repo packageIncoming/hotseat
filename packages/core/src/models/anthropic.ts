@@ -160,7 +160,11 @@ export function createModels(apiKey: string, choice: ModelChoice, onDetour = (_w
     let complete = false
     for await (const event of events) {
       if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') yield event.delta.text
-      if (event.type === 'message_delta' && event.delta.stop_reason === 'refusal') throw new Declined(refused(choice[role]))
+      if (event.type === 'message_delta') {
+        const why = event.delta.stop_reason
+        if (why === 'refusal') throw new Declined(refused(choice[role]))
+        if (why === 'max_tokens' || why === 'model_context_window_exceeded') throw new Error('The answer got too long and was cut off.')
+      }
       if (event.type === 'message_stop') complete = true
     }
     // A connection that is closed halfway can look like the end.
