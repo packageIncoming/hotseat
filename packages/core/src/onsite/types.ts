@@ -35,6 +35,8 @@ export type Finding = {
 
 export type Scorecard = {
   date: string
+  // As in the reports. Left out when a round of it was graded before the scale got stricter.
+  scale?: number
   // The average of the rounds that have one, counted by their planned minutes. Null when none does.
   score: number | null
   rounds: {

@@ -37,9 +37,9 @@ export async function packEntries(): Promise<PackEntry[]> {
   const scores = new Map<string, number | null>()
   // Newest first, so the last score is the one that is there already.
   try {
-    for (const { id, graded, score } of sessions.list()) {
+    for (const { id, graded, old, score } of sessions.list()) {
       const packId = graded ? sessions.started(id)?.packId : undefined
-      if (packId && !scores.has(packId)) scores.set(packId, score)
+      if (packId && !scores.has(packId)) scores.set(packId, old ? null : score)
     }
   } catch {
     // The list of past sessions says that their folder can't be opened. The interviews are still there.

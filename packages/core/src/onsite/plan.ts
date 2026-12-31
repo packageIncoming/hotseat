@@ -41,6 +41,14 @@ export function lengthOfDay(rounds: Wanted[], packs: Pack[], breakMinutes: numbe
   return day
 }
 
+// By planned minutes and not by those it lasted, or walking out of a round that goes badly would make
+// it count for less.
+export function scoreOfDay(rounds: { score: number | null; minutes: number }[]): number | null {
+  const scored = rounds.filter(({ score }) => score !== null)
+  const minutes = scored.reduce((sum, round) => sum + round.minutes, 0)
+  return minutes ? Math.round((10 * scored.reduce((sum, round) => sum + round.score! * round.minutes, 0)) / minutes) / 10 : null
+}
+
 export const nextRound = (onsite: Onsite) => onsite.rounds.find(({ sessionId }) => sessionId === null) ?? null
 
 const LATE_MS = 12 * 3_600_000

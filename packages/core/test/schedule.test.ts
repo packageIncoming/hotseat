@@ -64,6 +64,9 @@ test('with only a date it picks the numbers, more of what goes badly, and leaves
   expect(behavioral!.planned).toBeGreaterThan(coding!.planned)
   expect(behavioral!.why).toBe('These went worst lately')
   expect(planned(plan).reduce((sum, { minutes }) => sum + minutes, 0)).toBeLessThan(700)
+  // Scores from before grading got stricter are not held against newer ones.
+  const mixed = factsOn(TODAY, [{ ...session('coding', '2026-12-28', 5), old: true }, session('behavioral', '2027-01-02', 4)])
+  expect(add(empty, {}, mixed).counts.interview1!.map(({ why }) => why)).not.toContain('These went worst lately')
 })
 
 test('a missed day is spread over the days that are left', () => {

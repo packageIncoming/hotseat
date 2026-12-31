@@ -130,6 +130,12 @@ function Whole({ card, scorecard, open, problem, busy, onAgain }: WholeProps) {
             ? `The score of the one round ${missing.length > 0 ? 'that could be graded' : 'you did'}.`
             : `The average of the ${missing.length > 0 ? 'rounds that could be graded' : left > 0 ? 'rounds you did' : 'rounds'}. A longer round counts for more, by the minutes that were planned for it.`}
         </p>
+        {!scorecard.scale && (
+          <p className="muted">
+            This is from before December 31, 2026, when grading was less strict. The scores count the levels as they would now, so they aren't the
+            ones you saw then.
+          </p>
+        )}
       </div>
       <section className="report-part">
         <h2>Round by round</h2>

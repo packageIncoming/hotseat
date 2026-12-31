@@ -51,7 +51,7 @@ const ended = new Map<string, { why: string; minutes: number }>()
 async function lookAround(): Promise<Facts> {
   const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok ? [[id, loaded.pack.meta]] : [])))
   const store = openStore((await readSettings()).sessionsDir)
-  const sessions = store.list().flatMap(({ id, graded, score }): Practised[] => {
+  const sessions = store.list().flatMap(({ id, graded, old, score }): Practised[] => {
     const started = store.started(id)
     const record = readRecord(store.folder(id))
     const meta = record?.pack.meta ?? packs.get(started?.packId ?? '')
@@ -74,6 +74,7 @@ async function lookAround(): Promise<Facts> {
         day: dayFrom(new Date(started.date)),
         at: started.date,
         score,
+        old,
         // One that was given up or cut off before half of it was over isn't practice.
         counts: end !== undefined && (end.why === 'finished' || end.why === 'time' || end.minutes >= meta.minutes / 2),
       },
@@ -85,9 +86,9 @@ async function lookAround(): Promise<Facts> {
     const whole = !ids.includes(null)
     if (whole || isOpen(onsite)) for (const one of sessions) if (ids.includes(one.id)) Object.assign(one, { counts: false, round: whole ? 'whole' : 'going' })
     if (!whole) continue
-    const score = store.scorecard(onsite.id)?.score ?? null
+    const card = store.scorecard(onsite.id)
     const at = sessions.find(({ id }) => id === ids.at(-1))?.at ?? onsite.date
-    sessions.push({ id: onsite.id, packId: '', kind: 'onsite', day: dayFrom(new Date(onsite.date)), at, score, counts: true })
+    sessions.push({ id: onsite.id, packId: '', kind: 'onsite', day: dayFrom(new Date(onsite.date)), at, score: card?.score ?? null, old: card !== null && !card.scale, counts: true })
   }
   const lengths = [...packs.values()].map((meta) => ({ kind: kindOf(meta), minutes: meta.minutes }))
   return {

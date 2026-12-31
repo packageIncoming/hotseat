@@ -73,6 +73,8 @@ export type Practised = {
   at: string
   // Null until it is graded.
   score: number | null
+  // From before grading got stricter, so the planner doesn't hold it against newer ones.
+  old?: boolean
   // False for one that is still going, or was given up early. It ticks nothing off.
   counts: boolean
   // A round of an onsite, which stands in the calendar as one thing. While the day goes on nobody

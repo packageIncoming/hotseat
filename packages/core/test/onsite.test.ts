@@ -38,9 +38,13 @@ test('no round of a day that is still going has a title or a score, wherever ses
     store.append('first', { at: 0, type: 'started', packId: 'p', packHash: '', personaId: 'direct', date })
     store.saveReport('first', report('Order book', 6, 'done'))
     store.saveOnsite(onsite(date, ['first', null]))
-    expect(store.list()).toEqual([{ id: 'first', graded: false, packTitle: null, date, score: null }])
+    expect(store.list()).toEqual([{ id: 'first', graded: false, old: false, packTitle: null, date, score: null }])
     store.saveOnsite({ ...onsite(date, ['first', null]), stopped: true })
-    expect(store.list()[0]).toMatchObject({ graded: true, packTitle: 'Order book', score: 2 })
+    expect(store.list()[0]).toMatchObject({ graded: true, old: true, packTitle: 'Order book', score: 2 })
+    // A scorecard from before the scale got stricter follows its reports, and a round without one has no score.
+    const row = (sessionId: string) => ({ round: 1, sessionId, kind: 'Coding', minutes: 60, packTitle: 'Order book', personaName: 'Direct', score: 6, line: '' })
+    store.saveScorecard('day_onsite', { date, score: 6, rounds: [row('first'), row('deleted')], repeated: [], later: null, fix: '' })
+    expect(store.scorecard('day_onsite')).toMatchObject({ score: 2, rounds: [{ score: 2 }, { score: null }] })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

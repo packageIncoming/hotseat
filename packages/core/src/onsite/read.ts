@@ -2,7 +2,9 @@ import { z } from 'zod'
 import type { Models } from '../models/types.ts'
 import { marksIn } from '../progress/read.ts'
 import { unquoteStrays } from '../report/quotes.ts'
+import { SCALE } from '../report/score.ts'
 import { kindName } from '../schedule/kinds.ts'
+import { scoreOfDay } from './plan.ts'
 import { DAY_READER, dayPrompt, type Round } from './prompt.ts'
 import type { Finding, Onsite, Scorecard } from './types.ts'
 
@@ -26,15 +28,8 @@ export async function readDay({ onsite, rounds, missing = [], models }: {
     line: /^.*?[.!?](?=\s|$)/s.exec(report.summary)?.[0] ?? report.summary,
   }))
   const whole = rounds.length > 1 ? await readTogether(onsite, rounds, missing.map(({ round }) => round), models) : { repeated: [], later: null, fix: rounds[0]!.report.fix }
-  return { date: onsite.date, score: average(listed), rounds: listed, ...(missing.length > 0 && { missing }), ...whole }
-}
-
-// By planned minutes and not by those it lasted, or walking out of a round that goes badly would make
-// it count for less.
-function average(rounds: { score: number | null; minutes: number }[]): number | null {
-  const scored = rounds.filter(({ score }) => score !== null)
-  const minutes = scored.reduce((sum, round) => sum + round.minutes, 0)
-  return minutes ? Math.round((10 * scored.reduce((sum, round) => sum + round.score! * round.minutes, 0)) / minutes) / 10 : null
+  const strict = rounds.every(({ report }) => report.scale === SCALE)
+  return { date: onsite.date, ...(strict && { scale: SCALE }), score: scoreOfDay(listed), rounds: listed, ...(missing.length > 0 && { missing }), ...whole }
 }
 
 async function readTogether(onsite: Onsite, graded: GradedRound[], missing: number[], models: Models): Promise<Pick<Scorecard, 'repeated' | 'later' | 'fix'>> {

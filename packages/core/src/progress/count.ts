@@ -1,3 +1,4 @@
+import { SCALE } from '../report/score.ts'
 import type { Report } from '../report/types.ts'
 import type { Moment, Progress, SessionPatterns, Topic } from './types.ts'
 
@@ -35,6 +36,7 @@ export function progressFrom(graded: GradedSession[]): Progress {
       personaName: report.personaName,
       date: report.date,
       minutes: report.minutes,
+      old: report.scale !== SCALE,
       score: report.score,
       areas: report.areas.map(({ id, name, score }) => ({ id, name, score })),
     })),

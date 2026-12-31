@@ -115,6 +115,13 @@
   background: linear-gradient(var(--border-strong) 0 0) center / 100% 1px no-repeat;
 }
 
+.scores-line {
+  grid-row: 1;
+  justify-self: start;
+  height: 100%;
+  border-left: 2px dashed var(--text-muted);
+}
+
 .scores .book-name {
   grid-area: 1 / 1 / 3 / 2;
   margin-top: calc(-1 * var(--over));
@@ -186,6 +193,7 @@
 }
 
 .point > .kind,
+.point > .disc,
 .point > b {
   position: absolute;
   left: 50%;
@@ -195,6 +203,10 @@
 
 .point > .kind {
   anchor-name: --point;
+}
+
+.point.old > .kind {
+  opacity: 0.45;
 }
 
 .point > b {

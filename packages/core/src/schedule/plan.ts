@@ -277,7 +277,7 @@ function countUp(plan: Plan, interview: Upcoming, facts: Facts): Count[] {
 // The average of the last two that were graded.
 function lately(kind: string, sessions: Practised[]) {
   const scores = sessions
-    .filter((one) => one.kind === kind && one.score !== null)
+    .filter((one) => one.kind === kind && one.score !== null && !one.old)
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .slice(0, 2)
     .map(({ score }) => score!)
@@ -310,6 +310,7 @@ function whyOf(kind: Kind, interview: Upcoming, facts: Facts): string {
   if (facts.slips[kind.id]) return `“${facts.slips[kind.id]}” keeps slipping in these`
   if (interview.rounds.includes(kind.id)) return `${interview.name} has one`
   if (interview.counts) return `You asked for ${interview.counts[kind.id] ?? 0}`
-  if (lately(kind.id, facts.sessions) === null && facts.sessions.some(({ score }) => score !== null)) return "You haven't been graded on one yet"
+  const graded = facts.sessions.filter(({ score }) => score !== null)
+  if (graded.length > 0 && !graded.some((one) => one.kind === kind.id)) return "You haven't been graded on one yet"
   return kind.common > 1 ? 'Most interviews have one' : 'Some interviews have one'
 }

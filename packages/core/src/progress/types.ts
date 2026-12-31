@@ -44,6 +44,8 @@ export type Progress = {
     personaName: string
     date: string
     minutes: number
+    // Graded before the scale got stricter.
+    old: boolean
     // Null when too little of it could be judged.
     score: number | null
     areas: { id: string; name: string; score: number | null }[]

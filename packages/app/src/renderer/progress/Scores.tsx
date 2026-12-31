@@ -1,5 +1,6 @@
 import type { Progress } from '@hotseat/core'
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { NotRun } from '../look/index.ts'
 import { longDay, shortDay, yearOf } from './dates.ts'
 
 type Session = Progress['sessions'][number]
@@ -16,6 +17,9 @@ const KINDS: Record<Type, { name: string; shape: ReactNode }> = {
 }
 const typeOf = ({ type }: Session): Type => type ?? 'unknown'
 
+// Where grading got stricter. 0 when all of them were graded in the same way.
+const strictFrom = (sessions: Session[]) => (sessions.at(-1)!.old ? 0 : sessions.findLastIndex(({ old }) => old) + 1)
+
 const Kind = ({ type }: { type: Type }) => (
   <svg className="kind" viewBox="0 0 14 14" aria-hidden="true">
     {KINDS[type].shape}
@@ -27,6 +31,7 @@ const Kind = ({ type }: { type: Type }) => (
 export function Scores({ sessions, onOpen }: { sessions: Session[]; onOpen(sessionId: string): void }) {
   const types = (Object.keys(KINDS) as Type[]).filter((type) => sessions.some((session) => typeOf(session) === type))
   const last = sessions.length - 1
+  const strict = strictFrom(sessions)
   const points = useRef<HTMLDivElement>(null)
   const [current, setCurrent] = useState(last)
 
@@ -46,6 +51,7 @@ export function Scores({ sessions, onOpen }: { sessions: Session[]; onOpen(sessi
         <small>
           {last === 0 ? "Out of 10. One interview says how that day went, not where you're heading." : 'Out of 10, oldest first.'}
           {types.length > 1 && ' Compare like with like.'}
+          {strict > 0 && " Grading got stricter at the line, so a drop there doesn't mean you got worse."}
         </small>
         <ul>
           {types.map((type) => (
@@ -61,6 +67,7 @@ export function Scores({ sessions, onOpen }: { sessions: Session[]; onOpen(sessi
           </span>
         ))}
       </div>
+      {strict > 0 && <span className="scores-line" style={{ gridColumn: strict + 2 }} aria-hidden="true" />}
       {sessions.map((session, i) => {
         const fromEnd = last - i
         const newYear = yearOf(session.date) !== yearOf(sessions[i - 1]?.date ?? new Date().toISOString())
@@ -70,7 +77,7 @@ export function Scores({ sessions, onOpen }: { sessions: Session[]; onOpen(sessi
         return [
           <button
             key={session.id}
-            className={fromEnd === 0 ? 'point last' : 'point'}
+            className={`point ${fromEnd === 0 ? 'last' : ''} ${strict > 0 && session.old ? 'old' : ''}`}
             style={column}
             tabIndex={i === Math.min(current, last) ? 0 : -1}
             onFocus={() => setCurrent(i)}
@@ -78,7 +85,7 @@ export function Scores({ sessions, onOpen }: { sessions: Session[]; onOpen(sessi
             onClick={() => onOpen(session.id)}
             aria-label={`${score}, ${session.packTitle}, ${kind}, with ${session.personaName}, ${longDay(session.date)}`}
           >
-            <Kind type={typeOf(session)} />
+            {session.score === null ? <NotRun /> : <Kind type={typeOf(session)} />}
             <b>{score}</b>
             <span className="point-tip">
               <strong>

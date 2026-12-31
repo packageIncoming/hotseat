@@ -172,7 +172,7 @@ test('a line cut off by a crash loses only that line', () => {
     const lines = events.slice(0, 4).map((event) => JSON.stringify(event))
     writeFileSync(join(store.folder(id), 'events.jsonl'), `${lines.join('\n')}\n{"at":7000,"type":"sa`)
     expect(store.events(id)).toEqual(events.slice(0, 4))
-    expect(store.list()).toEqual([{ id, graded: false, packTitle: null, date: '2026-12-30T10:00:00Z', score: null }])
+    expect(store.list()).toEqual([{ id, graded: false, old: false, packTitle: null, date: '2026-12-30T10:00:00Z', score: null }])
     // What is added when it is graded comes on a line of its own.
     for (const event of events.slice(4, 6)) store.append(id, event)
     expect(openStore(dir).events(id)).toEqual(events.slice(0, 6))
