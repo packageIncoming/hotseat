@@ -424,6 +424,8 @@ test('someone who only stopped for breath gets to finish, and a small answer get
   expect(s.spoken()).toEqual([...INTRO, 'What was on it?'])
   await s.say('Only names.', 'answered now\nWhy only names?')
   expect(s.spoken().at(-1)).toBe('Why only names?')
+  await s.say('She only needed names.', 'answered\nShow me what the list looked like.', 12_000)
+  expect(s.spoken().at(-1)).toBe('Show me what the list looked like.')
   const [held, atOnce] = s.of('said').filter((e) => e.waitedMs !== undefined).map((e) => e.waitedMs!)
   expect(held).toBeGreaterThanOrEqual(2500)
   expect(atOnce).toBeLessThan(1000)

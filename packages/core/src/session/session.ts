@@ -454,8 +454,8 @@ class Session implements SessionControls {
   // they stop. If their answer was taken for thinking out loud, both would wait for each other.
   #leftHanging(): boolean {
     if (!this.#unanswered.length) return false
+    if (hasCode(this.#pack.meta.type) && !this.#question?.endsStage) return false
     const pause = this.#pauseMs()
-    if (hasCode(this.#pack.meta.type)) return Boolean(this.#question?.endsStage) && this.#wondered < 1 && this.#idleMs() >= pause
     // Soon, in case that was all, then again for someone who trailed off, and now and then for someone lost in thought.
     const soon = Math.max(4_000, pause / 3)
     const after = [soon, Math.max(soon * 1.5, (pause * 2) / 3)][this.#wondered] ?? pause * 2 * (this.#wondered - 1)
@@ -820,7 +820,7 @@ class Session implements SessionControls {
     utterance.warmUp()
     // Deciding whether that was meant for it is thinking too, not listening.
     if (!quiet) this.#setState('thinking')
-    const answer = await this.#consult(utterance, { kind: 'heard', lines, quietSeconds, soon: this.#wondered === 0 && !hasCode(this.#pack.meta.type) })
+    const answer = await this.#consult(utterance, { kind: 'heard', lines, quietSeconds, soon: this.#wondered === 0 })
     if (answer && !quiet && this.#mayGoOn(answer)) await this.#leaveRoom(utterance)
     if (!answer || utterance.signal.aborted) return this.#release(utterance)
 
@@ -1383,8 +1383,9 @@ const startOfLastSentence = (text: string) => (/^.*[.!?]\s+/s.exec(text)?.[0].le
 // People often answer before a question is all the way out, so one that was cut off still counts.
 function questionIn({ heard, rest, cut }: Outcome): string | undefined {
   const broken = cut && !/[.!?]$/.test(heard) ? (/^[^.!?\n]*[.!?]?/.exec(rest)?.[0] ?? '') : ''
-  // Not every language that a character may speak has the same question mark.
-  return `${heard} ${broken}`.match(/[^.!?。！？؟\n]*[?？؟]/g)?.at(-1)?.trim()
+  // Not every language that a character may speak has the same question mark, and "show me that line" has none.
+  const asks = /[?？؟]$|\b(tell|show|walk|take|talk|give|help|remind) (me|us)\b|^\W*(describe|explain|follow|go through)\b/i
+  return `${heard} ${broken}`.match(/[^.!?。！？؟\n]+[.!?。！？؟]*/g)?.findLast((sentence) => asks.test(sentence.trim()))?.trim()
 }
 
 function asSentence(text: string): string {
