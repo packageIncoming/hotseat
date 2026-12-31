@@ -1,0 +1,148 @@
+.wall {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border-strong);
+}
+
+/* From the top, so that chairs in a row stand on one line. */
+.seat {
+  display: grid;
+  align-content: start;
+  padding: 24px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.seat:nth-child(3n) {
+  border-right: 0;
+}
+
+.seat:nth-child(3n + 1) {
+  padding-left: var(--gutter);
+}
+
+.seat .chair {
+  width: 108px;
+  height: 144px;
+  margin-bottom: 20px;
+}
+
+.seat p {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--small);
+  line-height: 1.45;
+}
+
+.seat-broken:not([aria-pressed='true'] *) {
+  color: var(--danger-text);
+}
+
+.wall-end {
+  padding: 20px var(--gutter) 28px;
+}
+
+.persona-read > * + * {
+  margin-top: 20px;
+}
+
+.persona-read h2 {
+  overflow-wrap: anywhere;
+}
+
+.persona-read dl {
+  display: grid;
+  gap: 12px;
+  padding-block: 18px;
+  border-block: 1px solid var(--border-strong);
+}
+
+.persona-read dl div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.persona-read dt {
+  color: var(--text-muted);
+}
+
+.persona-read dd {
+  font-weight: 650;
+}
+
+.persona-read .problems {
+  margin-top: 8px;
+}
+
+.persona-read article {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+
+.persona-read article > * + * {
+  margin-top: 12px;
+}
+
+.persona-read article :is(h1, h2, h3) {
+  margin-top: 22px;
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.persona-read article ul {
+  display: grid;
+  gap: 8px;
+  padding-left: 18px;
+  list-style: '\2013\00a0\00a0';
+}
+
+.persona-read article ol {
+  padding-left: 24px;
+  list-style: decimal;
+}
+
+.drop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px 20px;
+  border: 1.5px dashed var(--edge);
+  border-radius: var(--radius);
+}
+
+.drop.over {
+  border-color: var(--text);
+  background: var(--surface-4);
+}
+
+.persona-pace {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  gap: 26px;
+}
+
+.ask {
+  width: 440px;
+  padding: 26px 28px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.ask .buttons {
+  margin-top: 20px;
+}
+
+.ask::backdrop {
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}

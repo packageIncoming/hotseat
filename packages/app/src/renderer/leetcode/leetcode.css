@@ -1,0 +1,133 @@
+/* The connect form */
+
+.leetcode-first {
+  display: grid;
+  gap: 20px;
+  padding-bottom: 32px;
+}
+
+.leetcode-connect {
+  display: grid;
+  gap: 20px;
+}
+
+.leetcode-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 20px;
+}
+
+.leetcode-connect ol {
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.leetcode-connect li + li {
+  margin-top: 4px;
+}
+
+.leetcode-connect p {
+  max-width: 68ch;
+}
+
+.leetcode-settings {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+}
+
+/* Picking a problem. It scrolls by itself, so that the setup stays in view under it. */
+
+.sheet > .leetcode-pick {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  /* Room for the outline of what has the focus. */
+  padding-block: 6px 24px;
+}
+
+.leetcode-pick .form {
+  padding-bottom: 0;
+}
+
+.leetcode-found {
+  --columns: 52px minmax(0, 1fr) auto;
+  margin-top: 20px;
+}
+
+.label small {
+  display: inline;
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.leetcode-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  column-gap: 20px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.leetcode-topics label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.leetcode-topics small {
+  color: var(--text-muted);
+}
+
+.leetcode-topics + .txt {
+  margin-top: 12px;
+}
+
+.leetcode-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 26px;
+}
+
+.leetcode-range {
+  display: flex;
+  gap: 12px;
+}
+
+.leetcode-range label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.leetcode-setup {
+  display: grid;
+  grid-template-columns: 1fr 1.7fr 1.1fr;
+  gap: 14px;
+  padding: 16px var(--gutter) 22px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.leetcode-setup .entry {
+  padding-right: 6px;
+}
+
+@media (max-width: 1180px) {
+  .leetcode-pairs .set-one {
+    padding-inline: 9px;
+  }
+}
+
+/* In the report */
+
+.leetcode-line {
+  padding: 0 var(--gutter) 28px;
+}

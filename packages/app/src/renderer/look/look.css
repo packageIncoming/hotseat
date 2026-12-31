@@ -1,0 +1,1164 @@
+/* Every color is a variable from themes/tokens.ts, set on the page before anything is drawn. */
+
+/* One font with an axis from sans to mono, so the words and the code are the same design. */
+@font-face {
+  font-family: 'Recursive Sans';
+  src: url('@fontsource-variable/recursive/files/recursive-latin-mono-normal.woff2') format('woff2');
+  font-weight: 300 1000;
+  font-variation-settings: 'MONO' 0;
+}
+@font-face {
+  font-family: 'Recursive Mono';
+  src: url('@fontsource-variable/recursive/files/recursive-latin-mono-normal.woff2') format('woff2');
+  font-weight: 300 1000;
+  font-variation-settings: 'MONO' 1;
+}
+
+:root {
+  --sans: 'Recursive Sans', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Recursive Mono', Consolas, 'DejaVu Sans Mono', monospace;
+  --small: 14.5px;
+  --radius: 5px;
+  --gutter: 40px;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 16px/1.5 var(--sans);
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+blockquote,
+pre,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1 {
+  font-size: 30px;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+h1:focus {
+  outline: none;
+}
+
+h2 {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+h3 {
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+h4 {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+small {
+  font-size: var(--small);
+}
+
+b,
+strong {
+  font-weight: 650;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:disabled,
+[aria-disabled='true'] {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+code,
+pre {
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+pre {
+  line-height: 21px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.lead {
+  font-size: 17px;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* On what is picked, and on the slab, every quieter color gives way to the one that reads there. */
+.pickable:has(:checked),
+.pickable[aria-pressed='true'],
+.set-one:has(:checked) {
+  --text: var(--on-highlight);
+  --text-muted: var(--on-highlight);
+  --edge: var(--on-highlight);
+  --chair: var(--on-highlight);
+  --success: var(--on-highlight);
+  --warning: var(--on-highlight);
+  --danger: var(--on-highlight);
+  --surface-4: color-mix(in srgb, var(--highlight) 78%, var(--on-highlight));
+  border-color: var(--highlight);
+  background: var(--highlight);
+  color: var(--on-highlight);
+}
+
+.slab.ready,
+.slab.busy {
+  --text: var(--on-accent);
+  --text-muted: var(--on-accent);
+  --edge: var(--on-accent);
+  --focus: var(--on-accent);
+  --surface-4: color-mix(in srgb, var(--accent) 82%, var(--on-accent));
+}
+
+/* ---- Chairs */
+
+.chair {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 32px;
+  fill: currentColor;
+}
+
+.my-chair {
+  color: var(--accent);
+}
+
+.their-chair {
+  color: var(--chair);
+}
+
+.their-chair.quiet {
+  color: var(--chair-quiet);
+}
+
+.their-chair.live {
+  color: var(--chair-live);
+}
+
+.level {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.level .chair {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.level-empty {
+  color: var(--chair-quiet);
+}
+
+.level-full {
+  color: var(--voice);
+  clip-path: inset(calc((1 - 0.12 - 0.8 * var(--level, 0)) * 100%) 0 0);
+}
+
+.level.off .level-full {
+  display: none;
+}
+
+.level.off .level-empty {
+  color: var(--text-muted);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 14;
+}
+
+.floor {
+  flex: 1;
+  min-height: 90px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 20px 20px 0;
+}
+
+.floor > .chair,
+.floor > .level {
+  width: 50%;
+  height: 100%;
+  max-height: 460px;
+}
+
+.floor > :only-child:not(.my-chair) {
+  width: 66%;
+  margin-left: auto;
+}
+
+/* ---- The frame */
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(376px, 40vw, 900px);
+  height: 100vh;
+}
+
+.split.wide {
+  grid-template-columns: minmax(0, 1fr) clamp(456px, 46vw, 900px);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Nothing in it gives up its height. What should scroll by itself says so. */
+.sheet > * {
+  flex: none;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-2);
+}
+
+.side-top {
+  flex: none;
+  display: grid;
+  gap: 16px;
+  padding: 32px var(--gutter) 0;
+}
+
+/* For a side with more to read than fits. */
+.side-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 32px var(--gutter) 28px;
+}
+
+.pad {
+  padding-inline: var(--gutter);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  height: 72px;
+  padding-inline: var(--gutter);
+}
+
+.logo {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  color: var(--text);
+}
+
+.logo svg {
+  display: block;
+  width: auto;
+  height: 36px;
+  fill: currentColor;
+}
+
+.logo .logo-word {
+  height: 18px;
+}
+
+.logo-light {
+  fill: var(--mark);
+}
+
+.logo-chair {
+  fill: var(--on-mark);
+}
+
+.nav nav {
+  display: flex;
+  gap: 24px;
+}
+
+.nav button {
+  padding: 8px 0 5px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.nav button:hover {
+  color: var(--text);
+}
+
+.nav [aria-current] {
+  border-color: var(--text);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 40px;
+  margin: 14px var(--gutter) 20px;
+}
+
+.slab {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: 124px;
+  padding: 20px var(--gutter) 22px;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  text-align: left;
+  white-space: normal;
+}
+
+.slab strong {
+  font-size: 27px;
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.slab > span {
+  max-width: 64ch;
+  line-height: 1.45;
+}
+
+button.slab:hover {
+  background: var(--accent-hover);
+}
+
+.slab:focus-visible {
+  outline-offset: -9px;
+}
+
+.slab.wait {
+  border-top: 2px solid var(--border-strong);
+  background: transparent;
+  color: var(--text);
+}
+
+button.slab.wait:hover {
+  background: var(--surface-3);
+}
+
+.slab.wait strong {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.slab.wait > span {
+  color: var(--text-muted);
+}
+
+.slab .btn {
+  margin-top: 8px;
+}
+
+.moving {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.moving::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: var(--mark);
+  animation: moving 1.8s linear infinite alternate;
+}
+
+@keyframes moving {
+  to {
+    transform: translateX(234%);
+  }
+}
+
+/* ---- Buttons and links */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 7px 16px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-weight: 550;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled),
+.btn[aria-pressed='true']:not(.mic-switch) {
+  border-color: var(--text);
+  background: var(--surface-4);
+}
+
+/* The main thing to do on a screen that has no slab. */
+.btn.main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+
+.btn.main:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+/* Does something small, or goes somewhere. */
+.txt {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 550;
+  text-align: left;
+  white-space: normal;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.hint .txt {
+  color: var(--text);
+}
+
+.txt:hover {
+  text-decoration-thickness: 3px;
+}
+
+kbd {
+  font: inherit;
+  font-weight: 400;
+  opacity: 1;
+}
+
+.title .buttons {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---- Forms */
+
+.form {
+  display: grid;
+  gap: 26px;
+  padding: 0 var(--gutter) 40px;
+}
+
+.side-by-side {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 650;
+}
+
+.set {
+  min-width: 0;
+}
+
+.set-strip {
+  display: flex;
+}
+
+.set-strip.fit {
+  display: inline-flex;
+}
+
+.set-one {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: -1.5px;
+  padding: 8px 15px;
+  border: 1.5px solid var(--edge);
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.set-one:first-child {
+  margin-left: 0;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.set-one:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.fit .set-one {
+  flex: none;
+  min-height: 38px;
+  padding-block: 5px;
+}
+
+/* So that the names line up when some notes take two lines. */
+.set-one:has(small) {
+  align-items: flex-start;
+}
+
+.set-one small {
+  display: block;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.set-one:hover:not(:has(:checked)) {
+  background: var(--surface-3);
+}
+
+.set-one:has(:checked) {
+  z-index: 1;
+  font-weight: 650;
+}
+
+.set-one:has(:focus-visible) {
+  z-index: 2;
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.set-one:has(:disabled) {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+/* The real radio covers the whole choice, so it takes the clicks and the focus. */
+.set-one input,
+.pickable input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.entry {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 13px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+textarea.entry {
+  resize: vertical;
+}
+
+.entry::placeholder {
+  color: var(--text-muted);
+}
+
+.entry[aria-invalid] {
+  border-color: var(--danger);
+  border-width: 3px;
+  padding: 7.5px 11.5px;
+}
+
+.hint {
+  max-width: 68ch;
+  margin-top: 7px;
+  color: var(--text-muted);
+  font-size: var(--small);
+}
+
+/* What went wrong, in the place it went wrong. */
+.wrong,
+.problems {
+  color: var(--danger-text);
+  font-weight: 550;
+}
+
+.wrong {
+  margin-top: 7px;
+}
+
+.problems li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.problems li + li {
+  margin-top: 6px;
+}
+
+.command {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 400;
+}
+
+.command code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* ---- Lists. They run from edge to edge, so what is picked touches the side. */
+
+.list {
+  border-top: 1px solid var(--border-strong);
+}
+
+.list:has(> .list-head:first-child) {
+  border-top: 0;
+}
+
+.list-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--columns, minmax(0, 1fr));
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  min-height: 74px;
+  padding: 12px var(--gutter);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+}
+
+.list-row small {
+  display: block;
+  color: var(--text-muted);
+}
+
+.pickable {
+  cursor: pointer;
+}
+
+.pickable:hover:not(:has(:checked, :disabled), [aria-pressed='true']) {
+  background: var(--surface-2);
+}
+
+.pickable:focus-visible,
+.pickable:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: -6px;
+}
+
+.pickable:has(:checked:focus-visible),
+.pickable[aria-pressed='true']:focus-visible {
+  outline-color: var(--on-highlight);
+}
+
+.pickable:has(:disabled) {
+  cursor: default;
+}
+
+/* Splits a list in two. */
+.list-head {
+  padding: 22px var(--gutter) 9px;
+  border-bottom: 1px solid var(--border-strong);
+  font-size: 16px;
+}
+
+/* ---- The picture of a round */
+
+.plan {
+  display: block;
+  flex: none;
+  width: 60px;
+  height: 40px;
+}
+
+.plan-back {
+  fill: var(--surface-4);
+}
+
+.plan-line,
+.plan-problem {
+  fill: var(--text-muted);
+}
+
+.plan-words {
+  fill: var(--bg);
+}
+
+.pickable:has(:checked) .plan-words {
+  fill: var(--highlight);
+}
+
+.plan-theirs {
+  fill: var(--text);
+}
+
+/* ---- Discs */
+
+.disc {
+  display: inline-block;
+  flex: none;
+  width: 17px;
+  aspect-ratio: 1;
+  border: 2.5px solid currentColor;
+  border-radius: 50%;
+  background: conic-gradient(currentColor calc(var(--full, 0) * 1turn), transparent 0);
+}
+
+.disc.good {
+  color: var(--success);
+}
+
+.disc.warn {
+  color: var(--warning);
+}
+
+.disc.bad {
+  color: var(--danger);
+}
+
+.disc.not-run {
+  height: 0;
+  aspect-ratio: auto;
+  border-width: 0 0 3px;
+  border-radius: 0;
+  background: none;
+  color: var(--text-muted);
+}
+
+.length {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.length .disc {
+  color: var(--text-muted);
+}
+
+/* ---- Quotes */
+
+.quote {
+  display: grid;
+  grid-template-columns: 24px 48px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.quote .chair {
+  margin-top: -5px;
+}
+
+.quote .my-chair {
+  color: var(--voice);
+}
+
+.quote figcaption {
+  color: var(--text-muted);
+}
+
+.quote blockquote {
+  max-width: 64ch;
+}
+
+.quote pre {
+  padding: 8px 12px;
+  background: var(--editor-bg);
+  color: var(--code-text);
+  overflow: auto;
+}
+
+/* ---- Nothing here yet */
+
+.nothing {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 60ch;
+  padding: 32px var(--gutter);
+}
+
+/* ---- In the session */
+
+.time-bar {
+  height: 5px;
+  background: var(--surface-3);
+}
+
+.time-bar::before {
+  content: '';
+  display: block;
+  width: calc(var(--left) * 100%);
+  height: 100%;
+  background: var(--text-muted);
+}
+
+.time-bar.soon::before {
+  background: var(--warning);
+}
+
+.time-bar.last::before {
+  background: var(--danger);
+}
+
+.time-left {
+  padding: 6px 11px 7px;
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.time-left b {
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1;
+}
+
+/* Filled, so that it is seen from the corner of the eye. */
+.time-left.last {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+/* Both chairs stand on the bottom edge of the bar. */
+.across {
+  align-self: end;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  height: 58px;
+}
+
+.across > .chair,
+.across > .level {
+  width: 39px;
+  height: 52px;
+}
+
+.across .mic-switch {
+  align-self: center;
+}
+
+.mic-switch[aria-pressed='false'] {
+  border-color: var(--danger);
+  border-style: dashed;
+  color: var(--danger-text);
+}
+
+.sign {
+  --point: 16px;
+  position: relative;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 292px;
+  height: 40px;
+  padding-inline: 18px;
+  font-weight: 650;
+  line-height: 1.15;
+  text-align: center;
+}
+
+/* A long name takes a second line. The sign keeps its size. */
+.sign > span {
+  max-height: 100%;
+  overflow: hidden;
+}
+
+/* Your words go to them. */
+.sign.listening {
+  background: linear-gradient(var(--voice) 0 0) left / 6px 100% no-repeat, var(--surface-4);
+  clip-path: polygon(0 0, calc(100% - var(--point)) 0, 100% 50%, calc(100% - var(--point)) 100%, 0 100%);
+}
+
+/* Their words come to you. The only one that is solid. */
+.sign.speaking {
+  background: var(--accent);
+  color: var(--on-accent);
+  clip-path: polygon(var(--point) 0, 100% 0, 100% 100%, var(--point) 100%, 0 50%);
+}
+
+/* Nobody's words. A bar goes back and forth under it. */
+.sign.thinking,
+.sign.connecting {
+  overflow: hidden;
+  border: 1.5px solid var(--border-strong);
+}
+
+.sign.thinking::after,
+.sign.connecting::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 30%;
+  height: 4px;
+  background: var(--text);
+  animation: moving 1.4s linear infinite alternate;
+}
+
+/* The words go into your file, so it ends in their cursor. */
+.sign.typing {
+  border: 1.5px solid var(--text);
+}
+
+.sign.typing > span::after {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 18px;
+  margin: 0 0 -3px 8px;
+  background: var(--text);
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.sign.deaf {
+  border: 2px dashed var(--danger);
+  color: var(--danger-text);
+}
+
+.trouble {
+  justify-self: start;
+  max-width: 100%;
+  padding: 6px 12px 7px;
+  border-radius: var(--radius);
+  background: var(--warning);
+  color: var(--on-warning);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+@media (max-width: 1180px) {
+  :root {
+    --gutter: 26px;
+  }
+
+  h1 {
+    font-size: 25px;
+  }
+
+  h2 {
+    font-size: 19px;
+  }
+
+  .nav {
+    gap: 22px;
+    height: 58px;
+  }
+
+  .logo .logo-word {
+    display: none;
+  }
+
+  .nav nav {
+    gap: 18px;
+  }
+
+  .title {
+    margin-block: 6px 14px;
+  }
+
+  .side-top,
+  .side-scroll {
+    padding-top: 18px;
+  }
+
+  .side-top {
+    gap: 10px;
+  }
+
+  .slab {
+    min-height: 92px;
+    padding-block: 14px 16px;
+  }
+
+  .slab strong {
+    font-size: 23px;
+  }
+
+  .slab.wait strong {
+    font-size: 19px;
+  }
+
+  .list-row {
+    gap: 14px;
+    min-height: 64px;
+    padding-block: 9px;
+  }
+
+  .side-by-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .across {
+    gap: 8px;
+  }
+
+  .sign {
+    --point: 12px;
+    width: 186px;
+    padding-inline: 12px;
+    font-size: 15px;
+  }
+
+  .time-left {
+    padding-inline: 7px;
+  }
+}
+
+/* Room to spare. The code keeps its size, so the session isn't part of this. */
+@media (min-width: 1900px) and (min-height: 1000px) {
+  .split {
+    height: 80vh;
+    zoom: 1.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .moving::after,
+  .sign.thinking::after,
+  .sign.connecting::after {
+    width: 100%;
+    background: repeating-linear-gradient(90deg, var(--text-muted) 0 16px, transparent 16px 32px);
+  }
+}

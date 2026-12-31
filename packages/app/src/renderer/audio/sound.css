@@ -1,0 +1,33 @@
+/* Gives way to the chairs and the slab in a low window. */
+.sound-top {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pick-and-play {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.checks {
+  display: grid;
+  gap: 26px;
+  max-width: 58ch;
+}
+
+.checks li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 20px;
+}
+
+.checks .disc {
+  width: 34px;
+  border-width: 4px;
+}
+
+.checks h2 {
+  padding: 4px 0 2px;
+}

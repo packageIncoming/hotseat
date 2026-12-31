@@ -1,0 +1,78 @@
+.sections {
+  --columns: 130px minmax(0, 1fr);
+}
+
+.sections .list-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-side {
+  display: grid;
+  align-content: start;
+  gap: 26px;
+}
+
+.settings-side form .buttons {
+  margin-top: 14px;
+}
+
+.saved-key,
+.folder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.folder {
+  margin-top: 4px;
+}
+
+.folder code {
+  overflow-wrap: anywhere;
+}
+
+/* The list runs from edge to edge, inside a side that has a gutter. */
+.voices > :not(.list) {
+  margin-bottom: 14px;
+}
+
+.voices .list {
+  margin-inline: calc(-1 * var(--gutter));
+}
+
+.voices li {
+  position: relative;
+}
+
+.voices .list-row {
+  min-height: 60px;
+  padding-right: calc(var(--gutter) + 130px);
+}
+
+.voices small.wrong {
+  color: var(--danger-text);
+}
+
+.voices li .btn {
+  position: absolute;
+  top: 10px;
+  right: var(--gutter);
+}
+
+.voices li:has(:checked) .btn {
+  --text: var(--on-highlight);
+  --edge: var(--on-highlight);
+  --focus: var(--on-highlight);
+}
+
+.voices li:has(:checked) .btn:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+.first-keys {
+  max-width: 800px;
+}

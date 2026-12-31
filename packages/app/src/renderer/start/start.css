@@ -1,0 +1,100 @@
+.who {
+  flex: none;
+  min-width: 0;
+  padding: 32px var(--gutter) 0;
+}
+
+.who-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 14px;
+}
+
+.who-head .txt {
+  flex: none;
+}
+
+/* Two rows, and the rest by scrolling, so that the chairs and the slab stay in view. */
+.who-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+  gap: 2px;
+  max-height: 226px;
+  margin-inline: -14px;
+  overflow: auto;
+}
+
+.who-list .pickable {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 4px 9px;
+  font-size: var(--small);
+  font-weight: 550;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.who-list .pickable:hover:not(:has(:checked, :disabled)) {
+  background: var(--surface-3);
+}
+
+.who-list .pickable:has(:focus-visible) {
+  outline-offset: -3px;
+}
+
+.who-list .chair {
+  width: 40px;
+  height: 53px;
+}
+
+.who-list span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Two lines are kept for it, so that the chairs don't jump from one person to the next. */
+.who-blurb {
+  min-height: 48px;
+  margin-top: 14px;
+  color: var(--text-muted);
+}
+
+.start-failed {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
+  padding: 14px var(--gutter) 18px;
+  border-top: 1px solid var(--border-strong);
+}
+
+@media (max-width: 1180px), (max-height: 760px) {
+  .who {
+    padding-top: 18px;
+  }
+
+  .who-list {
+    max-height: 178px;
+    grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  }
+
+  .who-list .pickable {
+    gap: 5px;
+    padding-block: 7px;
+    font-size: 13.5px;
+  }
+
+  .who-list .chair {
+    width: 29px;
+    height: 38px;
+  }
+
+  .who-blurb {
+    margin-top: 8px;
+  }
+}

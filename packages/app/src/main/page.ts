@@ -1,4 +1,4 @@
-import { app, net, protocol, session, type WebContents } from 'electron'
+import { app, net, protocol, session, systemPreferences, type WebContents } from 'electron'
 import { join, normalize, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -50,14 +50,18 @@ export function servePage() {
     })
   }
 
-  // The microphone, for our own page, is the only thing ever granted.
+  // The microphone and copying, for our own page, are the only things ever granted.
   ses.setPermissionCheckHandler(
     (_contents, permission, origin, details) =>
-      permission === 'media' && details.mediaType === 'audio' && isOurs(origin),
+      isOurs(origin) && (permission === 'clipboard-sanitized-write' || (permission === 'media' && details.mediaType === 'audio')),
   )
-  ses.setPermissionRequestHandler((_contents, permission, done, details) => {
+  ses.setPermissionRequestHandler(async (_contents, permission, done, details) => {
     const audioOnly = 'mediaTypes' in details && details.mediaTypes?.every((type) => type === 'audio')
-    done(permission === 'media' && audioOnly === true && isOurs(details.requestingUrl))
+    if (!isOurs(details.requestingUrl)) return done(false)
+    if (permission === 'clipboard-sanitized-write') return done(true)
+    if (permission !== 'media' || !audioOnly) return done(false)
+    // A Mac asks the person too. Without waiting for the answer, the microphone opens and stays silent.
+    done(process.platform !== 'darwin' || (await systemPreferences.askForMediaAccess('microphone')))
   })
 }
 

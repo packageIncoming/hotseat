@@ -1,0 +1,100 @@
+import type { Progress } from '@hotseat/core'
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { longDay, shortDay, yearOf } from './dates.ts'
+
+type Session = Progress['sessions'][number]
+type Type = NonNullable<Session['type']> | 'unknown'
+
+// Filled is with code, hollow is only talk. No circle twice, since those mean slipped and held below.
+const KINDS: Record<Type, { name: string; shape: ReactNode }> = {
+  coding: { name: 'Coding', shape: <circle cx="7" cy="7" r="5.5" /> },
+  repo: { name: 'In a repo', shape: <rect x="2" y="2" width="10" height="10" /> },
+  technical: { name: 'Technical', shape: <path className="hollow" d="M7 1.5L12.5 7L7 12.5L1.5 7Z" /> },
+  behavioral: { name: 'Behavioral', shape: <path className="hollow" d="M7 2L12.5 12H1.5Z" /> },
+  unknown: { name: 'Type not known', shape: <rect x="1.5" y="5.5" width="11" height="3" /> },
+}
+const typeOf = ({ type }: Session): Type => type ?? 'unknown'
+
+const Kind = ({ type }: { type: Type }) => (
+  <svg className="kind" viewBox="0 0 14 14" aria-hidden="true">
+    {KINDS[type].shape}
+  </svg>
+)
+
+// The first two rows of the book. Every session has a column of the same width, so a day with four
+// of them stays readable.
+export function Scores({ sessions, onOpen }: { sessions: Session[]; onOpen(sessionId: string): void }) {
+  const types = (Object.keys(KINDS) as Type[]).filter((type) => sessions.some((session) => typeOf(session) === type))
+  const last = sessions.length - 1
+  const points = useRef<HTMLDivElement>(null)
+  const [current, setCurrent] = useState(last)
+
+  // One stop for Tab, and the arrow keys from there.
+  function move(event: KeyboardEvent, i: number) {
+    const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: last }[event.key]
+    const point = to === undefined ? undefined : points.current!.querySelectorAll('button')[to]
+    if (!point) return
+    event.preventDefault()
+    point.focus()
+  }
+
+  return (
+    <div className="book-row scores" role="toolbar" aria-label="The score of each session, oldest first" ref={points}>
+      <div className="book-name">
+        <h2>Score</h2>
+        <small>
+          {last === 0 ? "Out of 10. One interview says how that day went, not where you're heading." : 'Out of 10, oldest first.'}
+          {types.length > 1 && ' Compare like with like.'}
+        </small>
+        <ul>
+          {types.map((type) => (
+            <li key={type}>
+              <Kind type={type} />
+              {KINDS[type].name}
+            </li>
+          ))}
+        </ul>
+        {[10, 5, 0].map((score) => (
+          <span key={score} className="scores-axis" style={{ '--score': score } as CSSProperties} aria-hidden="true">
+            {score}
+          </span>
+        ))}
+      </div>
+      {sessions.map((session, i) => {
+        const fromEnd = last - i
+        const newYear = yearOf(session.date) !== yearOf(sessions[i - 1]?.date ?? new Date().toISOString())
+        const score = session.score.toFixed(1)
+        const kind = KINDS[typeOf(session)].name
+        const column = { gridColumn: i + 2, '--score': session.score } as CSSProperties
+        return [
+          <button
+            key={session.id}
+            className={fromEnd === 0 ? 'point last' : 'point'}
+            style={column}
+            tabIndex={i === Math.min(current, last) ? 0 : -1}
+            onFocus={() => setCurrent(i)}
+            onKeyDown={(event) => move(event, i)}
+            onClick={() => onOpen(session.id)}
+            aria-label={`${score}, ${session.packTitle}, ${kind}, with ${session.personaName}, ${longDay(session.date)}`}
+          >
+            <Kind type={typeOf(session)} />
+            <b>{score}</b>
+            <span className="point-tip">
+              <strong>
+                {score}, {session.packTitle}
+              </strong>
+              <span>
+                {kind}, with {session.personaName}
+              </span>
+              <span>{longDay(session.date)}</span>
+            </span>
+          </button>,
+          <small key={`${session.id} day`} className={`day ${fromEnd % 2 === 0 ? 'half' : ''} ${fromEnd % 3 === 0 ? 'third' : ''}`} style={column}>
+            <span>{shortDay(session.date)}</span>
+            {newYear && <b>{yearOf(session.date)}</b>}
+          </small>,
+        ]
+      })}
+    </div>
+  )
+}

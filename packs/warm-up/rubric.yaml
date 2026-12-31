@@ -16,7 +16,7 @@ areas:
       solid: Asked what total returns for a missing person, after writing code that guessed.
       strong: Asked what total returns for a missing person before writing total.
   - id: testing
-    name: Checking their own work
+    name: Checking your own work
     weight: 2
     levels:
       miss: Never ran the code.

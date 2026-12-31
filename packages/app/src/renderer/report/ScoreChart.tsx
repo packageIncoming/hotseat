@@ -1,46 +1,55 @@
 import type { AreaGrade } from '@hotseat/core'
 
 const RADIUS = 150
-const LABEL_GAP = 16
-const LINE = 18
-const WRAP = 18
-const HALF_WIDTH = 305
+const LABEL_GAP = 18
+const LINE = 19
+const WRAP = 14
+// About as wide as a letter gets, at the larger size of a small window.
+const LETTER = 10.4
+// What a chart with words around it usually takes, so that an empty one is the same size.
+const EMPTY = 265
 
-// One equal slice per area, reaching out as far as its score. The outer ring is 10.
-export function ScoreChart({ areas }: { areas: AreaGrade[] }) {
+// One equal slice per area, reaching out as far as its score. The outer ring is 10. Empty while the
+// report is still being written.
+export function ScoreChart({ areas }: { areas: Pick<AreaGrade, 'id' | 'name' | 'score'>[] }) {
   const step = (2 * Math.PI) / areas.length
   const labels = areas.map((area, i) => placeLabel(area, (i + 0.5) * step))
-  const top = Math.min(-RADIUS, ...labels.map((l) => l.y)) - LINE
-  const bottom = Math.max(RADIUS, ...labels.map((l) => l.y + l.lines.length * LINE)) + LINE
+  const top = Math.min(-RADIUS - 10, ...labels.map((l) => l.y)) - LINE
+  const bottom = Math.max(RADIUS, ...labels.map((l) => l.y + (l.lines.length + 1) * LINE)) + LINE
+  const side = Math.max(areas.length > 0 ? RADIUS + 12 : EMPTY, ...labels.map((l) => Math.abs(l.x) + LETTER * Math.max(...l.lines.map((line) => line.length))))
+  const scores = areas.map((area) => area.score)
+  const lowest = Math.min(...scores) < Math.max(...scores) ? Math.min(...scores) : null
 
   return (
     <svg
       className="score-chart"
-      viewBox={`${-HALF_WIDTH} ${top} ${2 * HALF_WIDTH} ${bottom - top}`}
+      viewBox={`${-side} ${top} ${2 * side} ${bottom - top}`}
       role="img"
-      aria-label={areas.map((a) => `${a.name} ${a.score.toFixed(1)} out of 10`).join(', ')}
+      aria-label={areas.length > 0 ? areas.map((a) => `${a.name} ${a.score.toFixed(1)} out of 10`).join(', ') : 'No scores yet'}
     >
+      <circle className="ground" r={RADIUS} />
       {areas.map((area, i) => (
-        <path key={area.id} className="slice" d={slice(i * step, (i + 1) * step, (area.score / 10) * RADIUS)} />
+        <path
+          key={area.id}
+          className={area.score === lowest ? 'slice lowest' : 'slice'}
+          d={slice(i * step, (i + 1) * step, (area.score / 10) * RADIUS)}
+        />
       ))}
-      {areas.map((area, i) => {
-        const [x, y] = point(i * step, RADIUS)
-        return <line key={area.id} className="ring" x2={x} y2={y} />
-      })}
       <circle className="ring" r={RADIUS / 2} />
       <circle className="ring outer" r={RADIUS} />
-      <text className={`ring-label ${areas.at(-1)!.score > 5 ? 'on-slice' : ''}`} x={-5} y={-RADIUS / 2 - 5}>5</text>
-      <text className="ring-label" x={-5} y={-RADIUS - 5}>10</text>
+      <text className="ring-label" y={-RADIUS - 8}>
+        10
+      </text>
       {labels.map(({ id, x, y, anchor, lines, score }) => (
-        <text key={id} className="area-label" x={x} y={y} textAnchor={anchor}>
+        <text key={id} x={x} y={y} textAnchor={anchor}>
+          <tspan className="value" x={x} dy="0.72em">
+            {score}
+          </tspan>
           {lines.map((line, i) => (
-            <tspan key={i} x={x} dy={i === 0 ? LINE * 0.75 : LINE}>
+            <tspan key={i} x={x} dy={i === 0 ? '1.3em' : '1.15em'}>
               {line}
             </tspan>
           ))}
-          <tspan className="area-score" x={x} dy={LINE}>
-            {score}
-          </tspan>
         </text>
       ))}
     </svg>
@@ -56,7 +65,7 @@ function slice(from: number, to: number, radius: number): string {
   return `M0 0L${x1} ${y1}A${radius} ${radius} 0 0 1 ${x2} ${y2}Z`
 }
 
-function placeLabel({ id, name, score }: AreaGrade, angle: number) {
+function placeLabel({ id, name, score }: Pick<AreaGrade, 'id' | 'name' | 'score'>, angle: number) {
   const lines = wrap(name)
   const [x, y] = point(angle, RADIUS + LABEL_GAP)
   const height = (lines.length + 1) * LINE

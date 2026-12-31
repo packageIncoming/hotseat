@@ -27,37 +27,74 @@ import 'monaco-editor/languages/definitions/typescript/register'
 import 'monaco-editor/languages/definitions/yaml/register'
 import { editor } from 'monaco-editor/editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
+import type { Tokens } from '../themes/tokens.ts'
+import { colorNames } from './names.ts'
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
 
-editor.defineTheme('hotseat', {
-  base: 'vs-dark',
-  inherit: true,
-  rules: [
-    { token: '', foreground: 'e4dfd7' },
-    { token: 'comment', foreground: '8d857b' },
-    { token: 'keyword', foreground: 'd9b382' },
-    { token: 'string', foreground: 'a9c293' },
-    { token: 'number', foreground: 'd3a4b8' },
-    { token: 'type', foreground: '9cc7c1' },
-    { token: 'delimiter', foreground: 'b9b1a6' },
-  ],
-  colors: {
-    'editor.background': '#1f1e1d',
-    'editor.foreground': '#e4dfd7',
-    'editorLineNumber.foreground': '#6d665e',
-    'editorLineNumber.activeForeground': '#b9b1a6',
-    'editor.lineHighlightBackground': '#262422',
-    'editor.lineHighlightBorder': '#00000000',
-    'editor.selectionBackground': '#4a4640',
-    'editorCursor.foreground': '#ebe7e0',
-    'editorIndentGuide.background1': '#302d2b',
-    'editorIndentGuide.activeBackground1': '#4a4640',
-    'editorWidget.background': '#282725',
-    'editorWidget.border': '#3f3c39',
-    focusBorder: '#8fb6ea',
-  },
-})
+colorNames()
+
+// Monaco can't follow CSS variables, so this is called whenever the theme changes.
+export function paintEditor(mode: 'light' | 'dark', color: Tokens) {
+  const plain = (name: keyof Tokens) => color[name].slice(1)
+  const text = plain('--code-text')
+  editor.defineTheme('hotseat', {
+    base: mode === 'light' ? 'vs' : 'vs-dark',
+    // Without this, whatever isn't named here would come from Monaco's own theme.
+    inherit: false,
+    rules: [
+      { token: '', foreground: text },
+      { token: 'comment', foreground: plain('--code-comment') },
+      { token: 'keyword', foreground: plain('--code-kw') },
+      { token: 'string', foreground: plain('--code-str') },
+      { token: 'regexp', foreground: plain('--code-str') },
+      { token: 'number', foreground: plain('--code-num') },
+      { token: 'function', foreground: plain('--code-fn') },
+      { token: 'annotation', foreground: plain('--code-fn') },
+      { token: 'type', foreground: plain('--code-type') },
+      { token: 'tag', foreground: plain('--code-type') },
+    ],
+    colors: {
+      foreground: color['--text'],
+      focusBorder: color['--focus'],
+      'editor.background': color['--editor-bg'],
+      'editor.foreground': color['--code-text'],
+      'editorLineNumber.foreground': color['--editor-number'],
+      'editorLineNumber.activeForeground': color['--code-text'],
+      'editorLineNumber.dimmedForeground': color['--editor-number'],
+      'editor.lineHighlightBackground': color['--editor-line'],
+      'editor.rangeHighlightBackground': color['--editor-line'],
+      'editor.selectionBackground': color['--editor-select'],
+      'editor.selectionHighlightBackground': `${color['--editor-select']}80`,
+      'editor.wordHighlightBackground': `#${text}1a`,
+      'editor.findMatchBackground': color['--editor-select'],
+      'editor.findMatchBorder': color['--focus'],
+      'editor.findMatchHighlightBackground': `${color['--editor-select']}80`,
+      'editorCursor.foreground': color['--voice'],
+      'editorBracketMatch.background': '#00000000',
+      'editorBracketMatch.border': color['--edge'],
+      'editorBracketHighlight.foreground1': color['--code-text'],
+      'editorBracketHighlight.foreground2': color['--code-kw'],
+      'editorBracketHighlight.foreground3': color['--code-fn'],
+      'editorIndentGuide.background1': `#${text}1f`,
+      'editorIndentGuide.activeBackground1': `#${text}47`,
+      'editorWidget.background': color['--surface-2'],
+      'editorWidget.foreground': color['--text'],
+      'editorWidget.border': color['--edge'],
+      'icon.foreground': color['--text-muted'],
+      'input.background': color['--surface-3'],
+      'input.foreground': color['--text'],
+      'input.border': color['--edge'],
+      'input.placeholderForeground': color['--text-muted'],
+      'inputOption.activeBackground': color['--surface-4'],
+      'inputOption.activeForeground': color['--text'],
+      'inputOption.activeBorder': color['--focus'],
+      'scrollbarSlider.background': `#${text}29`,
+      'scrollbarSlider.hoverBackground': `#${text}47`,
+      'scrollbarSlider.activeBackground': `#${text}66`,
+    },
+  })
+}
 
 export function createEditor(host: HTMLElement) {
   const mono = getComputedStyle(host).getPropertyValue('--mono')

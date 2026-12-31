@@ -1,5 +1,4 @@
 import {
-  cardOf,
   checkShell,
   createEars,
   createModels,
@@ -9,54 +8,107 @@ import {
   createShell,
   gradeSession,
   listModelIds,
+  nameFrom,
   openStore,
-  type Mouth,
+  readRecord,
+  surpriseOrder,
+  testLastCode,
+  tryVoice,
+  type Pack,
   type Report,
   type Runner,
   type SessionControls,
   type SessionUpdate,
 } from '@hotseat/core'
-import type { Api } from '../shared/api.ts'
+import type { Api, PastSession } from '../shared/api.ts'
 import { readKey } from './keys.ts'
-import { checkOnce, findPack, styles } from './packs.ts'
+import { judgeFor } from './leetcode.ts'
+import { allPacks, checkOnce, findPack } from './packs.ts'
+import { allPersonas, findPersona } from './personas.ts'
+import { readNew } from './progress.ts'
 import { readSettings } from './settings.ts'
 
 type Active = { controls: SessionControls; close(): Promise<void> }
 
 let active: Active | null = null
-let opening = false
+let opening: { cancelled: boolean; done: Promise<void> } | null = null
 const grading = new Map<string, Promise<Report>>()
 
 export const controls = () => active?.controls ?? null
 
 const store = async () => openStore((await readSettings()).sessionsDir)
 
+// What was being got ready is still finished, out of sight, and then put away.
+export async function cancelOpening() {
+  if (opening) opening.cancelled = true
+}
+
 export async function openInterview(
-  packId: string,
-  styleId: string,
+  // Finds the pack and gets it ready.
+  choose: () => Promise<Room | Problems>,
+  // Null for a surprise.
+  personaId: string | null,
   onUpdate: (update: SessionUpdate) => void,
 ): Promise<Awaited<ReturnType<Api['open']>>> {
+  if (opening?.cancelled) await opening.done
   if (active || opening) return { ok: false, problems: ['An interview is already open. End it first.'] }
-  opening = true
+  const { promise: done, resolve } = Promise.withResolvers<void>()
+  const mine = (opening = { cancelled: false, done })
   try {
-    return await prepare(packId, styleId, onUpdate)
+    const opened = await prepare(choose, personaId, onUpdate)
+    if (!mine.cancelled) return opened
+    if (opened.ok) await active!.close()
+    return { ok: false, problems: [] }
   } finally {
-    opening = false
+    opening = null
+    resolve()
   }
 }
 
-// One word finds a bad key, a plan without this voice or an empty account before the clock starts.
-async function tryVoice(mouth: Mouth) {
-  const enough = new AbortController()
-  async function* word() {
-    yield 'Hello.'
+// `keep` is for one that isn't in the packs folder. It gets the session's folder once the interview starts.
+export type Room = { pack: Pack; runner: Runner | null; keep?(folder: string): void }
+export type Problems = string[]
+
+async function setUp(pack: Pack): Promise<Room | Problems> {
+  if (!pack.meta.code) return { pack, runner: null }
+  const shell = createShell()
+  const missing = await checkShell(shell, pack.meta)
+  if (missing.length > 0) return missing
+  const problems = await checkOnce(pack, shell)
+  return problems.length > 0 ? problems : { pack, runner: await createRunner(pack, shell) }
+}
+
+export async function pickedPack(id: string): Promise<Room | Problems> {
+  const loaded = await findPack(id)
+  return loaded.ok ? setUp(loaded.pack) : loaded.problems
+}
+
+// One that doesn't work is passed over without a word, since what is wrong with it would name it.
+export async function surprisePack(): Promise<Room | Problems> {
+  const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok ? [[id, loaded.pack]] : [])))
+  for (const id of surpriseOrder([...packs.keys()], (await hadBefore()).map(({ packId }) => packId))) {
+    const room = await setUp(packs.get(id)!).catch(() => [])
+    if (!Array.isArray(room)) return room
   }
-  for await (const _ of mouth.speak(word(), enough.signal)) enough.abort()
+  return ["None of your interviews can be used right now. Pick one yourself to see what's wrong with it."]
+}
+
+async function surprisePersona() {
+  const usable = (await allPersonas()).filter(({ problems }) => problems.length === 0)
+  const lastTime = (await hadBefore()).slice(0, 1).map(({ personaId }) => personaId)
+  const [id] = surpriseOrder(usable.map(({ persona }) => persona.id), lastTime)
+  return usable.find(({ persona }) => persona.id === id)
+}
+
+// How each session began, newest first.
+async function hadBefore() {
+  const sessions = await store()
+  return sessions.list().flatMap(({ id }) => sessions.started(id) ?? [])
 }
 
 async function prepare(
-  packId: string,
-  styleId: string,
+  choose: () => Promise<Room | Problems>,
+  personaId: string | null,
   onUpdate: (update: SessionUpdate) => void,
 ): Promise<Awaited<ReturnType<Api['open']>>> {
   const no = (...problems: string[]) => ({ ok: false as const, problems })
@@ -67,30 +119,25 @@ async function prepare(
 
   const settings = await readSettings()
   const usable = await listModelIds(anthropic)
-  const missing = [...new Set(Object.values(settings.models))].filter((id) => !usable.includes(id))
+  // The writer only makes packs.
+  const { background, speaker, grader } = settings.models
+  const missing = [...new Set([background, speaker, grader])].filter((id) => !usable.includes(id))
   if (missing.length > 0) return no(...missing.map((id) => `Your Anthropic key can't use ${id}. Pick another model in Settings.`))
 
   const mouth = createMouth(elevenlabs, settings.voiceId)
   await tryVoice(mouth)
 
-  const loaded = await findPack(packId)
-  if (!loaded.ok) return no(...loaded.problems)
-  const { pack } = loaded
-  const style = (await styles()).find(({ id }) => id === styleId)
-  if (!style) return no(`There is no interviewer called ${styleId}.`)
+  const interviewer = await (personaId === null ? surprisePersona() : findPersona(personaId))
+  if (!interviewer) return no(personaId === null ? 'None of your interviewers can be used right now.' : 'That interviewer is gone. Pick another one.')
+  if (interviewer.problems.length > 0) return no(...interviewer.problems)
+  const { persona } = interviewer
 
-  let runner: Runner | null = null
-  if (pack.meta.code) {
-    const shell = createShell()
-    const shellProblems = await checkShell(shell)
-    if (shellProblems.length > 0) return no(...shellProblems)
-    const packProblems = await checkOnce(pack, shell)
-    if (packProblems.length > 0) return no(...packProblems)
-    runner = await createRunner(pack, shell)
-  }
+  const room = await choose()
+  if (Array.isArray(room)) return no(...room)
+  const { pack, runner, keep } = room
 
   const sessions = await store()
-  const sessionId = sessions.create(pack.id)
+  const sessionId = sessions.create()
 
   let closed: Promise<void> | undefined
   const close = () =>
@@ -101,13 +148,14 @@ async function prepare(
 
   const session = createSession({
     pack,
-    style,
+    persona,
     runner,
     ears: createEars(elevenlabs),
     mouth,
     models: createModels(anthropic, settings.models),
     onEvent(event) {
       try {
+        if (event.type === 'started') keep?.(sessions.folder(sessionId))
         sessions.append(sessionId, event)
       } catch (error) {
         const message = `The interview isn't being saved. ${(error as Error).message}`
@@ -120,7 +168,9 @@ async function prepare(
     },
   })
   active = { controls: session, close }
-  return { ok: true, sessionId, card: cardOf(pack) }
+  const { type, statement } = pack.meta
+  const card = { type, statement, persona: personaId === null ? null : { id: persona.id, name: persona.name } }
+  return { ok: true, sessionId, card }
 }
 
 export async function startInterview() {
@@ -157,24 +207,43 @@ async function grade(sessionId: string): Promise<Report> {
   if (done) return done
 
   const events = sessions.events(sessionId)
-  const started = events.find((event) => event.type === 'started')
+  const started = sessions.started(sessionId)
   if (!started) throw new Error('This session has nothing in it to grade.')
-  const loaded = await findPack(started.packId)
-  if (!loaded.ok) throw new Error(`This session can't be graded without its pack. ${loaded.problems.join(' ')}`)
+  const record = readRecord(sessions.folder(sessionId))
+  const loaded = record ? { ok: true as const, pack: record.pack } : await findPack(started.packId)
+  // It stays unnamed until the report, but there has to be a way to find out which one to put right.
+  const which = "The first line of events.jsonl in this session's folder says which pack it was."
+  if (!loaded.ok) throw new Error(`This session can't be graded, because its pack is gone or can't be used any more. ${which}`)
   if (loaded.pack.hash !== started.packHash) {
-    throw new Error("The pack has changed since this interview, so it can't be graded fairly. Put the old version back to grade it.")
+    throw new Error(`The pack has changed since this interview, so it can't be graded fairly. Put the old version back to grade it. ${which}`)
   }
-  const style = (await styles()).find(({ id }) => id === started.styleId)
-  if (!style) throw new Error(`This session can't be graded, because the interviewer ${started.styleId} is gone.`)
   const key = await readKey('anthropic')
   if (!key) throw new Error('The Anthropic key is missing or can no longer be read. Enter it again in Settings.')
 
+  const { pack } = loaded
+  const late = await testLastCode(pack, events, () => (record ? judgeFor(record) : createRunner(pack, createShell())))
+  if (late) {
+    sessions.append(sessionId, late)
+    events.push(late)
+  }
+
   const models = createModels(key, (await readSettings()).models)
-  const report = await gradeSession({ pack: loaded.pack, style, events, models })
+  const personaName = (await findPersona(started.personaId))?.persona.name ?? nameFrom(started.personaId)
+  const report = await gradeSession({ pack, personaName, events, models })
   sessions.saveReport(sessionId, report)
+  // Not waited for. It gets the progress page ready, which tries again if this fails.
+  readNew().catch(() => {})
   return report
 }
 
-export const pastSessions = async () => (await store()).list()
+export async function pastSessions(): Promise<PastSession[]> {
+  const types = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok ? [[id, loaded.pack.meta.type]] : [])))
+  const sessions = await store()
+  return sessions.list().map((session) => ({
+    ...session,
+    type: types.get(sessions.started(session.id)?.packId ?? '') ?? readRecord(sessions.folder(session.id))?.pack.meta.type ?? null,
+    grading: grading.has(session.id),
+  }))
+}
 
 export const sessionFolder = async (sessionId: string) => (await store()).folder(sessionId)

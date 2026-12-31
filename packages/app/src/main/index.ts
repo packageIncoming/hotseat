@@ -1,17 +1,31 @@
-import { cardOf, listModelIds, listVoices, type SessionControls } from '@hotseat/core'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron'
+import { listModelIds, listVoices, sampleVoice, type SessionControls } from '@hotseat/core'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  shell,
+  type IpcMainInvokeEvent,
+  type MenuItemConstructorOptions,
+} from 'electron'
 import { join } from 'node:path'
-import type { Api, KeyName, PackEntry } from '../shared/api.ts'
+import type { Api, KeyName } from '../shared/api.ts'
 import type { Reply } from '../shared/reply.ts'
 import * as interview from './interview.ts'
-import { readKey, saveKey } from './keys.ts'
+import { lookForKeyring, readKey, saveKey } from './keys.ts'
+import { leetcodeCalls, preparedProblem } from './leetcode.ts'
+import * as making from './making.ts'
 import { isOurs, lockNavigation, PAGE, registerScheme, servePage } from './page.ts'
-import { allPacks, styles } from './packs.ts'
+import { packEntries } from './packs.ts'
+import * as personas from './personas.ts'
+import { practise, progress, progressSoFar } from './progress.ts'
 import { makeFolders, readSettings, saveSettings } from './settings.ts'
+import * as themes from './themes.ts'
 
 let window: BrowserWindow | null = null
 
-function createWindow() {
+function createWindow(backgroundColor: string) {
   window = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -19,7 +33,9 @@ function createWindow() {
     minHeight: 640,
     show: false,
     title: 'Hotseat',
-    backgroundColor: '#1f1e1d',
+    // A Mac takes it from the app itself.
+    icon: join(app.getAppPath(), 'icons', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    backgroundColor,
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -31,8 +47,15 @@ function createWindow() {
   })
   window.once('ready-to-show', () => window?.show())
   window.webContents.on('render-process-gone', () => void interview.abandonInterview())
+  making.askBeforeClosing(window)
+  personas.askBeforeClosing(window)
   window.on('closed', () => (window = null))
   void window.loadURL(PAGE)
+}
+
+const KEY_PAGES: Record<KeyName, string> = {
+  anthropic: 'https://platform.claude.com/keys/api-keys',
+  elevenlabs: 'https://elevenlabs.io/app/developers/api-keys',
 }
 
 const needKey = async (name: KeyName) => {
@@ -41,33 +64,50 @@ const needKey = async (name: KeyName) => {
   return key
 }
 
-type Calls = Omit<Api, 'session' | 'onUpdate'> & { 'session.start': SessionControls['start'] }
+type Calls = Omit<Api, 'session' | 'onUpdate' | 'onMaking' | 'leetcode'> & { 'session.start': SessionControls['start'] }
 
 const calls: Calls = {
-  async packs() {
-    return (await allPacks()).map(
-      ({ id, loaded }): PackEntry =>
-        loaded.ok ? { card: cardOf(loaded.pack), problems: [] } : { card: null, id, problems: loaded.problems },
-    )
-  },
-  styles: async () => (await styles()).map(({ id, name, blurb }) => ({ id, name, blurb })),
+  packs: packEntries,
+  personas: personas.personaCards,
+  persona: personas.personaToEdit,
+  savePersona: personas.saveOwnPersona,
+  deletePersona: personas.deletePersona,
+  pickPersonaFile: () => personas.pickPersonaFile(window!),
+  readPersonaFile: personas.readPersonaFile,
+  showPersonasFolder: personas.openPersonasFolder,
   settings: readSettings,
-  saveSettings,
+  async saveSettings(settings) {
+    await saveSettings(settings)
+    await themes.dress(window)
+  },
+  theme: themes.themeInUse,
+  savedThemes: themes.savedThemes,
+  async saveTheme(id, theme) {
+    const saved = await themes.saveTheme(id, theme)
+    await themes.dress(window)
+    return saved
+  },
+  deleteTheme: themes.deleteTheme,
+  addThemeFile: () => themes.addThemeFile(window!),
+  showThemesFolder: themes.openThemesFolder,
   hasKeys: async () => ({
     anthropic: (await readKey('anthropic')) !== null,
     elevenlabs: (await readKey('elevenlabs')) !== null,
   }),
   saveKey,
+  showKeyPage: (name) => shell.openExternal(KEY_PAGES[name]),
   modelIds: async () => listModelIds(await needKey('anthropic')),
   voices: async () => listVoices(await needKey('elevenlabs')),
+  sampleVoice: async (voiceId) => sampleVoice(await needKey('elevenlabs'), voiceId),
   async chooseFolder() {
     const { canceled, filePaths } = await dialog.showOpenDialog(window!, { properties: ['openDirectory', 'createDirectory'] })
     return canceled ? null : (filePaths[0] ?? null)
   },
-  open: (packId, styleId) =>
-    interview.openInterview(packId, styleId, (update) => {
+  open: (packId, personaId) =>
+    interview.openInterview(packId === null ? interview.surprisePack : () => interview.pickedPack(packId), personaId, (update) => {
       if (window && !window.isDestroyed()) window.webContents.send('update', update)
     }),
+  cancelOpening: interview.cancelOpening,
   'session.start': interview.startInterview,
   report: interview.reportFor,
   pastSessions: interview.pastSessions,
@@ -75,9 +115,30 @@ const calls: Calls = {
     const problem = await shell.openPath(await interview.sessionFolder(sessionId))
     if (problem) throw new Error(`The folder could not be opened. ${problem}`)
   },
+  languages: making.languages,
+  make: (request) =>
+    making.make(request, (now) => {
+      if (window && !window.isDestroyed()) window.webContents.send('making', now)
+    }),
+  making: async () => making.current(),
+  dismissMaking: making.dismiss,
+  progress,
+  progressSoFar,
+  practise,
 }
 
-for (const [name, call] of Object.entries(calls)) {
+const leetcode = leetcodeCalls({
+  onListing(so) {
+    if (window && !window.isDestroyed()) window.webContents.send('leetcode.listing', so)
+  },
+  open: (which, setup, personaId) =>
+    interview.openInterview(() => preparedProblem(which, setup), personaId, (update) => {
+      if (window && !window.isDestroyed()) window.webContents.send('update', update)
+    }),
+})
+const itsCalls = Object.entries(leetcode).map(([name, call]) => [`leetcode.${name}`, call] as const)
+
+for (const [name, call] of [...Object.entries(calls), ...itsCalls]) {
   ipcMain.handle(name, async (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<Reply> => {
     try {
       if (!isOurs(event.senderFrame?.url ?? '')) throw new Error('Not allowed.')
@@ -96,6 +157,7 @@ ipcMain.on('session', (event, name: (typeof LIVE)[number], value: any) => {
 })
 
 registerScheme()
+lookForKeyring()
 app.setName('Hotseat')
 app.setPath('userData', join(app.getPath('appData'), 'Hotseat'))
 
@@ -116,10 +178,12 @@ if (!app.requestSingleInstanceLock()) {
   })
   // Not awaited here: Electron isn't ready until this module has finished loading.
   void app.whenReady().then(async () => {
-    nativeTheme.themeSource = 'dark'
-    Menu.setApplicationMenu(null)
+    // On a Mac, copy, paste and quit only work through a menu.
+    const menu: MenuItemConstructorOptions[] = [{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]
+    Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(menu) : null)
     servePage()
     await makeFolders()
-    createWindow()
+    await themes.dress(null)
+    createWindow((await themes.themeInUse()).colors.background)
   })
 }

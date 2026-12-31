@@ -10,15 +10,30 @@ async function ask(name: string, ...args: unknown[]) {
 
 const api: Api = {
   packs: () => ask('packs'),
-  styles: () => ask('styles'),
+  personas: () => ask('personas'),
+  persona: (id) => ask('persona', id),
+  savePersona: (id, draft) => ask('savePersona', id, draft),
+  deletePersona: (id) => ask('deletePersona', id),
+  pickPersonaFile: () => ask('pickPersonaFile'),
+  readPersonaFile: (name, bytes) => ask('readPersonaFile', name, bytes),
+  showPersonasFolder: () => ask('showPersonasFolder'),
   settings: () => ask('settings'),
   saveSettings: (settings) => ask('saveSettings', settings),
   hasKeys: () => ask('hasKeys'),
   saveKey: (name, value) => ask('saveKey', name, value),
+  showKeyPage: (name) => ask('showKeyPage', name),
   modelIds: () => ask('modelIds'),
   voices: () => ask('voices'),
+  sampleVoice: (voiceId) => ask('sampleVoice', voiceId),
   chooseFolder: () => ask('chooseFolder'),
-  open: (packId, styleId) => ask('open', packId, styleId),
+  theme: () => ask('theme'),
+  savedThemes: () => ask('savedThemes'),
+  saveTheme: (id, theme) => ask('saveTheme', id, theme),
+  deleteTheme: (id) => ask('deleteTheme', id),
+  addThemeFile: () => ask('addThemeFile'),
+  showThemesFolder: () => ask('showThemesFolder'),
+  open: (packId, personaId) => ask('open', packId, personaId),
+  cancelOpening: () => ask('cancelOpening'),
   session: {
     start: () => ask('session.start'),
     hear: (pcm) => ipcRenderer.send('session', 'hear', pcm),
@@ -38,6 +53,34 @@ const api: Api = {
   report: (sessionId) => ask('report', sessionId),
   pastSessions: () => ask('pastSessions'),
   showFolder: (sessionId) => ask('showFolder', sessionId),
+  languages: () => ask('languages'),
+  make: (request) => ask('make', request),
+  making: () => ask('making'),
+  dismissMaking: () => ask('dismissMaking'),
+  onMaking(listener) {
+    const forward = (_event: IpcRendererEvent, making: Parameters<typeof listener>[0]) => listener(making)
+    ipcRenderer.on('making', forward)
+    return () => ipcRenderer.off('making', forward)
+  },
+  progress: () => ask('progress'),
+  progressSoFar: () => ask('progressSoFar'),
+  practise: (topicName) => ask('practise', topicName),
+  leetcode: {
+    account: () => ask('leetcode.account'),
+    connect: (session, csrftoken) => ask('leetcode.connect', session, csrftoken),
+    disconnect: () => ask('leetcode.disconnect'),
+    list: (again) => ask('leetcode.list', again),
+    onListing(listener) {
+      const forward = (_event: IpcRendererEvent, so: Parameters<typeof listener>[0]) => listener(so)
+      ipcRenderer.on('leetcode.listing', forward)
+      return () => ipcRenderer.off('leetcode.listing', forward)
+    },
+    count: (filter) => ask('leetcode.count', filter),
+    find: (query) => ask('leetcode.find', query),
+    open: (which, setup, personaId) => ask('leetcode.open', which, setup, personaId),
+    problemOf: (sessionId) => ask('leetcode.problemOf', sessionId),
+    showProblem: (slug) => ask('leetcode.showProblem', slug),
+  },
 }
 
 contextBridge.exposeInMainWorld('hotseat', api)

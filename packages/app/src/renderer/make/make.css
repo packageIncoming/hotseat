@@ -1,0 +1,190 @@
+/* Grows with what is written, so a text that came from a weak point is all there to read. */
+textarea.make-words {
+  field-sizing: content;
+  min-height: 120px;
+}
+
+.make-size {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  gap: 26px;
+}
+
+.make-minutes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* As tall as it gets, so that the list doesn't push the text away when it comes in. */
+.make-language {
+  min-height: 105px;
+}
+
+.make-again {
+  margin-top: 12px;
+}
+
+/* ---- What you'd sit down to */
+
+.make-get {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px var(--gutter) 24px;
+}
+
+.make-get.no-code {
+  flex: none;
+  padding-bottom: 0;
+}
+
+.picture {
+  flex: 1;
+  min-height: 0;
+  max-height: 560px;
+  display: grid;
+  grid-template: minmax(0, 1fr) 62px / minmax(0, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.picture.beside {
+  grid-template-columns: 38% minmax(0, 1fr);
+}
+
+.picture-left {
+  grid-row: 1 / 3;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 6px;
+  min-height: 0;
+}
+
+.picture-code,
+.picture-out,
+.picture-left > div {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px;
+  background: var(--editor-bg);
+  overflow: hidden;
+}
+
+.picture-left > .picture-problem {
+  background: var(--surface-4);
+}
+
+.picture b {
+  white-space: nowrap;
+  margin-bottom: 4px;
+}
+
+.picture i {
+  flex: none;
+  height: 9px;
+  background: var(--text-faint);
+  opacity: 0.6;
+}
+
+.picture span {
+  flex: none;
+  padding: 6px 12px;
+  background: var(--chair-live);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+/* ---- The wait */
+
+.make-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The line around a part closes the hairline between it and the next. */
+.half-built path {
+  stroke: currentColor;
+}
+
+.half-built .to-come {
+  color: var(--surface-4);
+  fill: currentColor;
+}
+
+.make-steps {
+  padding: 34px var(--gutter) 40px;
+}
+
+.make-steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 20px;
+  min-height: 78px;
+}
+
+.make-steps li:last-child {
+  min-height: 0;
+}
+
+.make-steps .disc {
+  z-index: 1;
+  width: 34px;
+  border-width: 4px;
+  background-color: var(--bg);
+}
+
+.make-steps li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 30px;
+  bottom: -4px;
+  width: 8px;
+  background: var(--border-strong);
+}
+
+.make-steps .done:not(:last-child)::before {
+  background: var(--text);
+}
+
+.make-steps .next {
+  color: var(--text-muted);
+}
+
+.make-steps h3 {
+  padding-top: 5px;
+}
+
+.make-steps p {
+  margin-top: 2px;
+  padding-bottom: 18px;
+}
+
+/* ---- Ready */
+
+.make-made {
+  --columns: minmax(0, 1fr) 130px 90px;
+}
+
+.make-about {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  max-width: 68ch;
+  padding: 30px var(--gutter) 40px;
+}
+
+.make-about .btn {
+  margin-top: 8px;
+}
+
+@media (max-width: 1180px) {
+  .make-size {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

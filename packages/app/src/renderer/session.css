@@ -1,0 +1,515 @@
+.session {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100vh;
+}
+
+/* Never changes height, whatever happens in it. */
+.session-bar {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  height: 66px;
+  padding-inline: 24px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.session-note {
+  position: relative;
+}
+
+.session-note .trouble {
+  position: absolute;
+  left: -12px;
+  top: 50%;
+  width: max-content;
+  max-width: min(460px, 100% + 12px);
+  margin-top: -24px;
+}
+
+.trouble .txt {
+  margin-top: 3px;
+}
+
+.session-do {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.end {
+  position: relative;
+}
+
+.end-ask {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: calc(100% + 13px);
+  width: 330px;
+  padding: 18px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+}
+
+.end-ask .buttons {
+  margin-top: 14px;
+}
+
+/* ---- With code */
+
+.desk {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+}
+
+.desk.with-left {
+  grid-template-columns: clamp(310px, 30vw, 560px) minmax(0, 1fr);
+}
+
+.desk-left {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border-strong);
+}
+
+.desk-left > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.statement {
+  overflow: auto;
+  padding: 22px 26px 28px 24px;
+}
+
+.statement:focus-visible,
+.transcript-lines:focus-visible {
+  outline-offset: -4px;
+}
+
+.statement section + section {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.statement h2 {
+  margin-bottom: 10px;
+  font-size: 20px;
+}
+
+.statement :is(h1, h3, h4) {
+  margin: 20px 0 6px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.statement :is(p, ul, ol, pre, table) + :is(p, ul, ol, pre, table) {
+  margin-top: 13px;
+}
+
+.statement li {
+  position: relative;
+  padding-left: 18px;
+}
+
+.statement li + li {
+  margin-top: 7px;
+}
+
+.statement ul > li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.66em;
+  width: 8px;
+  height: 2.5px;
+  background: var(--text-muted);
+}
+
+.statement ol {
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.statement ol > li {
+  padding-left: 4px;
+}
+
+.statement code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  overflow-wrap: anywhere;
+}
+
+.statement pre {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  overflow: auto;
+}
+
+.statement pre code {
+  padding: 0;
+  background: none;
+  overflow-wrap: normal;
+}
+
+.statement :is(td, th) {
+  padding: 4px 14px 4px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+/* ---- What was said */
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.transcript header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 22px 24px 8px;
+}
+
+.transcript h2 {
+  font-size: 20px;
+}
+
+.transcript-lines {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 24px 28px;
+}
+
+.said {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.said + .said {
+  margin-top: 16px;
+}
+
+.said .my-chair {
+  color: var(--voice);
+}
+
+.said p {
+  max-width: 64ch;
+  line-height: 1.45;
+}
+
+/* It takes the place of the problem, so that neither is cut short. */
+.desk-left.with-transcript .statement {
+  display: none;
+}
+
+@media (min-width: 1700px) {
+  .desk.with-left:has(.with-transcript .statement) {
+    grid-template-columns: 820px minmax(0, 1fr);
+  }
+
+  .desk-left.with-transcript .statement {
+    display: block;
+    border-right: 1px solid var(--border-strong);
+  }
+}
+
+/* ---- The code */
+
+.work {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: var(--editor-bg);
+}
+
+.work-bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 54px;
+  padding-inline: 20px 16px;
+}
+
+.work-bar > code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-bar > .txt {
+  flex: none;
+}
+
+.work-run {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-left: auto;
+}
+
+.new-file {
+  position: relative;
+  display: flex;
+  gap: 8px;
+}
+
+.new-file .entry {
+  width: 240px;
+  min-height: 38px;
+  padding-block: 6px;
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.new-file .btn {
+  min-height: 38px;
+}
+
+.new-file .wrong {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: 100%;
+  width: max-content;
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  background: var(--surface-3);
+}
+
+.work-code {
+  display: grid;
+  grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+.work-editor {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.files {
+  width: clamp(150px, 15vw, 240px);
+  overflow: auto;
+  padding: 6px 0;
+  border-right: 1px solid var(--border-strong);
+}
+
+.files > div + div {
+  margin-top: 10px;
+}
+
+.files :is(button, .folder) {
+  display: block;
+  width: 100%;
+  padding: 5px 10px 5px 20px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 14px/20px var(--mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files .folder {
+  color: var(--text-muted);
+}
+
+.files .folder ~ button {
+  padding-left: 32px;
+}
+
+.files button:hover {
+  background: var(--surface-3);
+}
+
+.files button[aria-current='true'] {
+  background: var(--highlight);
+  color: var(--on-highlight);
+}
+
+.files button:focus-visible {
+  outline-offset: -4px;
+}
+
+.output {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-strong);
+  background: var(--bg);
+}
+
+.output.open {
+  height: 24vh;
+  min-height: 90px;
+  max-height: calc(100vh - 325px);
+}
+
+.output header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 20px;
+}
+
+.output.open header {
+  padding-bottom: 5px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.output h2 {
+  font-size: 16px;
+}
+
+.output-grip {
+  width: 44px;
+  height: 8px;
+  margin-left: auto;
+  border-block: 2px solid var(--edge);
+}
+
+.output pre {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 20px 14px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Without code, the room is the screen */
+
+.talk {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-height: 0;
+}
+
+.talk.with-transcript {
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 32vw, 620px);
+}
+
+.talk .transcript {
+  grid-area: 1 / 2 / 3 / 3;
+  border-left: 1px solid var(--border-strong);
+}
+
+.talk-room,
+.talk-floor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(170px, 260px) minmax(0, 1fr);
+}
+
+.talk-room {
+  min-height: 0;
+  border-bottom: 2px solid var(--text);
+}
+
+.spot {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  min-height: 0;
+}
+
+/* A lamp hangs from the top of the room. */
+.spot.on::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--surface-3);
+  clip-path: polygon(calc(50% - 26px) 0, calc(50% + 26px) 0, 100% 100%, 0 100%);
+}
+
+.spot > .chair,
+.spot > .level {
+  position: relative;
+  width: 100%;
+  height: min(72%, 50vh);
+}
+
+.disc.wall-clock {
+  place-self: center;
+  width: 140px;
+  border-width: 6px;
+}
+
+.talk-floor {
+  align-items: center;
+  justify-items: center;
+  min-height: 96px;
+  text-align: center;
+}
+
+/* ---- What the interviewer typed */
+
+.theirs {
+  background: var(--editor-theirs);
+}
+
+.theirs-edge {
+  margin-left: 4px;
+  border-left: 4px solid var(--chair-live);
+}
+
+.theirs-name {
+  color: var(--text) !important;
+  font: 650 14px var(--sans) !important;
+}
+
+.their-cursor {
+  width: 3px;
+  height: 21px;
+  background: var(--chair-live);
+  pointer-events: none;
+}
+
+@media (max-width: 1180px) {
+  .session-bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 10px;
+    padding-inline: 16px;
+  }
+
+  .session-note .trouble {
+    left: -4px;
+    max-width: 100%;
+    font-size: 14.5px;
+  }
+
+  .session-do {
+    gap: 6px;
+  }
+
+  .session-bar .btn {
+    padding-inline: 10px;
+    font-size: 15px;
+  }
+
+  .statement,
+  .transcript-lines {
+    padding-inline: 18px;
+  }
+}

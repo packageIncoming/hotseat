@@ -1,26 +1,30 @@
-import type { ReactNode } from 'react'
+import { useState } from 'react'
 
 export function Problems({ list }: { list: string[] }) {
   if (list.length === 0) return null
   return (
     <ul className="problems" role="alert">
       {list.map((problem) => (
-        <li key={problem}>{problem}</li>
+        <li key={problem}>
+          {problem.replace(/\n\$ .*/g, '')}
+          {[...problem.matchAll(/\n\$ (.*)/g)].map(([, command]) => (
+            <Command key={command}>{command!}</Command>
+          ))}
+        </li>
       ))}
     </ul>
   )
 }
 
-export function Page({ title, left, right, children }: { title: string; left?: ReactNode; right?: ReactNode; children: ReactNode }) {
+// To be run somewhere else.
+function Command({ children }: { children: string }) {
+  const [copied, setCopied] = useState(false)
   return (
-    <div className="page">
-      <header className="page-head">
-        {left}
-        <h1>{title}</h1>
-        <div className="grow" />
-        {right}
-      </header>
-      {children}
+    <div className="command">
+      <code>{children}</code>
+      <button type="button" className="txt" onClick={() => void navigator.clipboard.writeText(children).then(() => setCopied(true))}>
+        {copied ? 'Copied' : 'Copy'}
+      </button>
     </div>
   )
 }

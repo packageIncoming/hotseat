@@ -1,195 +1,326 @@
-.report {
-  --r-bg: var(--bg, #17191c);
-  --r-panel: var(--panel, #1f2226);
-  --r-line: var(--line, #34383e);
-  --r-text: var(--text, #e4e6e8);
-  --r-muted: var(--muted, #9aa0a6);
-  --r-accent: var(--accent, #6ea3d8);
-  --r-good: var(--good, #62b88a);
-  --r-warn: var(--warn, #d9a94e);
-  --r-bad: var(--bad, #e07a6b);
-  --r-off: var(--r-muted);
-
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 32px 32px 96px;
-  background: var(--r-bg);
-  color: var(--r-text);
-  font: 15px/1.55 var(--sans, system-ui, sans-serif);
-}
-
-.report :where(h2, h3, h4, p, ul, figure, blockquote, pre) {
-  margin: 0;
-  padding: 0;
-}
-
 .report-top {
   display: grid;
-  grid-template-columns: minmax(300px, 2fr) 3fr;
-  gap: 24px;
+  gap: 18px;
+  padding: 0 var(--gutter) 32px;
+}
+
+.report-top p {
+  max-width: 62ch;
+}
+
+.report-tools {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.report-who {
+  display: flex;
   align-items: center;
-}
-
-.report h2 {
-  font-size: 22px;
-  line-height: 1.3;
-  font-weight: 600;
-}
-
-.report-meta,
-.report-note {
-  color: var(--r-muted);
-  font-size: 13px;
+  gap: 12px;
+  min-height: 32px;
 }
 
 .report-score {
-  margin: 24px 0 16px;
-  color: var(--r-muted);
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
 }
 
-.report-score strong {
-  margin-right: 4px;
-  color: var(--r-text);
-  font-size: 64px;
+.report-score b {
+  font-size: 116px;
+  font-weight: 800;
+  line-height: 0.78;
+  letter-spacing: -0.03em;
+}
+
+.report-score span {
+  font-size: 17px;
+  font-weight: 600;
   line-height: 1;
-  font-weight: 600;
-  letter-spacing: -0.02em;
 }
 
-.score-chart {
-  width: 100%;
-  overflow: visible;
-  font-size: 14px;
+/* ---- The parts under it */
+
+.report-part {
+  padding: 30px var(--gutter) 32px;
+  border-top: 1px solid var(--border-strong);
 }
 
-.score-chart .slice {
-  fill: var(--r-accent);
-  /* Drawn in the background color, so neighbors have a gap between them. */
-  stroke: var(--r-bg);
-  stroke-width: 2;
-}
-
-.score-chart .ring {
-  fill: none;
-  stroke: var(--r-text);
-  stroke-opacity: 0.22;
-}
-
-.score-chart .ring.outer {
-  stroke-opacity: 0.45;
-}
-
-.score-chart .ring-label {
-  fill: var(--r-muted);
-  text-anchor: end;
-  font-size: 11px;
-}
-
-.score-chart .ring-label.on-slice {
-  fill: var(--r-bg);
-}
-
-.score-chart .area-label {
-  fill: var(--r-muted);
-}
-
-.score-chart .area-score {
-  fill: var(--r-text);
-  font-weight: 600;
-}
-
-.report section {
-  margin-top: 56px;
-}
-
-.report h3 {
-  padding-bottom: 12px;
-  font-size: 18px;
-  font-weight: 600;
+.report-part h2 + p {
+  margin-top: 6px;
 }
 
 .report-row {
   display: grid;
-  grid-template-columns: 240px minmax(0, 68ch);
-  gap: 32px;
-  padding: 20px 0;
-  border-top: 1px solid var(--r-line);
+  grid-template-columns: 156px minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 20px;
 }
 
-.report h4 {
-  font-size: 15px;
-  font-weight: 600;
+.report-row + .report-row {
+  border-top: 1px solid var(--border);
 }
 
-.report-mark::before {
-  content: '';
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: var(--tone);
+.report-row:last-child {
+  padding-bottom: 0;
 }
 
-.report-mark.good { --tone: var(--r-good); }
-.report-mark.warn { --tone: var(--r-warn); }
-.report-mark.bad { --tone: var(--r-bad); }
-.report-mark.off { --tone: var(--r-off); }
+.report-row p {
+  max-width: 68ch;
+}
 
-.report-quote {
+.report-mark {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  align-content: start;
+  gap: 7px;
+}
+
+.report-mark strong {
+  font-size: 28px;
+  font-weight: 750;
+  line-height: 1.05;
+}
+
+.report-mark .when {
+  font-size: 22px;
+}
+
+.report-mark > span {
+  line-height: 1.3;
+}
+
+.report-mark > span:has(.disc) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bug-what {
+  font-weight: 550;
+}
+
+.report-row .quote {
   margin-top: 12px;
 }
 
-.report-quote figcaption {
-  color: var(--r-muted);
-  font-size: 13px;
-  line-height: 23px;
-  font-variant-numeric: tabular-nums;
+.report-row .quote pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.report-quote blockquote {
-  padding-left: 12px;
-  border-left: 2px solid var(--r-line);
-}
-
-.report pre {
+.report-row > div > pre,
+.cases pre {
   max-height: 260px;
+  margin-top: 8px;
   padding: 8px 12px;
   overflow: auto;
-  background: var(--r-panel);
-  border-radius: 4px;
-  font: 13px/1.5 var(--mono, ui-monospace, monospace);
+  background: var(--editor-bg);
+  color: var(--code-text);
 }
 
-.report-cases {
-  list-style: none;
+/* ---- The bugs on a line */
+
+.bug-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 20px;
+  color: var(--text-muted);
+  font-size: var(--small);
 }
 
-.report-cases li {
-  display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
+.bug-line-rail {
+  position: relative;
+  flex: 1 0 100%;
+  height: calc(var(--steps) * 24px);
+  border-bottom: 4px solid var(--border-strong);
+  margin-bottom: 9px;
+}
+
+.bug-line-rail span {
+  position: absolute;
+  left: clamp(11px, var(--left), 100% - 11px);
+  bottom: calc(var(--step) * 24px - 13px);
+  display: flex;
+  border-radius: 50%;
+  background: var(--bg);
+  translate: -50% 0;
+}
+
+.bug-line .disc {
+  width: 22px;
+}
+
+/* ---- Hidden tests */
+
+.report-row details {
   margin-top: 8px;
 }
 
-.report-cases pre {
-  margin-top: 6px;
+.report-row summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  text-decoration: underline var(--edge);
+  text-underline-offset: 4px;
 }
 
-.report-fix {
-  padding: 20px calc(100% - 68ch) 0 0;
-  border-top: 1px solid var(--r-line);
-  font-size: 17px;
+.report-row summary:hover {
+  text-decoration-color: currentColor;
 }
 
-@media (max-width: 900px) {
-  .report-top,
-  .report-row {
-    grid-template-columns: minmax(0, 1fr);
+.discs {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.cases {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.cases pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cases li {
+  display: grid;
+  grid-template-columns: 17px 62px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.cases li > div::first-letter {
+  text-transform: uppercase;
+}
+
+.cases .disc {
+  margin-top: 4px;
+}
+
+.cases .not-run {
+  margin-top: 11px;
+}
+
+/* ---- The chart, and the one thing to fix under it */
+
+.chart-room {
+  flex: 1;
+  min-height: 0;
+  padding: 24px 20px 14px;
+}
+
+.score-chart {
+  display: block;
+  width: 100%;
+  max-width: 660px;
+  height: 100%;
+  margin-inline: auto;
+}
+
+.score-chart text {
+  fill: var(--text-muted);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.score-chart .value {
+  fill: var(--text);
+  font-size: 21px;
+  font-weight: 750;
+}
+
+.score-chart .ring-label {
+  font-size: 14px;
+  text-anchor: middle;
+}
+
+.score-chart .ground {
+  fill: var(--surface-3);
+}
+
+/* Drawn in the color behind the chart, so neighbors have a gap between them. */
+.score-chart .slice {
+  fill: var(--text);
+  stroke: var(--surface-2);
+  stroke-width: 4;
+}
+
+.score-chart .lowest {
+  fill: var(--mark);
+}
+
+.score-chart .ring {
+  fill: none;
+  stroke: var(--edge);
+  stroke-opacity: 0.45;
+  stroke-width: 1.5;
+}
+
+.score-chart .outer {
+  stroke-opacity: 1;
+  stroke-width: 2.5;
+}
+
+/* Here the words under the title are what matters, and they are a few sentences long. */
+.the-fix .slab strong {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.the-fix .slab > span {
+  max-width: 60ch;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.the-fix .slab .btn {
+  margin-top: 10px;
+}
+
+@media (max-width: 1180px) {
+  .report-top {
+    gap: 14px;
+    padding-bottom: 24px;
+  }
+
+  .report-score b {
+    font-size: 88px;
+  }
+
+  .report-part {
+    padding-block: 22px 24px;
   }
 
   .report-row {
-    gap: 8px;
+    grid-template-columns: 152px minmax(0, 1fr);
+    gap: 10px;
+    padding-block: 16px;
+  }
+
+  .chart-room {
+    padding: 14px 12px 8px;
+  }
+
+  /* The chart is drawn smaller here, and its words still have to be read. */
+  .score-chart text {
+    font-size: 19px;
+  }
+
+  .score-chart .value {
+    font-size: 24px;
+  }
+
+  .score-chart .ring-label {
+    font-size: 18px;
+  }
+
+  .the-fix .slab > span {
+    font-size: 16.5px;
   }
 }

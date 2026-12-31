@@ -1,157 +1,219 @@
 import type { Evidence, Report } from '@hotseat/core'
-import { ScoreChart } from './ScoreChart.tsx'
+import type { CSSProperties, ReactNode } from 'react'
+import { clock, Disc, NotRun, Quote, type Tone } from '../look/index.ts'
 import './report.css'
 
 type Stage = Report['stages'][number]
-type Tone = 'good' | 'warn' | 'bad' | 'off'
+type Case = NonNullable<Stage['tests']>['cases'][number]
 
-const ENDED = { finished: 'every stage done', time: 'time ran out', stopped: 'you stopped it' }
-const LEVEL: Record<string, Tone> = { miss: 'bad', thin: 'warn', solid: 'good', strong: 'good' }
-const MOVED: Record<string, { tone: Tone; text: string }> = {
-  passed: { tone: 'good', text: 'Hidden tests passed' },
-  broken: { tone: 'bad', text: 'Moved on with hidden tests failing' },
-  untested: { tone: 'off', text: 'No hidden tests ran' },
+const LEVELS = {
+  miss: { full: 0, word: 'Miss' },
+  thin: { full: 0.25, word: 'Thin' },
+  solid: { full: 0.75, word: 'Solid' },
+  strong: { full: 1, word: 'Strong' },
 }
-const CASE: Record<string, Tone> = { pass: 'good', fail: 'bad', skipped: 'off' }
-const OUTCOME = {
-  caught: { tone: 'good', text: 'You caught it' },
-  told: { tone: 'warn', text: 'You had to be told' },
-  'never knew': { tone: 'bad', text: 'You never knew' },
-} as const
+const OUTCOMES: Record<Report['bugs'][number]['outcome'], { full: number; tone: Tone; word: string }> = {
+  caught: { full: 1, tone: 'good', word: 'You caught it' },
+  told: { full: 0.5, tone: 'warn', word: 'You were told' },
+  'never knew': { full: 0, tone: 'bad', word: 'You never knew' },
+}
+const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 
+// Everything under the score. The chart and the one thing to fix are next to it, in the page.
 export function ReportView({ report }: { report: Report }) {
-  const { areas, stages, bugs, neverAsked } = report
+  const { areas, stages, bugs, neverAsked, why } = report
+  const allWeight = areas.reduce((sum, area) => sum + area.weight, 0)
+  // A round that is only talk has no hidden tests to say anything about.
+  const tested = stages.some((stage) => stage.tests)
   return (
-    <article className="report">
-      <header className="report-top">
-        <div>
-          <h2>{report.packTitle}</h2>
-          <p className="report-meta">
-            {new Date(report.date).toLocaleDateString(undefined, { dateStyle: 'long' })}, {report.styleName},{' '}
-            {report.minutes < 1 ? 'under a minute' : `${Math.round(report.minutes)} min`}, {ENDED[report.why]}
-          </p>
-          <p className="report-score">
-            <strong>{report.score.toFixed(1)}</strong> out of 10
-          </p>
-          <p>{report.summary}</p>
-        </div>
-        <ScoreChart areas={areas} />
-      </header>
-
-      <section>
-        <h3>Areas</h3>
+    <>
+      <section className="report-part">
+        <h2>Area by area</h2>
         {areas.map((area) => (
-          <div className="report-row" key={area.id}>
-            <div>
-              <h4>{area.name}</h4>
-              <Mark tone={LEVEL[area.level]!}>
-                {area.level}, {area.score.toFixed(1)}
-              </Mark>
-            </div>
-            <div>
-              <p>{area.why}</p>
-              <Quotes list={area.evidence} />
-              {area.evidence.length === 0 && area.level !== 'miss' && <p className="report-note">Nothing you said or wrote was quoted for this.</p>}
-            </div>
-          </div>
-        ))}
-      </section>
-
-      <section>
-        <h3>Stages</h3>
-        {stages.map((stage) => (
-          <div className="report-row" key={stage.startedAt + stage.title}>
-            <div>
-              <h4>{stage.title}</h4>
-              <p className="report-note">
-                {clock(stage.startedAt)} {stage.doneAt === null ? 'on' : `to ${clock(stage.doneAt)}`}
-              </p>
-            </div>
-            <StageResult stage={stage} />
-          </div>
+          <Row
+            key={area.id}
+            mark={
+              <>
+                <strong>{area.score.toFixed(1)}</strong>
+                <span>
+                  <Disc full={LEVELS[area.level].full} />
+                  {LEVELS[area.level].word}
+                </span>
+                <span>{Math.round((100 * area.weight) / allWeight)}% of the score</span>
+              </>
+            }
+          >
+            <h4>{area.name}</h4>
+            <p>{area.why}</p>
+            <Quotes list={area.evidence} />
+          </Row>
         ))}
       </section>
 
       {bugs.length > 0 && (
-        <section>
-          <h3>Bugs</h3>
+        <section className="report-part">
+          <h2>
+            {COUNT[bugs.length] ?? bugs.length} {bugs.length === 1 ? 'bug' : 'bugs'}
+          </h2>
+          {bugs.length > 1 && <p>{tally(bugs)}</p>}
+          <BugLine bugs={bugs} length={report.minutes * 60_000} />
           {bugs.map((bug, i) => (
-            <div className="report-row" key={i}>
-              <div>
-                <h4>{clock(bug.at)}</h4>
-                <Mark tone={OUTCOME[bug.outcome].tone}>{OUTCOME[bug.outcome].text}</Mark>
-              </div>
-              <div>
-                <p>{bug.what}</p>
-                <Quotes list={bug.evidence} />
-              </div>
-            </div>
+            <Row
+              key={i}
+              mark={
+                <>
+                  <strong className="when">{at(bug.at)}</strong>
+                  <span>
+                    <Disc {...OUTCOMES[bug.outcome]} />
+                    {OUTCOMES[bug.outcome].word}
+                  </span>
+                </>
+              }
+            >
+              <p className="bug-what">{bug.what}</p>
+              <Quotes list={bug.evidence} />
+            </Row>
           ))}
         </section>
       )}
+
+      <section className="report-part">
+        <h2>How the time went</h2>
+        {stages.map((stage) => (
+          <Row
+            key={stage.startedAt + stage.title}
+            mark={
+              <span>
+                <b>{at(stage.startedAt)}</b> to {stage.doneAt === null ? 'the end' : at(stage.doneAt)}
+              </span>
+            }
+          >
+            <h4>{stage.title}</h4>
+            <p>{howItEnded(stage, why, tested)}</p>
+            <Tests stage={stage} />
+          </Row>
+        ))}
+      </section>
 
       {neverAsked.length > 0 && (
-        <section>
-          <h3>What you should have asked</h3>
+        <section className="report-part">
+          <h2>What you never asked</h2>
           {neverAsked.map((question, i) => (
-            <div className="report-row" key={i}>
-              <div>
-                <h4>{question.about}</h4>
-                <p className="report-note">{question.stage}</p>
-              </div>
+            <Row key={i} mark={question.stage}>
+              <h4>{question.about}</h4>
               <p>{question.answer}</p>
-            </div>
+            </Row>
           ))}
         </section>
       )}
-
-      <section>
-        <h3>The one fix</h3>
-        <p className="report-fix">{report.fix}</p>
-      </section>
-    </article>
+    </>
   )
 }
 
-function StageResult({ stage: { doneAt, moved, tests } }: { stage: Stage }) {
-  const how = doneAt === null ? { tone: 'off' as const, text: 'Not finished' } : MOVED[moved ?? 'untested']!
+const Row = ({ mark, children }: { mark: ReactNode; children: ReactNode }) => (
+  <div className="report-row">
+    <div className="report-mark">{mark}</div>
+    <div>{children}</div>
+  </div>
+)
+
+function tally(bugs: Report['bugs']) {
+  const count = (outcome: string) => bugs.filter((bug) => bug.outcome === outcome).length
+  const [caught, told, never] = [count('caught'), count('told'), count('never knew')]
+  const parts = [caught && `caught ${caught}`, told && `were told about ${told}`, never && `never knew about ${never}`].filter(Boolean)
+  return `You ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`
+}
+
+// How close two can be, in percent of the line, before the later one moves up a step.
+const APART = 5
+
+// Where in the interview each bug first showed up.
+function BugLine({ bugs, length }: { bugs: Report['bugs']; length: number }) {
+  const lastIn: number[] = []
+  const spots = bugs.map((bug) => {
+    const left = Math.min(100, (100 * bug.at) / Math.max(length, bug.at, 1))
+    let step = lastIn.findIndex((last) => left - last >= APART)
+    if (step < 0) step = lastIn.length
+    lastIn[step] = left
+    return { bug, left, step }
+  })
   return (
-    <div>
-      <Mark tone={how.tone}>{how.text}</Mark>
-      {tests && !tests.built && (
-        <>
-          <p>The code did not build, so no hidden test ran.</p>
-          <pre>{tests.buildOutput}</pre>
-        </>
-      )}
-      {tests?.built && (
-        <ul className="report-cases">
-          {tests.cases.map((c) => (
-            <li key={c.name}>
-              <Mark tone={CASE[c.status]!}>{c.status}</Mark>
-              <div>
-                {c.try}
-                {c.status !== 'pass' && c.detail && <pre>{c.detail}</pre>}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="bug-line" style={{ '--steps': lastIn.length } as CSSProperties} aria-hidden="true">
+      <div className="bug-line-rail">
+        {spots.map(({ bug, left, step }, i) => (
+          <span key={i} style={{ '--left': `${left}%`, '--step': step } as CSSProperties}>
+            <Disc {...OUTCOMES[bug.outcome]} />
+          </span>
+        ))}
+      </div>
+      <span>0:00</span>
+      <span>{at(length)}</span>
     </div>
   )
 }
 
-function Mark({ tone, children }: { tone: Tone; children: React.ReactNode }) {
-  return <p className={`report-mark ${tone}`}>{children}</p>
+const counted = ({ tests }: Stage) => (tests?.built ? tests.cases.filter((one) => one.status !== 'skipped') : [])
+
+function howItEnded(stage: Stage, why: Report['why'], tested: boolean) {
+  const { doneAt, moved, tests } = stage
+  const ran = counted(stage)
+  const failed = ran.filter((one) => one.status === 'fail').length
+  if (doneAt === null) {
+    const how = why === 'time' ? 'Not finished in time.' : 'Not finished.'
+    if (tests && !tests.built) return `${how} Your last code didn't build, so no hidden test ran.`
+    return ran.length > 0 ? `${how} Your last code passes ${ran.length - failed} of ${ran.length} hidden tests.` : how
+  }
+  if (tests && !tests.built) return "You moved on with code that didn't build."
+  if (moved === 'broken') return `You moved on with ${failed === 1 ? 'a hidden test' : 'hidden tests'} failing.`
+  if (moved === 'passed') return 'Hidden tests passed.'
+  return tested ? 'No hidden tests ran.' : 'You finished it.'
 }
 
-function Quotes({ list }: { list: Evidence[] }) {
-  return list.map((e, i) => (
-    <figure className="report-quote" key={i}>
-      <figcaption>{clock(e.at)}</figcaption>
-      {e.kind === 'code' ? <pre>{e.quote}</pre> : <blockquote>{e.quote}</blockquote>}
-    </figure>
-  ))
+function Tests({ stage }: { stage: Stage }) {
+  const { tests } = stage
+  if (!tests) return null
+  if (!tests.built) return <pre>{tests.buildOutput}</pre>
+  if (tests.cases.length === 0) return null
+  if (tests.cases.some((one) => one.status !== 'pass')) return <Cases list={tests.cases} />
+  // Good news is one line, with the details for whoever wants them.
+  return (
+    <details>
+      <summary>
+        <span className="discs">
+          {tests.cases.map((one) => (
+            <Disc key={one.name} full={1} tone="good" />
+          ))}
+        </span>
+        All {tests.cases.length} passed
+      </summary>
+      <Cases list={tests.cases} />
+    </details>
+  )
 }
 
-const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
+const Cases = ({ list }: { list: Case[] }) => (
+  <ul className="cases">
+    {list.map((one) => (
+      <li key={one.name}>
+        {one.status === 'skipped' ? <NotRun /> : <Disc full={one.status === 'pass' ? 1 : 0} tone={one.status === 'pass' ? 'good' : 'bad'} />}
+        <b>{{ pass: 'Passed', fail: 'Failed', skipped: 'Not run' }[one.status]}</b>
+        <div>
+          {one.try}
+          {one.status === 'fail' && one.detail && <pre>{one.detail}</pre>}
+          {one.status === 'skipped' && <p className="muted">It depends on something you never asked.</p>}
+        </div>
+      </li>
+    ))}
+  </ul>
+)
+
+const Quotes = ({ list }: { list: Evidence[] }) =>
+  list
+    .toSorted((a, b) => a.at - b.at)
+    .map((one, i) => (
+      <Quote key={i} at={one.at} code={one.kind === 'code'}>
+        {one.quote}
+      </Quote>
+    ))
+
+const at = (ms: number) => clock(ms / 1000)

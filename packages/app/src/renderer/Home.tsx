@@ -1,182 +1,365 @@
 import type { PackCard } from '@hotseat/core'
-import { useEffect, useState } from 'react'
-import type { PackEntry, PastSession } from '../shared/api.ts'
-import type { Hear } from './App.tsx'
-import { startMic } from './audio/index.ts'
-import { Page, Problems, messageOf } from './parts.tsx'
+import { useEffect, useState, type CSSProperties } from 'react'
+import type { ListedPack, PackEntry, PastSession } from '../shared/api.ts'
+import { Choices, Length, Nav, Nothing, PickRow, Plan, Split, Title } from './look/index.ts'
+import { LANGUAGES, stepsFor } from './make/choices.ts'
+import { useElapsed, useMaking } from './make/useMaking.ts'
+import { Problems, messageOf } from './parts.tsx'
+import { dayOf } from './report/when.ts'
+import { PickInterviewer, StartSlab, useStart, type Opened } from './start/index.ts'
+import './home.css'
 
-const TYPES: Record<PackCard['type'], string> = { coding: 'Coding', technical: 'Technical, no code', repo: 'Inside a repo' }
+export const TYPES: Record<PackCard['type'], string> = {
+  coding: 'Coding',
+  technical: 'Technical, no code',
+  repo: 'In a repo',
+  behavioral: 'Behavioral',
+}
 const LEVELS: Record<PackCard['difficulty'], string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 
-export type Opened = { sessionId: string; card: PackCard; stopMic: () => void; listen: (hear: Hear) => void }
+export type { Opened }
 
-type Props = { onSettings(): void; onReport(sessionId: string): void; onOpened(opened: Opened): void }
+// From this many on, the list can be narrowed to one kind.
+const MANY = 10
 
-export function Home({ onSettings, onReport, onOpened }: Props) {
-  const [packs, setPacks] = useState<PackEntry[] | null>(null)
-  const [styles, setStyles] = useState<{ id: string; name: string; blurb: string }[]>([])
-  const [past, setPast] = useState<PastSession[]>([])
-  const [packId, setPackId] = useState<string | null>(null)
-  const [styleId, setStyleId] = useState<string | null>(null)
-  const [problems, setProblems] = useState<string[]>([])
-  const [opening, setOpening] = useState(false)
+// Null is a surprise. Left out means that nothing was picked, so Home does it.
+export type Picked = { packId?: string | null; personaId?: string | null }
 
-  useEffect(() => {
-    const failed = (error: unknown) => setProblems((list) => [...list, messageOf(error)])
-    window.hotseat.packs().then(setPacks, failed)
-    window.hotseat.pastSessions().then(setPast, failed)
-    window.hotseat.styles().then(setStyles, failed)
-  }, [])
+type Props = {
+  picked: Picked
+  onPick(picked: Picked): void
+  onMake(): void
+  onLeetcode(): void
+  onPersonas(): void
+  onSessions(): void
+  onReport(sessionId: string): void
+  onOpened(opened: Opened): void
+}
+
+export function Home({ picked, onPick, onMake, onLeetcode, onPersonas, onSessions, onReport, onOpened }: Props) {
+  const { packs, packsDir, past, problems, reload } = useLists()
+  const { opening, problems: notStarted, start, cancel } = useStart(onOpened)
 
   const cards = packs?.flatMap((entry) => entry.card ?? []) ?? []
   const refused = packs?.flatMap((entry) => (entry.card ? [] : entry)) ?? []
-
-  async function start() {
-    if (!packId || !styleId) return
-    setOpening(true)
-    setProblems([])
-    let stopMic = () => {}
-    try {
-      // The microphone comes first, so a missing one is found before anything else is spent.
-      let hear: Hear = () => {}
-      stopMic = await startMic((pcm) => hear(pcm)).catch((error) => Promise.reject(new Error(micProblem(error))))
-      const opened = await window.hotseat.open(packId, styleId)
-      if (opened.ok) {
-        onOpened({ sessionId: opened.sessionId, card: opened.card, stopMic, listen: (next) => (hear = next) })
-        return
-      }
-      setProblems(opened.problems)
-    } catch (error) {
-      setProblems([messageOf(error)])
-    }
-    stopMic()
-    setOpening(false)
-  }
+  const first = past?.length === 0
+  // Something is always picked, so that one press starts it: what they picked, the easiest one the
+  // very first time, and a surprise after that.
+  const card = cards.find(({ id }) => id === picked.packId) ?? (cards.length === 1 || (first && picked.packId !== null) ? easiest(cards) : undefined)
+  const surprise = !card && past !== null && cards.length > 1
+  const { personaId } = picked
+  const missing = [!card && !surprise && 'an interview', personaId === undefined && 'an interviewer'].filter((one) => one !== false)
 
   return (
-    <Page title="Hotseat" right={<button disabled={opening} onClick={onSettings}>Settings</button>}>
+    <Split
+      nav={<Nav at="home" />}
+      side={
+        <>
+          <PickInterviewer
+            picked={personaId}
+            onPick={(id) => onPick({ ...picked, personaId: id })}
+            onAdd={onPersonas}
+            disabled={opening}
+          />
+          <StartSlab
+            missing={missing}
+            expect={card ? whatToExpect(card) : surprise ? 'You find out what it was in the report. The interviewer starts talking right away, and you answer out loud.' : null}
+            onStart={() => void start(() => window.hotseat.open(card?.id ?? null, personaId!))}
+            opening={opening}
+            doing="Checking your microphone, your keys and the interview. The first time you use one, its own answers are built and tested too, which can take a minute."
+            onCancel={cancel}
+            problems={notStarted}
+          />
+        </>
+      }
+    >
+      <Title
+        right={
+          <div className="buttons">
+            <button className="btn" disabled={opening} onClick={onLeetcode}>
+              LeetCode problem
+            </button>
+            <button className="btn" disabled={opening} onClick={onMake}>
+              Make your own
+            </button>
+          </div>
+        }
+      >
+        Pick an interview
+      </Title>
       <div className="home">
-        <main>
-          <section>
-            <h2>Interviews</h2>
-            {cards.length > 0 && (
-              <table className="packs">
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Type</th>
-                    <th>Problem</th>
-                    <th>Pair</th>
-                    <th>Length</th>
-                    <th>Difficulty</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cards.map((card) => (
-                    <tr key={card.id} className={card.id === packId ? 'chosen' : ''} onClick={() => !opening && setPackId(card.id)}>
-                      <td>
-                        <label>
-                          <input
-                            type="radio"
-                            name="pack"
-                            checked={card.id === packId}
-                            disabled={opening}
-                            onChange={() => setPackId(card.id)}
-                          />
-                          {card.title}
-                        </label>
-                      </td>
-                      <td>{TYPES[card.type]}</td>
-                      <td>{card.statement === 'shown' ? 'On screen' : 'Spoken only'}</td>
-                      <td>{card.pair ? 'Yes' : 'No'}</td>
-                      <td>{card.minutes} min</td>
-                      <td>{LEVELS[card.difficulty]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {packs && cards.length === 0 && (
-              <p className="muted">No interviews found. Put a pack folder in your packs folder, then come back here.</p>
-            )}
-            {refused.map((entry) => (
-              <details key={entry.id} className="refused">
-                <summary>
-                  {entry.id} can't be used, {entry.problems.length === 1 ? '1 problem' : `${entry.problems.length} problems`}
-                </summary>
-                <Problems list={entry.problems} />
-              </details>
-            ))}
-          </section>
-
-          <section>
-            <h2>Past sessions</h2>
-            {past.length === 0 ? (
-              <p className="muted">None yet. Each finished interview is kept here with its score and report.</p>
-            ) : (
-              <table className="past">
-                <tbody>
-                  {past.map((session) => (
-                    <tr key={session.id}>
-                      <td className="score">{session.score === null ? '' : session.score.toFixed(1)}</td>
-                      <td>{session.packTitle}</td>
-                      <td className="muted">{formatDate(session.date)}</td>
-                      <td className="actions">
-                        <button className="link" onClick={() => onReport(session.id)}>
-                          {session.score === null ? 'Grade it' : 'Read report'}
-                        </button>
-                        <button
-                          className="link"
-                          onClick={() => window.hotseat.showFolder(session.id).catch((e) => setProblems([messageOf(e)]))}
-                        >
-                          Open folder
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
-        </main>
-
-        <aside>
-          <fieldset disabled={opening}>
-            <legend>Interviewer</legend>
-            {styles.map((style) => (
-              <label key={style.id} className={style.id === styleId ? 'style chosen' : 'style'}>
-                <input type="radio" name="style" checked={style.id === styleId} onChange={() => setStyleId(style.id)} />
-                <span>
-                  <b>{style.name}</b>
-                  {style.blurb}
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <Problems list={problems} />
-          <button className="primary" disabled={!packId || !styleId || opening} onClick={start}>
-            {opening ? 'Getting ready' : 'Start interview'}
-          </button>
-          <p className="muted" aria-live="polite">
-            {opening
-              ? "Checking the pack. The first time, its own solutions are built and tested, which can take a minute."
-              : packId && styleId
-                ? 'The interviewer starts talking right away. You answer out loud.'
-                : 'Pick an interview and an interviewer.'}
+        {problems.length > 0 && (
+          <div className="pad home-problems">
+            <Problems list={problems} />
+          </div>
+        )}
+        <MakingRow disabled={opening} onOpen={onMake} onPick={(packId) => onPick({ ...picked, packId })} onAdded={reload} />
+        <Interviews
+          cards={cards}
+          picked={card?.id ?? (surprise ? null : undefined)}
+          onPick={(packId) => onPick({ ...picked, packId })}
+          disabled={opening}
+        />
+        {refused.map(({ id, problems }) => (
+          <details key={id} className="refused">
+            <summary>
+              <code>{id}</code> can't be used, {problems.length === 1 ? '1 problem' : `${problems.length} problems`}
+            </summary>
+            <Problems list={problems} />
+          </details>
+        ))}
+        {packs && cards.length === 0 && (
+          <Nothing title="No interviews yet">
+            <p>
+              Make your own, or put one in <code>{packsDir}</code>.
+            </p>
+          </Nothing>
+        )}
+        {first && <HowItGoes />}
+        {packs && cards.length > 0 && packsDir && (
+          <p className="pad home-folder">
+            Interviews are folders in <code>{packsDir}</code>.
           </p>
-        </aside>
+        )}
       </div>
-    </Page>
+      {past && past.length > 0 && <Past sessions={past} onOpen={onReport} onAll={onSessions} />}
+    </Split>
   )
 }
 
-function micProblem(error: unknown) {
-  const name = error instanceof DOMException ? error.name : ''
-  if (name === 'NotFoundError') return 'No microphone was found. Plug one in, then try again.'
-  if (name === 'NotAllowedError')
-    return 'Your computer is blocking the microphone. On Windows, open Settings, Privacy & security, Microphone, and let desktop apps use it.'
-  return `The microphone could not be turned on. ${messageOf(error)}`
+function useLists() {
+  const [packs, setPacks] = useState<PackEntry[] | null>(null)
+  const [packsDir, setPacksDir] = useState('')
+  const [past, setPast] = useState<PastSession[] | null>(null)
+  const [problems, setProblems] = useState<string[]>([])
+
+  const failed = (error: unknown) => {
+    const message = messageOf(error)
+    setProblems((list) => (list.includes(message) ? list : [...list, message]))
+  }
+  const loadPacks = () => void window.hotseat.packs().then(setPacks, failed)
+  const loadPast = () => void window.hotseat.pastSessions().then(setPast, failed)
+
+  useEffect(() => {
+    loadPacks()
+    loadPast()
+    window.hotseat.settings().then((settings) => setPacksDir(settings.packsDir), failed)
+    // Someone who just put a pack in the folder comes back to this window and expects to see it.
+    window.addEventListener('focus', loadPacks)
+    return () => window.removeEventListener('focus', loadPacks)
+  }, [])
+
+  const grading = past?.some((session) => session.grading) ?? false
+  useEffect(() => {
+    if (!grading) return
+    const timer = setInterval(loadPast, 3000)
+    // A report gives an interview its name.
+    return () => {
+      clearInterval(timer)
+      loadPacks()
+    }
+  }, [grading])
+
+  return { packs, packsDir, past, problems, reload: loadPacks }
 }
 
-const formatDate = (date: string) =>
-  new Date(date).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+const HARDNESS = { easy: 0, medium: 1, hard: 2 }
+const byEase = (a: ListedPack, b: ListedPack) => HARDNESS[a.difficulty] - HARDNESS[b.difficulty] || a.minutes - b.minutes
+const easiest = (cards: ListedPack[]) => cards.toSorted(byEase)[0]
+
+// Without names, what is alike belongs together.
+const KINDS = Object.keys(TYPES)
+const byKind = (a: ListedPack, b: ListedPack) =>
+  KINDS.indexOf(a.type) - KINDS.indexOf(b.type) || (a.language ?? '').localeCompare(b.language ?? '') || byEase(a, b)
+
+type InterviewsProps = {
+  cards: ListedPack[]
+  picked: string | null | undefined
+  onPick(packId: string | null): void
+  disabled: boolean
+}
+
+function Interviews({ cards, picked, onPick, disabled }: InterviewsProps) {
+  const [kind, setKind] = useState<PackCard['type'] | 'all'>('all')
+  if (cards.length === 0) return null
+  const kinds = (Object.keys(TYPES) as PackCard['type'][]).filter((type) => cards.some((card) => card.type === type))
+  const narrow = cards.length >= MANY && kinds.length > 1
+  const shown = cards.filter(({ type }) => !narrow || kind === 'all' || type === kind).sort(byKind)
+  const fresh = shown.filter(({ title }) => title === null)
+  const done = shown.filter(({ title }) => title !== null)
+
+  const rows = (list: ListedPack[]) =>
+    list.map((card) => (
+      <PickRow key={card.id} name="interview" checked={card.id === picked} disabled={disabled} onPick={() => onPick(card.id)}>
+        <Plan {...card} />
+        <div className="home-what">
+          <h3>{card.title ?? kindOf(card)}</h3>
+          <small>{card.title ? `${kindOf(card)}, ${lower(howOf(card))}` : card.about ? `You asked for “${card.about}”` : howOf(card)}</small>
+        </div>
+        <span>{LEVELS[card.difficulty]}</span>
+        <Length minutes={card.minutes} />
+        {done.length > 0 && <span className="home-last muted">{card.lastScore !== null && `${card.lastScore.toFixed(1)} last time`}</span>}
+      </PickRow>
+    ))
+
+  return (
+    <>
+      {narrow && (
+        <div className="pad home-kinds">
+          <Choices<PackCard['type'] | 'all'>
+            label="Kind of interview"
+            hideLabel
+            fit
+            value={kind}
+            onChange={setKind}
+            options={[{ value: 'all', label: `All ${cards.length}` }, ...kinds.map((type) => ({ value: type, label: SHORT[type] }))]}
+          />
+        </div>
+      )}
+      <div
+        className="list"
+        role="radiogroup"
+        aria-label="Interview"
+        style={{ '--columns': `60px minmax(0, 1fr) 62px 118px${done.length > 0 ? ' 112px' : ''}` } as CSSProperties}
+      >
+        {cards.length > 1 && (
+          <PickRow name="interview" checked={picked === null} disabled={disabled} onPick={() => onPick(null)}>
+            <span className="home-any" aria-hidden="true">
+              ?
+            </span>
+            <div className="home-any-words">
+              <h3>Surprise me</h3>
+              <small>Any of these. You find out what it was in the report.</small>
+            </div>
+          </PickRow>
+        )}
+        {fresh.length > 0 && done.length > 0 && <h2 className="list-head">New to you</h2>}
+        {rows(fresh)}
+        {done.length > 0 && <h2 className="list-head">Done before</h2>}
+        {rows(done)}
+      </div>
+    </>
+  )
+}
+
+const SHORT: Record<PackCard['type'], string> = { coding: 'Coding', technical: 'Technical', repo: 'In a repo', behavioral: 'Behavioral' }
+
+function kindOf({ type, language }: PackCard) {
+  if (type === 'technical' || type === 'behavioral') return TYPES[type]
+  const name = language ? LANGUAGES[language] : null
+  if (type === 'repo') return name ? `In a ${name} repo` : 'In a repo'
+  return name ? `Coding in ${name}` : 'Coding'
+}
+
+function howOf({ type, statement, pair }: PackCard) {
+  if (type === 'technical') return 'Questions and answers, out loud'
+  if (type === 'behavioral') return "Things you've done, out loud"
+  return `${statement === 'shown' ? 'Problem on screen' : 'Spoken only'}${pair ? ', pairing' : ''}`
+}
+
+const lower = (text: string) => text[0]!.toLowerCase() + text.slice(1)
+
+function whatToExpect({ type, statement, pair }: PackCard) {
+  const shown = statement === 'shown'
+  const work = {
+    coding: shown ? 'The problem is on screen and you write the code.' : 'The problem is only spoken, never shown, and you write the code.',
+    repo: shown ? 'You work in a small codebase, with the task on screen.' : 'You work in a small codebase, and the task is only spoken.',
+    technical: "It's all questions and answers, with no code to write.",
+    behavioral: "It's all questions about things you've done, with no code to write.",
+  }[type]
+  return `${work} The interviewer starts talking right away${pair ? ' and may type in your file too' : ''}. You answer out loud.`
+}
+
+type MakingRowProps = { disabled: boolean; onOpen(): void; onPick(packId: string): void; onAdded(): void }
+
+// While one is being made it says so, and it says when that one is ready.
+function MakingRow({ disabled, onOpen, onPick, onAdded }: MakingRowProps) {
+  const making = useMaking()
+  const result = making?.result
+  const id = result?.ok ? result.id : null
+  useEffect(() => {
+    if (id) onAdded()
+  }, [id])
+  if (!making) return null
+
+  const dismiss = () => void window.hotseat.dismissMaking()
+  const step = stepsFor(making.request.type).find(({ covers }) => covers.includes(making.step))
+  return (
+    <div className="home-making" role="status">
+      <div>
+        <h3>{!result ? 'Making your interview' : result.ok ? 'Your new interview is ready' : "Your interview couldn't be made"}</h3>
+        {!result && (
+          <small>
+            {step?.doing}, <span aria-hidden="true"><Elapsed since={making.startedAt} /></span>
+          </small>
+        )}
+      </div>
+      <div className="buttons">
+        {result?.ok ? (
+          <button
+            className="btn main"
+            disabled={disabled}
+            onClick={() => {
+              dismiss()
+              onPick(result.id)
+            }}
+          >
+            Pick it
+          </button>
+        ) : (
+          <button className="btn" disabled={disabled} onClick={onOpen}>
+            {result ? 'See why' : 'See how far it is'}
+          </button>
+        )}
+        {result && (
+          <button className="txt" onClick={dismiss}>
+            Dismiss
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const Elapsed = ({ since }: { since: string }) => <>{useElapsed(since)} so far</>
+
+const HowItGoes = () => (
+  <section className="pad home-how">
+    <h2>How it goes</h2>
+    <ul>
+      <li>The interviewer speaks first and hears you the whole time. Wear headphones, so it doesn't hear itself.</li>
+      <li>Think out loud. It watches your code, and answers when you ask it something.</li>
+      <li>When you finish a part, say that you're done. Code that works doesn't move you on by itself.</li>
+      <li>It ends when time is up, or when you end it. Your score and report take a minute or two.</li>
+    </ul>
+  </section>
+)
+
+function Past({ sessions, onOpen, onAll }: { sessions: PastSession[]; onOpen(sessionId: string): void; onAll(): void }) {
+  return (
+    <section className="home-past">
+      <header>
+        <h2>Past sessions</h2>
+        <button className="txt" onClick={onAll}>
+          {sessions.length > 3 ? `See all ${sessions.length}` : 'See them all'}
+        </button>
+      </header>
+      <ul>
+        {sessions.slice(0, 3).map(({ id, packTitle, type, date, score, grading }) => (
+          <li key={id}>
+            <button onClick={() => onOpen(id)}>
+              {score !== null && <b>{score.toFixed(1)}</b>}
+              <span>
+                <span className="home-past-title">{packTitle ?? (type ? TYPES[type] : 'Interview')}</span>
+                <small>
+                  {dayOf(date)}
+                  {score === null && (grading ? ', being graded' : ', not graded')}
+                </small>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

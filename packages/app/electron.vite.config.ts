@@ -6,6 +6,8 @@ export default defineConfig({
     build: {
       // Core is TypeScript source and never built on its own, so it goes into the bundle.
       externalizeDeps: { exclude: ['@hotseat/core'] },
+      // The installed app has other people's code in it, so their licenses go along.
+      license: { fileName: 'LICENSES.md' },
       rolldownOptions: {
         input: 'src/main/index.ts',
         // Optional native speedups for ws. It works without them.
@@ -28,6 +30,7 @@ export default defineConfig({
     build: {
       rolldownOptions: { input: 'src/renderer/index.html' },
       chunkSizeWarningLimit: 6000,
+      license: { fileName: 'LICENSES.md' },
     },
   },
 })

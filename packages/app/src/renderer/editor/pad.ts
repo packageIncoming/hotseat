@@ -48,7 +48,7 @@ type Hooks = {
 
 export type Pad = ReturnType<typeof createPad>
 
-export function createPad(host: HTMLElement, hooks: Hooks) {
+export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) {
   const code = createEditor(host)
   const files = new Map<string, File>()
   let open: File | null = null
@@ -123,19 +123,17 @@ export function createPad(host: HTMLElement, hooks: Hooks) {
   }
 
   function mark(file: File) {
-    const busyLine = job?.started && job.file === file ? penOf(job).lineNumber : 0
     file.marks = file.model.deltaDecorations(
       file.marks,
       theirBlocks(file.code.authors).flatMap(({ from, to }) => {
         const lines = { range: new Range(from, 1, to, 1), options: { isWholeLine: true, className: 'theirs', linesDecorationsClassName: 'theirs-edge' } }
-        // The flag on its cursor already names the block being typed.
-        if (from <= busyLine && busyLine <= to) return [lines]
         const end = file.model.getLineMaxColumn(from)
         const name = {
           range: new Range(from, end, from, end),
           options: {
             showIfCollapsed: true,
-            after: { content: 'Interviewer', inlineClassName: 'theirs-name', cursorStops: editor.InjectedTextCursorStops.None },
+            // Spaces and not a margin, which their cursor would stand after.
+            after: { content: `\u00a0\u00a0\u00a0${interviewer}`, inlineClassName: 'theirs-name', cursorStops: editor.InjectedTextCursorStops.None },
           },
         }
         return [lines, name]
@@ -218,6 +216,7 @@ export function createPad(host: HTMLElement, hooks: Hooks) {
       file.model.pushStackElement()
       if (job.replaced || job.ending) write(job, spotOf(job), job.ending)
       job.started = true
+      hooks.changed()
     } else if (!file.model.getValueInRange(spotOf(job)).endsWith(job.written.slice(-20) + job.ending)) {
       // The candidate undid or rewrote the part it was in the middle of, so it leaves that alone.
       finish()
@@ -296,7 +295,6 @@ export function createPad(host: HTMLElement, hooks: Hooks) {
 
   const flag = document.createElement('div')
   flag.className = 'their-cursor'
-  flag.append(Object.assign(document.createElement('span'), { textContent: 'Interviewer' }))
   const widget: editor.IContentWidget = {
     getId: () => 'interviewer-cursor',
     getDomNode: () => flag,
@@ -308,7 +306,6 @@ export function createPad(host: HTMLElement, hooks: Hooks) {
   code.addContentWidget(widget)
 
   function placeFlag() {
-    if (job) flag.classList.toggle('below', penOf(job).lineNumber === 1)
     code.layoutContentWidget(widget)
   }
 
@@ -338,7 +335,7 @@ export function createPad(host: HTMLElement, hooks: Hooks) {
       show(path)
       code.focus()
     },
-    view: () => ({ paths: [...files.keys()].sort(), open: open?.path ?? null, canUndoTheirs: last !== null || job?.started === true }),
+    view: () => ({ paths: [...files.keys()].sort(), open: open?.path ?? null, typing: job?.started === true, canUndoTheirs: last !== null || job?.started === true }),
     focus: () => code.focus(),
     type,
     stopTyping,

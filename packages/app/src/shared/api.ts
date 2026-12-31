@@ -1,35 +1,131 @@
-import type { ModelChoice, PackCard, Report, SessionControls, SessionUpdate, Style } from '@hotseat/core'
+import type {
+  Language,
+  Made,
+  MakingStep,
+  ModelChoice,
+  PackCard,
+  PackRequest,
+  Persona,
+  Progress,
+  Report,
+  SessionControls,
+  SessionUpdate,
+} from '@hotseat/core'
+import type { Theme } from './theme.ts'
+import type { LeetcodeApi } from './leetcode.ts'
 
 export type KeyName = 'anthropic' | 'elevenlabs'
+
+// The name finds the device again if the system gives it a new id.
+export type SoundDevice = { id: string; label: string }
 
 export type Settings = {
   models: ModelChoice
   voiceId: string
+  // Null is the system's default.
+  mic: SoundDevice | null
+  speaker: SoundDevice | null
   packsDir: string
+  personasDir: string
   sessionsDir: string
+  // A premade one, or the file name of one of the person's own.
+  theme: string
 }
 
-export type PackEntry = { card: PackCard; problems: [] } | { card: null; id: string; problems: string[] }
+// `problems` names the files that can't be used and says why.
+export type SavedThemes = { themes: { id: string; theme: Theme }[]; problems: string[] }
 
-export type PastSession = { id: string; packTitle: string; date: string; score: number | null }
+// Nobody gets to know what an interview is called before their first report on it. Until then `title`
+// and `lastScore` are null. `about` is the start of what they asked for, if they had it made here.
+export type ListedPack = PackCard & { title: string | null; lastScore: number | null; about: string | null }
+
+export type PackEntry = { card: ListedPack; problems: [] } | { card: null; id: string; problems: string[] }
+
+// `own` ones are the person's files, the others came with the app and can't be changed. One with
+// problems can't be used until its file is put right.
+export type PersonaCard = Pick<Persona, 'id' | 'name' | 'blurb'> & { own: boolean; problems: string[] }
+
+// All that the page may know about the interview it is in. No persona means that it is a surprise.
+export type SessionCard = Pick<PackCard, 'type' | 'statement'> & { persona: Pick<Persona, 'id' | 'name'> | null }
+
+// Holds every setting. Those that aren't on a screen have to go back in as they came. An empty blurb
+// means that the first sentence of the text is shown.
+export type PersonaDraft = Omit<Persona, 'id'>
+
+// `draft` has a default for whatever could not be read, and `problems` says what that was.
+export type PersonaToEdit = { draft: PersonaDraft; problems: string[] }
+
+// Without a score there is no title either. The type is null when the pack is gone.
+export type PastSession = { id: string; packTitle: string | null; type: PackCard['type'] | null; date: string; score: number | null; grading: boolean }
+
+// One at a time. It goes on while the person does something else, and stays until it is dismissed.
+export type Making = { request: PackRequest; step: MakingStep; startedAt: string; result: Omit<Extract<Made, { ok: true }>, 'dir'> | Extract<Made, { ok: false }> | null }
 
 // Exposed to the window as `window.hotseat`. Keys go in and never come back out.
 export type Api = {
   packs(): Promise<PackEntry[]>
-  styles(): Promise<Pick<Style, 'id' | 'name' | 'blurb'>[]>
+  // The ones that came with the app first, then the person's own by name.
+  personas(): Promise<PersonaCard[]>
+  persona(id: string): Promise<PersonaToEdit>
+  // Null makes a new one. Returns its id. Fails if another one has that name.
+  savePersona(id: string | null, draft: PersonaDraft): Promise<string>
+  // Moves the person's file to the system's trash.
+  deletePersona(id: string): Promise<void>
+  // Asks for a markdown file and reads it, to fill in the form. Null if they cancel.
+  pickPersonaFile(): Promise<PersonaToEdit | null>
+  // The same for one that was dropped on the page.
+  readPersonaFile(name: string, bytes: Uint8Array): Promise<PersonaToEdit>
+  showPersonasFolder(): Promise<void>
   settings(): Promise<Settings>
   saveSettings(settings: Settings): Promise<void>
   hasKeys(): Promise<Record<KeyName, boolean>>
+  // Tries the key first, and fails if the service doesn't take it.
   saveKey(name: KeyName, value: string): Promise<void>
+  // Where to make one, in the person's browser.
+  showKeyPage(name: KeyName): Promise<void>
   modelIds(): Promise<string[]>
   voices(): Promise<{ id: string; name: string }[]>
+  // Has it say a line, as sound the player takes. Costs a few credits.
+  sampleVoice(voiceId: string): Promise<Uint8Array>
   chooseFolder(): Promise<string | null>
-  // Runs the pack's reference solutions the first time, then opens the session.
-  open(packId: string, styleId: string): Promise<{ ok: true; sessionId: string; card: PackCard } | { ok: false; problems: string[] }>
+  // The one in use.
+  theme(): Promise<Theme>
+  savedThemes(): Promise<SavedThemes>
+  // Null makes a new one. Returns its id. Fails if another one has that name.
+  saveTheme(id: string | null, theme: Theme): Promise<string>
+  // Moves the file to the system's trash.
+  deleteTheme(id: string): Promise<void>
+  // Asks for a file and copies it in. Returns the new id, or null if they cancel.
+  addThemeFile(): Promise<string | null>
+  showThemesFolder(): Promise<void>
+  // Runs the pack's reference solutions the first time, then opens the session. Null picks one at
+  // random, and never tells which.
+  open(
+    packId: string | null,
+    personaId: string | null,
+  ): Promise<{ ok: true; sessionId: string; card: SessionCard } | { ok: false; problems: string[] }>
+  // Stops one from opening. The next one waits until what was being got ready is put away.
+  cancelOpening(): Promise<void>
   session: SessionControls
   onUpdate(listener: (update: SessionUpdate) => void): () => void
   // Resolves when grading is finished.
   report(sessionId: string): Promise<Report>
   pastSessions(): Promise<PastSession[]>
   showFolder(sessionId: string): Promise<void>
+  // The ones there is a compiler or interpreter for.
+  languages(): Promise<Language[]>
+  // Resolves once it has started. How it goes comes through onMaking.
+  make(request: PackRequest): Promise<void>
+  making(): Promise<Making | null>
+  // Stops one in progress, or clears a finished one.
+  dismissMaking(): Promise<void>
+  onMaking(listener: (making: Making | null) => void): () => void
+  // Reads the patterns of sessions graded since last time first, so it can take a few seconds.
+  // `problem` is why some of them couldn't be read.
+  progress(): Promise<Progress & { problem: string | null }>
+  // The same without reading any first, for something to show in the meantime.
+  progressSoFar(): Promise<Progress>
+  // The text for the pack maker that aims at one weak point.
+  practise(topicName: string): Promise<string>
+  leetcode: LeetcodeApi
 }

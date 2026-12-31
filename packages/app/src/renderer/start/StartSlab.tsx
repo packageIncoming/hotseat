@@ -1,0 +1,41 @@
+import type { ReactNode } from 'react'
+import { Slab } from '../look/index.ts'
+import { Problems } from '../parts.tsx'
+
+type Props = {
+  // What still has to be picked, as in "an interview". Empty when it can start.
+  missing: string[]
+  // One plain sentence or two on what this will be like.
+  expect: ReactNode
+  onStart(): void
+  opening: boolean
+  // What is being done while it opens.
+  doing: string
+  onCancel(): void
+  // Why it didn't start last time.
+  problems: string[]
+}
+
+// It has the focus when it is pressed, and what takes its place gets it, so it is never lost.
+export function StartSlab({ missing, expect, onStart, opening, doing, onCancel, problems }: Props) {
+  return (
+    <>
+      {problems.length > 0 && !opening && (
+        <div className="start-failed">
+          <Problems list={problems} />
+        </div>
+      )}
+      {opening ? (
+        <Slab title="Getting ready" note={doing} is="busy">
+          <button className="btn" autoFocus onClick={onCancel}>
+            Cancel
+          </button>
+        </Slab>
+      ) : missing.length > 0 ? (
+        <Slab title={`Pick ${missing.join(' and ')}`} note={expect} is="wait" />
+      ) : (
+        <Slab title="Start interview" note={expect} onClick={onStart} />
+      )}
+    </>
+  )
+}

@@ -1,22 +1,20 @@
-import { checkReferences, loadPack, loadStyles, type LoadedPack, type Pack, type Shell } from '@hotseat/core'
+import { cardOf, checkReferences, loadPack, openStore, shipped, type LoadedPack, type Pack, type Shell } from '@hotseat/core'
 import { app } from 'electron'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { PackEntry } from '../shared/api.ts'
 import { readJson, writeJson } from './json.ts'
 import { readSettings } from './settings.ts'
-
-// The app runs from a checkout, so the packs and styles that come with it are two folders up.
-const repo = () => join(app.getAppPath(), '..', '..')
-
-export const styles = () => loadStyles(join(repo(), 'styles'))
 
 async function packFolders(): Promise<Map<string, string>> {
   const { packsDir } = await readSettings()
   const found = new Map<string, string>()
-  for (const parent of [packsDir, join(repo(), 'packs')]) {
+  for (const parent of [packsDir, shipped('packs')]) {
     for (const name of await readdir(parent).catch(() => [])) {
       const folder = join(parent, name)
-      if (name.startsWith('.') || found.has(name) || !(await stat(folder)).isDirectory()) continue
+      if (name.startsWith('.') || found.has(name)) continue
+      // One link that leads nowhere must not empty the whole list.
+      if (!(await stat(folder).catch(() => null))?.isDirectory()) continue
       found.set(name, folder)
     }
   }
@@ -31,6 +29,34 @@ export async function allPacks(): Promise<{ id: string; loaded: LoadedPack }[]> 
 export async function findPack(id: string): Promise<LoadedPack> {
   const folder = (await packFolders()).get(id)
   return folder ? loadPack(folder) : { ok: false, problems: [`There is no pack called ${id} in your packs folder.`] }
+}
+
+export async function packEntries(): Promise<PackEntry[]> {
+  const sessions = openStore((await readSettings()).sessionsDir)
+  const scores = new Map<string, number>()
+  // Newest first, so the last score is the one that is there already.
+  for (const { id, score } of sessions.list()) {
+    const packId = score === null ? undefined : sessions.started(id)?.packId
+    if (packId && !scores.has(packId)) scores.set(packId, score!)
+  }
+  const asked = await readJson<Record<string, string>>(askedFile(), {})
+  return (await allPacks()).map(({ id, loaded }) => {
+    if (!loaded.ok) return { card: null, id, problems: loaded.problems }
+    const lastScore = scores.get(id) ?? null
+    const title = lastScore === null ? null : loaded.pack.meta.title
+    return { card: { ...cardOf(loaded.pack), title, lastScore, about: asked[id] ?? null }, problems: [] }
+  })
+}
+
+// What people asked for, by the pack that was made from it.
+const askedFile = () => join(app.getPath('userData'), 'asked-for.json')
+
+const MOST_ASKED = 100
+
+export async function rememberAsked(packId: string, about: string) {
+  const text = about.trim().replace(/\s+/g, ' ')
+  const start = text.length > MOST_ASKED ? `${text.slice(0, MOST_ASKED).replace(/\S*$/, '').trim()}...` : text
+  await writeJson(askedFile(), { ...(await readJson<Record<string, string>>(askedFile(), {})), [packId]: start })
 }
 
 const checkedFile = () => join(app.getPath('userData'), 'checked-packs.json')

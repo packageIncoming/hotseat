@@ -1,18 +1,55 @@
-import type { PackCard, RunResult, SessionUpdate, Who } from '@hotseat/core'
-import { useEffect, useReducer, useRef, useState, type RefObject } from 'react'
+import type { RunResult, SessionUpdate, Who } from '@hotseat/core'
+import {
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent as KeyPress,
+  type MouseEvent,
+  type PointerEvent,
+  type RefObject,
+} from 'react'
 import Markdown from 'react-markdown'
-import type { Hear } from './App.tsx'
-import { createPlayer } from './audio/index.ts'
+import type { SessionCard } from '../shared/api.ts'
+import { createPlayer, loudness } from './audio/index.ts'
+import { useTrouble } from './audio/trouble.ts'
 import { createPad, type Pad } from './editor/pad.ts'
+import {
+  Across,
+  Chair,
+  clock,
+  Floor,
+  isTheirTurn,
+  Meter,
+  MicSwitch,
+  MyChair,
+  Nav,
+  Sign,
+  Slab,
+  Split,
+  TimeBar,
+  TimeLeft,
+  Title,
+  Trouble,
+  type Doing,
+} from './look/index.ts'
 import { Problems, messageOf } from './parts.tsx'
+import type { Hear } from './start/index.ts'
+import './session.css'
+
+const MAC = navigator.userAgent.includes('Mac')
 
 type State = {
   startedAt: number | null
   minutes: number
-  stages: { id: string; title: string; markdown: string }[]
+  // What each part asks for, oldest first. What they are called comes with the report.
+  parts: string[]
   said: { id: string; who: Who; text: string; at: number }[]
   hearing: string
-  doing: 'connecting' | 'listening' | 'thinking' | 'speaking'
+  doing: Doing
   running: boolean
   result: RunResult | null
   problem: string | null
@@ -21,7 +58,7 @@ type State = {
 const BEFORE: State = {
   startedAt: null,
   minutes: 0,
-  stages: [],
+  parts: [],
   said: [],
   hearing: '',
   doing: 'connecting',
@@ -33,9 +70,9 @@ const BEFORE: State = {
 function reduce(state: State, update: SessionUpdate | { type: 'dismissed' }): State {
   switch (update.type) {
     case 'started':
-      return { ...state, startedAt: Date.now(), minutes: update.minutes, doing: 'listening' }
+      return { ...state, startedAt: update.startedAt, minutes: update.minutes, doing: 'listening' }
     case 'statement':
-      return { ...state, stages: [...state.stages, { id: update.stageId, title: update.title, markdown: update.markdown }] }
+      return { ...state, parts: [...state.parts, withoutTitle(update.markdown)] }
     case 'hearing':
       return { ...state, hearing: update.text }
     case 'said':
@@ -55,6 +92,9 @@ function reduce(state: State, update: SessionUpdate | { type: 'dismissed' }): St
   }
 }
 
+// A heading at the very top is mostly the name of the problem, which nobody gets to see yet.
+const withoutTitle = (markdown: string) => markdown.replace(/^\s*#{1,6} .*\n*/, '')
+
 // A line comes again, shorter, when the interviewer was cut off partway through it.
 function withLine(said: State['said'], line: State['said'][number]) {
   const known = said.some(({ id }) => id === line.id)
@@ -62,7 +102,7 @@ function withLine(said: State['said'], line: State['said'][number]) {
 }
 
 type Props = {
-  card: PackCard
+  card: SessionCard
   listen(hear: Hear): void
   onEnded(): void
   onNeverStarted(): void
@@ -71,20 +111,27 @@ type Props = {
 export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
   const [state, dispatch] = useReducer(reduce, BEFORE)
   const [failed, setFailed] = useState<string | null>(null)
-  const [files, setFiles] = useState<ReturnType<Pad['view']>>({ paths: [], open: null, canUndoTheirs: false })
+  const [files, setFiles] = useState<ReturnType<Pad['view']>>({ paths: [], open: null, typing: false, canUndoTheirs: false })
   const [output, printOutput] = useOutput()
-  const writes = card.type !== 'technical'
-  const [transcript, setTranscript] = useState(!writes)
+  const [transcript, setTranscript] = useState(false)
+  const [micOn, setMicOn] = useState(true)
+  const trouble = useTrouble()
 
   const host = useRef<HTMLDivElement>(null)
   const pad = useRef<Pad | null>(null)
   const meter = useRef<HTMLSpanElement>(null)
+  const muted = useRef(false)
+
+  const writes = card.type === 'coding' || card.type === 'repo'
+  const shown = writes && card.statement === 'shown'
+  const persona = card.persona?.id ?? null
+  const name = card.persona?.name ?? null
 
   useEffect(() => {
     const { session, onUpdate } = window.hotseat
     const player = createPlayer((utteranceId) => session.played(utteranceId))
     if (host.current) {
-      const mine = createPad(host.current, {
+      const mine = createPad(host.current, name ?? 'Your interviewer', {
         edit: session.edit,
         addFile: session.addFile,
         typed: session.typed,
@@ -112,6 +159,10 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
         case 'started':
           pad.current?.load(update.files, update.open)
           break
+        case 'statement':
+          // What they are being asked now matters more than what was said.
+          setTranscript(false)
+          break
         case 'run_started':
           printOutput(null)
           break
@@ -119,8 +170,10 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
       dispatch(update)
     })
     listen((pcm) => {
-      session.hear(pcm)
-      meter.current?.style.setProperty('--level', loudness(pcm).toFixed(2))
+      // Silence instead of nothing, so that the last thing they said still ends.
+      const heard = muted.current ? new Uint8Array(pcm.length) : pcm
+      session.hear(heard)
+      meter.current?.style.setProperty('--level', loudness(heard).toFixed(2))
     })
     session.start().catch((error) => setFailed(messageOf(error)))
 
@@ -133,212 +186,308 @@ export function Session({ card, listen, onEnded, onNeverStarted }: Props) {
     }
   }, [])
 
+  function switchMic() {
+    muted.current = micOn
+    setMicOn(!micOn)
+  }
   function run() {
     if (state.running) window.hotseat.session.stopRun()
     else window.hotseat.session.run()
     pad.current?.focus()
   }
   const canRun = writes && state.startedAt !== null
-  useShortcut((event) => event.ctrlKey && event.key === 'Enter', () => canRun && run())
-  useShortcut((event) => event.altKey && !event.ctrlKey && event.key.toLowerCase() === 'z', () => pad.current?.undoTheirs())
+  // On a Mac, Ctrl+Enter opens a system menu, so Cmd+Enter works too. Option+Z types this letter.
+  useShortcut((event) => (event.ctrlKey || event.metaKey) && event.key === 'Enter', () => canRun && run())
+  function undoTheirs() {
+    pad.current?.undoTheirs()
+    pad.current?.focus()
+  }
+  useShortcut((event) => event.altKey && !event.ctrlKey && ['z', 'ω'].includes(event.key.toLowerCase()), undoTheirs)
 
   if (failed) {
     return (
-      <div className="never-started">
-        <h1>The interview couldn't start</h1>
-        <Problems list={[failed]} />
-        <button className="primary" onClick={onNeverStarted}>
-          Back
-        </button>
-      </div>
+      <Split
+        nav={<Nav at="home" />}
+        side={
+          <>
+            <Floor>
+              <MyChair />
+            </Floor>
+            <Slab title="Back to interviews" onClick={onNeverStarted} />
+          </>
+        }
+      >
+        <Title>The interview couldn't start</Title>
+        <div className="pad lead">
+          <Problems list={[failed]} />
+        </div>
+      </Split>
     )
   }
 
-  const left = writes && (card.statement === 'shown' || transcript)
+  const doing = files.typing && state.doing !== 'speaking' ? 'typing' : state.doing
+  const presence = { doing, name, mic: trouble.mic?.broken ? 'gone' : micOn ? 'on' : 'off' } as const
+  const time = { startedAt: state.startedAt, minutes: state.minutes }
+  const lines = { said: state.said, hearing: state.hearing, persona, name }
 
   return (
     <div className="session">
-      <header className="bar">
-        <h1>{card.title}</h1>
-        <Presence doing={state.doing} meter={meter} />
-        <div className="grow" />
-        {state.startedAt !== null && <Clock startedAt={state.startedAt} minutes={state.minutes} />}
-        <button aria-pressed={transcript} onClick={() => setTranscript(!transcript)}>
-          {transcript ? 'Hide transcript' : 'Show transcript'}
-        </button>
-        <EndButton />
+      <LeftBar {...time} />
+      <header className="session-bar">
+        <div className="session-note">
+          {writes && !shown && <p className="muted">The problem is only spoken. Ask to hear it again.</p>}
+          <Troubles problem={state.problem} onDismiss={() => dispatch({ type: 'dismissed' })} />
+        </div>
+        {writes ? <Across {...presence} persona={persona} onMic={switchMic} meter={meter} /> : <MicSwitch mic={presence.mic} onClick={switchMic} />}
+        <div className="session-do">
+          <Left {...time} />
+          <button className="btn" aria-pressed={transcript} onMouseDown={keepFocus} onClick={() => setTranscript(!transcript)}>
+            Transcript
+          </button>
+          <EndButton />
+        </div>
       </header>
-      {state.problem && (
-        <div className="notice">
-          <Problems list={[state.problem]} />
-          <button onClick={() => dispatch({ type: 'dismissed' })}>Dismiss</button>
+
+      {!writes && (
+        <div className={transcript ? 'talk with-transcript' : 'talk'}>
+          {/* The light is on whoever has the floor. */}
+          <div className="talk-room">
+            <div className={isTheirTurn(doing) ? 'spot' : 'spot on'}>
+              <Meter meter={meter} off={presence.mic !== 'on'} />
+            </div>
+            <WallClock {...time} />
+            <div className={isTheirTurn(doing) ? 'spot on' : 'spot'}>
+              <Chair persona={persona} is={isTheirTurn(doing) ? 'live' : 'quiet'} />
+            </div>
+          </div>
+          <div className="talk-floor">
+            <b>You</b>
+            <p className="muted">No code in this one. It's all out loud.</p>
+            <Sign {...presence} />
+          </div>
+          {transcript && <Transcript {...lines} />}
         </div>
       )}
 
-      <div className="room">
-        {left && (
-          <div className="left">
-            {card.statement === 'shown' && <Statement stages={state.stages} />}
-            {transcript && <Transcript said={state.said} hearing={state.hearing} />}
-          </div>
-        )}
-        {writes && (
+      {writes && (
+        <div className={shown || transcript ? 'desk with-left' : 'desk'}>
+          {(shown || transcript) && (
+            <div className={transcript ? 'desk-left with-transcript' : 'desk-left'}>
+              {shown && <Statement parts={state.parts} />}
+              {transcript && <Transcript {...lines} onBack={shown ? () => setTranscript(false) : undefined} />}
+            </div>
+          )}
           <div className="work">
             <div className="work-bar">
-              <NewFile paths={files.paths} open={files.open} onAdd={(path) => pad.current?.addFile(path)} />
-              <div className="grow" />
-              {files.canUndoTheirs && (
-                <button className="link theirs-undo" onClick={() => pad.current?.undoTheirs()}>
-                  Undo the interviewer's edit <kbd>Alt+Z</kbd>
+              <NewFile
+                paths={files.paths}
+                open={files.open}
+                onAdd={(path) => pad.current?.addFile(path)}
+                onCancel={() => pad.current?.focus()}
+              />
+              <div className="work-run">
+                {files.canUndoTheirs && (
+                  <button className="txt" onMouseDown={keepFocus} onClick={undoTheirs}>
+                    Undo what {name ?? 'they'} typed <kbd>{MAC ? 'Option+Z' : 'Alt+Z'}</kbd>
+                  </button>
+                )}
+                <button className="btn main" disabled={!canRun} onClick={run}>
+                  {state.running ? 'Stop' : 'Run'} <kbd>{MAC ? 'Cmd+Enter' : 'Ctrl+Enter'}</kbd>
                 </button>
-              )}
-              <button className={state.running ? 'stop' : 'primary'} disabled={!canRun} onClick={run}>
-                {state.running ? 'Stop' : 'Run'} <kbd>Ctrl+Enter</kbd>
-              </button>
+              </div>
             </div>
-            <div className="code">
+            <div className="work-code">
               {files.paths.length > 1 && <FileList paths={files.paths} open={files.open} onOpen={(path) => pad.current?.show(path)} />}
-              <div className="editor" ref={host} />
+              <div className="work-editor" ref={host} />
             </div>
             <Output text={output} running={state.running} result={state.result} />
           </div>
-        )}
-        {!writes && (
-          <div className="talk">
-            {transcript ? (
-              <Transcript said={state.said} hearing={state.hearing} />
-            ) : (
-              <p className="muted">The transcript is hidden. The interviewer still hears you.</p>
-            )}
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }
 
-function Presence({ doing, meter }: { doing: State['doing']; meter: RefObject<HTMLSpanElement | null> }) {
-  const words = {
-    connecting: 'Connecting',
-    listening: 'Listening',
-    thinking: 'Thinking',
-    speaking: 'Speaking',
-  }
-  return (
-    <div className="presence">
-      <span className="mic">
-        <span className="meter" ref={meter} aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
-        Mic on
-      </span>
-      <span className={`doing ${doing}`} role="status">
-        <i aria-hidden="true" />
-        {words[doing]}
-      </span>
-    </div>
-  )
-}
+type Time = { startedAt: number | null; minutes: number }
 
-function Clock({ startedAt, minutes }: { startedAt: number; minutes: number }) {
+// Seconds left, or null before it starts. Only what shows it is drawn again as it changes.
+function useLeft({ startedAt, minutes }: Time) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500)
     return () => clearInterval(timer)
   }, [])
-  const gone = Math.max(0, Math.floor((now - startedAt) / 1000))
-  const left = Math.max(0, minutes * 60 - gone)
-  return (
-    <div className="clock">
-      <span>{clock(gone)}</span>
-      <span className={left < 5 * 60 ? 'soon' : 'remaining'}>{clock(left)} left</span>
-    </div>
-  )
+  return startedAt === null ? null : Math.max(0, minutes * 60 - Math.max(0, Math.floor((now - startedAt) / 1000)))
 }
 
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+function LeftBar(time: Time) {
+  const left = useLeft(time)
+  return left === null ? <TimeBar left={1} total={1} /> : <TimeBar left={left} total={time.minutes * 60} />
+}
+
+function Left(time: Time) {
+  const left = useLeft(time)
+  return left === null ? null : <TimeLeft left={left} />
+}
+
+// The wedge is what is left of an hour, the way it would look on a clock on the wall.
+function WallClock(time: Time) {
+  const left = useLeft(time) ?? time.minutes * 60
+  return <i className="disc wall-clock" style={{ '--full': Math.min(1, left / 3600) } as CSSProperties} aria-hidden="true" />
+}
+
+const NEWS_MS = 15_000
+
+// What is wrong with the microphone or the speakers, until it is over. That another device has taken
+// over is only worth knowing for a moment.
+function useSoundTrouble() {
+  const { mic, speaker } = useTrouble()
+  const [read, setRead] = useState<string | null>(null)
+  const news = mic && !mic.broken ? mic.message : null
+  useEffect(() => {
+    if (!news) return setRead(null)
+    const timer = setTimeout(() => setRead(news), NEWS_MS)
+    return () => clearTimeout(timer)
+  }, [news])
+  if (mic?.broken) return `They can't hear you. ${mic.message}`
+  if (speaker?.broken) return `You can't hear them. ${speaker.message}`
+  return news === read ? null : news
+}
+
+// It hangs over what is below it, so that nothing moves when it comes or goes.
+function Troubles({ problem, onDismiss }: { problem: string | null; onDismiss(): void }) {
+  const sound = useSoundTrouble()
+  if (!sound && !problem) return null
+  return (
+    <Trouble>
+      {sound && <p>{sound}</p>}
+      {problem && (
+        <>
+          <p>{problem}</p>
+          <button className="txt" onMouseDown={keepFocus} onClick={onDismiss}>
+            Dismiss
+          </button>
+        </>
+      )}
+    </Trouble>
+  )
+}
 
 function EndButton() {
   const [asking, setAsking] = useState(false)
   const [ending, setEnding] = useState(false)
-  useShortcut((event) => event.key === 'Escape', () => setAsking(false), asking)
+  const from = useRef<Element | null>(null)
+  function open() {
+    from.current = document.activeElement
+    setAsking(true)
+  }
+  // Whoever goes back to work goes back to where they were, which is mostly the code.
+  function close() {
+    setAsking(false)
+    if (from.current instanceof HTMLElement) from.current.focus()
+  }
+  useShortcut((event) => event.key === 'Escape', close, asking)
   return (
-    <div className="end">
-      <button aria-expanded={asking} disabled={ending} onClick={() => setAsking(!asking)}>
-        End interview
+    <div className="end" onBlur={(event) => leaves(event) && setAsking(false)}>
+      <button className="btn" aria-expanded={asking} disabled={ending} onMouseDown={keepFocus} onClick={asking ? close : open}>
+        {ending ? 'Ending' : 'End interview'}
       </button>
       {asking && (
-        <div className="confirm" role="dialog" aria-label="End interview">
+        <div className="end-ask" role="dialog" aria-label="End interview">
           <p>End now? You'll be graded on what you have said and written so far.</p>
-          <button
-            className="stop"
-            disabled={ending}
-            onClick={() => {
-              setEnding(true)
-              setAsking(false)
-              window.hotseat.session.end()
-            }}
-          >
-            End and grade
-          </button>
-          <button autoFocus onClick={() => setAsking(false)}>
-            Keep going
-          </button>
+          <div className="buttons">
+            <button
+              className="btn main"
+              onClick={() => {
+                setEnding(true)
+                setAsking(false)
+                window.hotseat.session.end()
+              }}
+            >
+              End and grade
+            </button>
+            <button className="btn" autoFocus onClick={close}>
+              Keep going
+            </button>
+          </div>
         </div>
       )}
     </div>
   )
 }
 
-function Statement({ stages }: { stages: State['stages'] }) {
+function Statement({ parts }: { parts: string[] }) {
   const newest = useRef<HTMLElement>(null)
   useEffect(() => {
-    void newest.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-  }, [stages.length])
+    if (parts.length > 1) newest.current?.scrollIntoView({ block: 'start' })
+  }, [parts.length])
   return (
-    <div className="statement">
-      {stages.map((stage, index) => (
-        <section key={stage.id} ref={index === stages.length - 1 ? newest : undefined}>
-          {/* Many statements open with a heading of their own. */}
-          {!stage.markdown.trimStart().startsWith('#') && <h2>{stage.title}</h2>}
+    <div className="statement" tabIndex={0} role="region" aria-label="The problem">
+      {parts.length === 0 && <p className="muted">The problem shows up here once the interviewer has introduced it.</p>}
+      {parts.map((markdown, index) => (
+        <section key={index} ref={index === parts.length - 1 ? newest : undefined}>
+          <h2>{index === 0 ? 'The problem' : `Part ${index + 1}`}</h2>
           {/* Nothing in the window navigates or loads from the web, so links are shown as plain text. */}
-          <Markdown components={{ a: ({ children }) => <>{children}</>, img: () => null }}>{stage.markdown}</Markdown>
+          <Markdown components={{ a: ({ children }) => <>{children}</>, img: () => null }}>{markdown}</Markdown>
         </section>
       ))}
     </div>
   )
 }
 
-function Transcript({ said, hearing }: Pick<State, 'said' | 'hearing'>) {
+type TranscriptProps = Pick<State, 'said' | 'hearing'> & { persona: string | null; name: string | null; onBack?(): void }
+
+function Transcript({ said, hearing, persona, name, onBack }: TranscriptProps) {
   const box = useRef<HTMLDivElement>(null)
   const following = useRef(true)
+  // Before the browser reports any scrolling. A new line would otherwise look like someone having
+  // scrolled up from it, and the transcript would stop following.
+  useLayoutEffect(follow, [said, hearing])
   useEffect(() => {
+    const sized = new ResizeObserver(follow)
+    sized.observe(box.current!)
+    return () => sized.disconnect()
+  }, [])
+  function follow() {
     if (following.current && box.current) box.current.scrollTop = box.current.scrollHeight
-  }, [said.length, hearing])
+  }
   return (
-    <div
-      className="transcript"
-      ref={box}
-      onScroll={({ currentTarget: at }) => (following.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40)}
-    >
-      <h2>Transcript</h2>
-      {said.length === 0 && !hearing && <p className="muted">Nothing has been said yet.</p>}
-      {said.map((line) => (
-        <div key={line.id} className={`line ${line.who}`}>
-          <b>{line.who === 'you' ? 'You' : 'Interviewer'}</b>
-          <p>{line.text}</p>
-        </div>
-      ))}
-      {hearing && (
-        <div className="line you now">
-          <b>You</b>
-          <p>{hearing}</p>
-        </div>
-      )}
-    </div>
+    <section className="transcript" aria-label="Transcript">
+      <header>
+        <h2>Transcript</h2>
+        {onBack && (
+          <button className="txt" onMouseDown={keepFocus} onClick={onBack}>
+            Back to the problem
+          </button>
+        )}
+      </header>
+      <div
+        className="transcript-lines"
+        tabIndex={0}
+        ref={box}
+        onScroll={({ currentTarget: at }) => (following.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40)}
+      >
+        {said.length === 0 && !hearing && <p className="muted">Nothing has been said yet.</p>}
+        {said.map(({ id, who, text, at }) => (
+          <div key={id} className="said">
+            {who === 'you' ? <MyChair /> : <Chair persona={persona} is="live" />}
+            <div>
+              <b>{who === 'you' ? 'You' : (name ?? 'Your interviewer')}</b> <span className="muted">{clock(at / 1000)}</span>
+              <p>{text}</p>
+            </div>
+          </div>
+        ))}
+        {hearing && (
+          <div className="said">
+            <MyChair />
+            <div>
+              <b>You</b>
+              <p className="muted">{hearing}</p>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -360,15 +509,18 @@ function FileList({ paths, open, onOpen }: { paths: string[]; open: string | nul
   )
 }
 
-function NewFile({ paths, open, onAdd }: { paths: string[]; open: string | null; onAdd(path: string): void }) {
+type NewFileProps = { paths: string[]; open: string | null; onAdd(path: string): void; onCancel(): void }
+
+function NewFile({ paths, open, onAdd, onCancel }: NewFileProps) {
   const [name, setName] = useState<string | null>(null)
   const problem = name ? nameProblem(name, paths) : null
   if (name === null) {
     return (
       <>
-        <span className="open-file">{open}</span>
-        <button className="link" disabled={!open} onClick={() => setName('')}>
-          New file
+        {/* With more than one, the list already says which is open. */}
+        {paths.length === 1 && <code>{open}</code>}
+        <button className="txt" disabled={!open} onClick={() => setName('')}>
+          Add a file
         </button>
       </>
     )
@@ -384,17 +536,24 @@ function NewFile({ paths, open, onAdd }: { paths: string[]; open: string | null;
       }}
     >
       <input
+        className="entry"
         autoFocus
         aria-label="Name of the new file"
         placeholder="File name"
         spellCheck={false}
         value={name}
         onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => event.key === 'Escape' && setName(null)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return
+          setName(null)
+          onCancel()
+        }}
         onBlur={() => !name && setName(null)}
       />
-      <button disabled={!name || problem !== null}>Add</button>
-      {problem && <span className="bad">{problem}</span>}
+      <button className="btn" disabled={!name || problem !== null}>
+        Add
+      </button>
+      {problem && <p className="wrong">{problem}</p>}
     </form>
   )
 }
@@ -407,27 +566,78 @@ function nameProblem(name: string, paths: string[]) {
 
 function Output({ text, running, result }: { text: string; running: boolean; result: RunResult | null }) {
   const box = useRef<HTMLPreElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  const { height, handle } = useHeight(panel)
+
   useEffect(() => {
     const pre = box.current
     if (!pre) return
     pre.scrollTop = result?.phase === 'build' ? 0 : pre.scrollHeight
-    // A sanitizer says what went wrong first and prints a long dump of memory after it.
-    const crash = result && !result.ok ? text.search(/^==\d+==ERROR: /m) : -1
-    if (crash < 0 || !pre.firstChild) return
+    if (!result || result.ok) return
+    // A compiler can print pages of warnings before the first error. A sanitizer says what went
+    // wrong first and prints a long dump of memory after it.
+    const wrong = text.search(result.phase === 'build' ? /^.*\berror: /m : /^==\d+==ERROR: /m)
+    if (wrong < 0 || !pre.firstChild) return
     const line = document.createRange()
-    line.setStart(pre.firstChild, crash)
+    line.setStart(pre.firstChild, wrong)
     pre.scrollTop += line.getBoundingClientRect().top - pre.getBoundingClientRect().top
   }, [text, result])
+
+  if (!running && !result && !text) {
+    return (
+      <section className="output">
+        <header>
+          <h2>Output</h2>
+          <span className="muted">Run builds your code and shows what it prints.</span>
+        </header>
+      </section>
+    )
+  }
   return (
-    <div className="output">
-      <div className="output-bar">
+    <section className="output open" ref={panel} style={{ height }}>
+      <header {...handle}>
         <h2>Output</h2>
-        {running && <span className="muted">Running</span>}
-        {result && <span className={result.ok ? 'good' : 'bad'}>{verdict(result)}</span>}
-      </div>
+        <span role="status">{running ? 'Building and running' : result && verdict(result)}</span>
+        <span className="output-grip" role="separator" aria-label="Height of the output" aria-orientation="horizontal" tabIndex={0} />
+      </header>
       <pre ref={box}>{text}</pre>
-    </div>
+    </section>
   )
+}
+
+const LEAST = 90
+const STEP = 24
+
+// Dragged by its header, or moved with the arrow keys. It stays the size it was left at, also next time.
+function useHeight(panel: RefObject<HTMLElement | null>) {
+  const [height, setHeight] = useState<number | undefined>(() => Number(localStorage.getItem('output-height')) || undefined)
+  const grabbed = useRef(0)
+  const now = () => panel.current?.offsetHeight ?? 0
+
+  function change(wanted: number) {
+    // Some lines of code always stay in view.
+    const most = (panel.current?.parentElement?.offsetHeight ?? innerHeight) - 200
+    const next = Math.round(Math.max(LEAST, Math.min(most, wanted)))
+    setHeight(next)
+    localStorage.setItem('output-height', String(next))
+  }
+
+  const handle = {
+    onMouseDown: keepFocus,
+    onPointerDown(event: PointerEvent<HTMLElement>) {
+      event.currentTarget.setPointerCapture(event.pointerId)
+      grabbed.current = now() + event.clientY
+    },
+    onPointerMove(event: PointerEvent<HTMLElement>) {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) change(grabbed.current - event.clientY)
+    },
+    onKeyDown(event: KeyPress) {
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+      event.preventDefault()
+      change(now() + (event.key === 'ArrowUp' ? STEP : -STEP))
+    },
+  }
+  return { height, handle }
 }
 
 function verdict({ phase, ok, code, timedOut }: RunResult) {
@@ -453,6 +663,11 @@ function useOutput(): [string, (chunk: string | null) => void] {
   return [shown, print]
 }
 
+// For a mouse on a button next to the code: what is typed next still goes into the code.
+const keepFocus = (event: MouseEvent) => event.preventDefault()
+
+const leaves = ({ currentTarget, relatedTarget }: FocusEvent) => relatedTarget !== null && !currentTarget.contains(relatedTarget)
+
 function useShortcut(matches: (event: KeyboardEvent) => boolean, act: () => void, on = true) {
   const latest = useRef({ matches, act })
   latest.current = { matches, act }
@@ -468,13 +683,4 @@ function useShortcut(matches: (event: KeyboardEvent) => boolean, act: () => void
     window.addEventListener('keydown', pressed, true)
     return () => window.removeEventListener('keydown', pressed, true)
   }, [on])
-}
-
-// 0 to 1, on a curve where ordinary speech fills most of the meter.
-function loudness(pcm: Uint8Array) {
-  const samples = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.byteLength >> 1)
-  let sum = 0
-  for (const sample of samples) sum += sample * sample
-  const rms = Math.sqrt(sum / Math.max(1, samples.length)) / 32768
-  return Math.min(1, Math.sqrt(rms) * 2.2)
 }

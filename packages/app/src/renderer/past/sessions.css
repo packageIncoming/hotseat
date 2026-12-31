@@ -1,0 +1,12 @@
+.sessions[hidden] {
+  display: none;
+}
+
+.sessions .list {
+  --columns: 52px minmax(0, 1fr) auto;
+}
+
+.sessions-score {
+  font-size: 21px;
+  font-weight: 750;
+}
