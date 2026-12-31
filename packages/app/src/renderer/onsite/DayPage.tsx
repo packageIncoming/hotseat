@@ -24,7 +24,7 @@ export function DayPage({ id, onBack, onMake, onOpened }: Props) {
   useEffect(() => take(window.hotseat.onsite.card(id)), [id])
 
   if (card && !card.open) return <ScorecardPage card={card} onBack={onBack} onMake={onMake} />
-  if (card) return <Break card={card} problem={problem} onLonger={() => take(window.hotseat.onsite.longer(id))} onStop={() => take(window.hotseat.onsite.stop(id))} onOpened={onOpened} />
+  if (card) return <Break card={card} problem={problem} onLonger={() => take(window.hotseat.onsite.longer(id))} onStop={() => take(window.hotseat.onsite.stop(id))} onRefused={() => take(window.hotseat.onsite.card(id))} onOpened={onOpened} />
   return (
     <Split nav={<Nav at="home" />} side={null}>
       <div className="pad">{problem && <Problems list={[problem]} />}</div>
@@ -35,9 +35,9 @@ export function DayPage({ id, onBack, onMake, onOpened }: Props) {
 // A round starts by itself only in the moment it is due. Whoever comes back later starts it.
 const DUE_MS = 3000
 
-type BreakProps = { card: OnsiteCard; problem: string | null; onLonger(): void; onStop(): void; onOpened(opened: Opened): void }
+type BreakProps = { card: OnsiteCard; problem: string | null; onLonger(): void; onStop(): void; onRefused(): void; onOpened(opened: Opened): void }
 
-function Break({ card, problem, onLonger, onStop, onOpened }: BreakProps) {
+function Break({ card, problem, onLonger, onStop, onRefused, onOpened }: BreakProps) {
   const { opening, problems, start, cancel } = useStart(onOpened)
   const [ending, setEnding] = useState(false)
   const now = useNow()
@@ -55,6 +55,10 @@ function Break({ card, problem, onLonger, onStop, onOpened }: BreakProps) {
     tried.current = nextAt
     begin()
   }, [due, ending, nextAt])
+  // The day can be over by now, when this was left open.
+  useEffect(() => {
+    if (problems.length > 0) onRefused()
+  }, [problems])
 
   return (
     <Split

@@ -118,8 +118,10 @@ async function afterRound(sessions: Store, onsite: Onsite, sessionId: string) {
   await reportFor(sessionId)
 }
 
+const usableOnes = async () => (await allPersonas()).filter(({ problems }) => problems.length === 0).map(({ persona }) => persona.id)
+
 async function start(plan: OnsitePlan, outside: Outside) {
-  const usable = (await allPersonas()).filter(({ problems }) => problems.length === 0).map(({ persona }) => persona.id)
+  const usable = await usableOnes()
   if (usable.length === 0) return { ok: false as const, problems: ['None of your interviewers can be used right now.'] }
   const wanted = plan.rounds.map(({ personaId }) => personaId)
   if (wanted.some((id) => id !== null && !usable.includes(id))) return { ok: false as const, problems: ['One of the interviewers you picked is gone. Pick another one.'] }
@@ -143,7 +145,14 @@ async function start(plan: OnsitePlan, outside: Outside) {
 async function next(id: string, outside: Outside) {
   const onsite = find(await store(), id)
   if (!isOpen(onsite)) return { ok: false as const, problems: ['This onsite is over.'] }
-  return openRound(async () => onsite, nextRound(onsite)!, outside)
+  const round = nextRound(onsite)!
+  // Nobody can be picked anymore, so someone else comes when an interviewer was changed or taken away since.
+  const usable = await usableOnes()
+  if (usable.length > 0 && !usable.includes(round.personaId)) {
+    const others = onsite.rounds.map((one) => (one === round ? null : one.personaId))
+    Object.assign(round, { personaId: seatInterviewers(others, usable, [])[onsite.rounds.indexOf(round)], drawn: true })
+  }
+  return openRound(async () => onsite, round, outside)
 }
 
 async function change(id: string, how: (onsite: Onsite) => Partial<Onsite>): Promise<OnsiteCard> {
