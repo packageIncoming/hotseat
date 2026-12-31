@@ -1,10 +1,9 @@
-import { dayFrom, type Day } from '@hotseat/core/days'
+import type { Day } from '@hotseat/core/days'
 import type { PlanChange } from '@hotseat/core'
 import { useEffect, useState } from 'react'
 import type { Schedule } from '../../shared/schedule.ts'
 import { messageOf } from '../parts.tsx'
-
-const LOOK_MS = 60_000
+import { useToday } from '../useToday.ts'
 
 export function useSchedule() {
   const [schedule, setSchedule] = useState<Schedule | null>(null)
@@ -25,16 +24,11 @@ export function useSchedule() {
   const load = () => void take(window.hotseat.schedule.now())
   const change = (what: PlanChange) => take(window.hotseat.schedule.change(what))
 
-  const today = schedule?.today
+  const today = useToday()
   useEffect(() => {
     load()
     window.addEventListener('focus', load)
     return () => window.removeEventListener('focus', load)
-  }, [])
-  // The app can be open past midnight.
-  useEffect(() => {
-    const timer = setInterval(() => today && today !== dayFrom(new Date()) && load(), LOOK_MS)
-    return () => clearInterval(timer)
   }, [today])
 
   return { schedule, problem, change }

@@ -9,6 +9,7 @@ import {
   openStore,
   readDay,
   seatInterviewers,
+  type GradedRound,
   type Onsite,
   type OnsiteRound,
   type Scorecard,
@@ -165,35 +166,45 @@ async function change(id: string, how: (onsite: Onsite) => Partial<Onsite>): Pro
 
 const reading = new Map<string, Promise<Scorecard>>()
 
-function scorecardFor(id: string): Promise<Scorecard> {
+function scorecardFor(id: string, again = false): Promise<Scorecard> {
   let card = reading.get(id)
   if (!card) {
-    card = readWhole(id).finally(() => reading.delete(id))
+    card = readWhole(id, again).finally(() => reading.delete(id))
     reading.set(id, card)
   }
   return card
 }
 
-async function readWhole(id: string): Promise<Scorecard> {
+// One round that can't be graded doesn't hold up the others. It joins them once it has a report.
+async function readWhole(id: string, again: boolean): Promise<Scorecard> {
   const sessions = await store()
   const done = sessions.scorecard(id)
-  if (done) return done
+  const missed = done?.missing ?? []
+  if (done && !(again && missed.length > 0) && !missed.some(({ sessionId }) => sessions.report(sessionId))) return done
   const onsite = find(sessions, id)
   if (isOpen(onsite)) throw new Error('This onsite has another round to come. The scorecard comes after the last one.')
 
   const sat = onsite.rounds.flatMap(({ sessionId, kind, minutes }, i) => (sessionId && sessions.started(sessionId) ? [{ round: i + 1, sessionId, kind, minutes }] : []))
   if (sat.length === 0) throw new Error('The sessions of this onsite are no longer in your sessions folder.')
-  const rounds = await Promise.all(
-    sat.map(async (one) => {
-      const report = await reportFor(one.sessionId).catch((error: Error) => {
-        throw new Error(`Round ${one.round} couldn't be graded. ${error.message}`)
-      })
-      return { ...one, report }
-    }),
-  )
-  const key = await readKey('anthropic')
-  if (!key) throw new Error('The Anthropic key is missing or can no longer be read. Enter it again in Settings.')
-  const card = await readDay({ onsite, rounds, models: createModels(key, (await readSettings()).models) })
+  const rounds: GradedRound[] = []
+  const missing: NonNullable<Scorecard['missing']> = []
+  await Promise.all(sat.map((one) => reportFor(one.sessionId).then(
+    (report) => rounds.push({ ...one, report }),
+    (error: Error) => missing.push({ ...one, kind: kindName(one.kind), why: error.message }),
+  )))
+  rounds.sort((a, b) => a.round - b.round)
+  missing.sort((a, b) => a.round - b.round)
+  if (rounds.length === 0) throw new Error(`${missing.length === 1 ? "The round you did couldn't be graded" : 'None of the rounds could be graded'}. ${missing[0]!.why}`)
+  if (done && missing.length === missed.length) return { ...done, missing }
+  let card
+  try {
+    const key = await readKey('anthropic')
+    if (!key) throw new Error('The Anthropic key is missing or can no longer be read. Enter it again in Settings.')
+    card = await readDay({ onsite, rounds, missing, models: createModels(key, (await readSettings()).models) })
+  } catch (error) {
+    if (done && !again) return done
+    throw error
+  }
   sessions.saveScorecard(id, card)
   // Progress leaves out the rounds of a day that is still going, so it hasn't read them yet.
   readNew().catch(() => {})
@@ -229,5 +240,5 @@ export const onsiteCalls = (outside: Outside): OnsiteApi => ({
   card: async (id) => cardOf(find(await store(), id)),
   longer: (id) => change(id, ({ nextAt }) => ({ nextAt: Math.max(Date.now(), nextAt ?? 0) + LONGER })),
   stop: (id) => change(id, () => ({ stopped: true })),
-  scorecard: scorecardFor,
+  scorecard: (id, again) => scorecardFor(id, again),
 })

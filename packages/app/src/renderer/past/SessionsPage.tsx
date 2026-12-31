@@ -9,6 +9,7 @@ import { dayOf, lengthOf } from '../report/when.ts'
 import { DayPage, DayPreview, nameOfDay, whereItIs } from '../onsite/index.ts'
 import { ReportPage } from '../ReportPage.tsx'
 import type { Opened } from '../start/index.ts'
+import { useToday } from '../useToday.ts'
 import './sessions.css'
 
 type Props = { onStart(): void; onMake(about: string): void; onOpened(opened: Opened): void }
@@ -150,7 +151,7 @@ function useSessions() {
   const [sessions, setSessions] = useState<PastSession[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const load = () => void window.hotseat.pastSessions().then(setSessions, (error) => setProblem(messageOf(error)))
-  useEffect(load, [])
+  useEffect(load, [useToday()])
 
   const grading = sessions?.some((session) => session.grading) ?? false
   useEffect(() => {

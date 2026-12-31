@@ -47,6 +47,8 @@ export type Scorecard = {
     score: number
     line: string
   }[]
+  // Rounds that took place and couldn't be graded, with the reason. Left out when there are none.
+  missing?: { round: number; sessionId: string; kind: string; minutes: number; why: string }[]
   repeated: Finding[]
   // How the later rounds went next to the earlier ones. Null when there was only one.
   later: Finding | null

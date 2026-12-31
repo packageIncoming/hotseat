@@ -4,6 +4,7 @@ import { Chair, clock, Disc, Floor, Length, MyChair, Nav, Split, Title } from '.
 import { Problems, messageOf } from '../parts.tsx'
 import { Ask } from '../personas/Ask.tsx'
 import { StartSlab, useStart, type Opened } from '../start/index.ts'
+import { useToday } from '../useToday.ts'
 import { ScorecardPage } from './Scorecard.tsx'
 import { comingUp } from './words.ts'
 import './onsite.css'
@@ -21,7 +22,8 @@ export function DayPage({ id, onBack, onMake, onOpened }: Props) {
   const [card, setCard] = useState<OnsiteCard | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const take = (asked: Promise<OnsiteCard>) => void asked.then(setCard, (error) => setProblem(messageOf(error)))
-  useEffect(() => take(window.hotseat.onsite.card(id)), [id])
+  const today = useToday()
+  useEffect(() => take(window.hotseat.onsite.card(id)), [id, today])
 
   if (card && !card.open) return <ScorecardPage card={card} onBack={onBack} onMake={onMake} />
   if (card) return <Break card={card} problem={problem} onLonger={() => take(window.hotseat.onsite.longer(id))} onStop={() => take(window.hotseat.onsite.stop(id))} onRefused={() => take(window.hotseat.onsite.card(id))} onOpened={onOpened} />

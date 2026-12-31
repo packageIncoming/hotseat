@@ -9,6 +9,7 @@ import { Problems, messageOf } from './parts.tsx'
 import { dayOf } from './report/when.ts'
 import { RematchSwitch } from './rematch/index.ts'
 import { DueToday } from './schedule/index.ts'
+import { useToday } from './useToday.ts'
 import { PickInterviewer, StartSlab, useStart, type Opened } from './start/index.ts'
 import './home.css'
 
@@ -174,9 +175,10 @@ function useLists() {
   const loadPacks = () => void window.hotseat.packs().then(setPacks, failed)
   const loadPast = () => void window.hotseat.pastSessions().then(setPast, failed)
 
+  // An onsite can be over by now.
+  useEffect(loadPast, [useToday()])
   useEffect(() => {
     loadPacks()
-    loadPast()
     window.hotseat.settings().then((settings) => setPacksDir(settings.packsDir), failed)
     // Someone who just put a pack in the folder comes back to this window and expects to see it.
     window.addEventListener('focus', loadPacks)

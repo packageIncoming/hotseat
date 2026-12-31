@@ -37,10 +37,11 @@ const ENDED: Record<Report['why'], string> = {
 
 export type Round = { round: number; kind: string; minutes: number; report: Report }
 
-export function dayPrompt(rounds: (Round & { marks: Mark[] })[], planned: number, breakMinutes: number): string {
+export function dayPrompt(rounds: (Round & { marks: Mark[] })[], missing: number[], planned: number, breakMinutes: number): string {
   const breaks = breakMinutes ? `with ${breakMinutes} minutes between them` : 'with no breaks between them'
   return [
-    `${rounds.length} of ${planned} planned rounds took place, ${breaks}.`,
+    `${rounds.length + missing.length} of ${planned} planned rounds took place, ${breaks}.`,
+    ...missing.map((round) => `Round ${round} took place but couldn't be graded, so there is no report of it. Say nothing about it.`),
     ...rounds.map(({ round, kind, minutes, report, marks }) => {
       const from = (letter: string) => marks.filter((m) => m.id.startsWith(`${round}.${letter}`)).map(line).join('\n')
       return [

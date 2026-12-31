@@ -29,6 +29,7 @@ export type OnsiteApi = {
   longer(onsiteId: string): Promise<OnsiteCard>
   // No more rounds. The ones they did get a scorecard.
   stop(onsiteId: string): Promise<OnsiteCard>
-  // Resolves when every round is graded and the day is read as a whole. Fails while there is a round to come.
-  scorecard(onsiteId: string): Promise<Scorecard>
+  // Resolves when every round that can be is graded and the day is read as a whole. Fails while there is
+  // a round to come. `again` tries the ones that couldn't be graded once more.
+  scorecard(onsiteId: string, again?: boolean): Promise<Scorecard>
 }

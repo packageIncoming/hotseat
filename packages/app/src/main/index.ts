@@ -189,6 +189,14 @@ ipcMain.on('session', (event, name: (typeof LIVE)[number], value: any) => {
   }
 })
 
+ipcMain.on('zone', (event, zone: string) => {
+  if (!isOurs(event.senderFrame?.url ?? '')) return
+  try {
+    // Throws for anything that isn't one.
+    process.env.TZ = Intl.DateTimeFormat('en', { timeZone: zone }).resolvedOptions().timeZone
+  } catch {}
+})
+
 registerScheme()
 lookForKeyring()
 app.setName('Hotseat')

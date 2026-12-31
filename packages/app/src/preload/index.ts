@@ -2,7 +2,16 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Api } from '../shared/api.ts'
 import type { Reply } from '../shared/reply.ts'
 
+// The window hears of a new time zone, the app's own process doesn't.
+let zone = ''
+function tellZone() {
+  const now = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (now !== zone) ipcRenderer.send('zone', now)
+  zone = now
+}
+
 async function ask(name: string, ...args: unknown[]) {
+  tellZone()
   const reply: Reply = await ipcRenderer.invoke(name, ...args)
   if (!reply.ok) throw new Error(reply.message)
   return reply.value as any
@@ -89,7 +98,7 @@ const api: Api = {
     card: (id) => ask('onsite.card', id),
     longer: (id) => ask('onsite.longer', id),
     stop: (id) => ask('onsite.stop', id),
-    scorecard: (id) => ask('onsite.scorecard', id),
+    scorecard: (id, again) => ask('onsite.scorecard', id, again),
   },
   schedule: {
     now: () => ask('schedule.now'),

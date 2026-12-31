@@ -17,6 +17,7 @@ import { FirstKeys } from './settings/FirstKeys.tsx'
 import { SettingsPage } from './settings/SettingsPage.tsx'
 import type { Opened } from './start/index.ts'
 import { Problems } from './parts.tsx'
+import { useToday } from './useToday.ts'
 
 type Screen =
   | { at: 'home' }
@@ -50,6 +51,9 @@ export function App() {
   const [picked, setPicked] = useState<Picked>(() => ({ personaId: JSON.parse(localStorage.getItem('interviewer') ?? '"direct"') }))
   const [visit, setVisit] = useState(0)
   const asking = useRef<((leave: () => void) => void) | null>(null)
+
+  // Every page that says today or yesterday is drawn again when that is another day.
+  useToday()
 
   const loadKeys = () => window.hotseat.hasKeys().then(setKeys, (e: Error) => setError(e.message))
   useEffect(() => void loadKeys(), [])

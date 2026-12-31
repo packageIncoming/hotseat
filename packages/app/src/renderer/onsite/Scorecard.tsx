@@ -2,7 +2,7 @@ import type { Finding, Scorecard } from '@hotseat/core'
 import { useEffect, useRef, useState } from 'react'
 import type { PastSession } from '../../shared/api.ts'
 import type { OnsiteCard } from '../../shared/onsite.ts'
-import { Nav, Slab, Split, Title } from '../look/index.ts'
+import { Nav, NotRun, Slab, Split, Title } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
 import { ScoreChart } from '../report/index.ts'
 import { Quotes } from '../report/ReportView.tsx'
@@ -14,7 +14,7 @@ import './onsite.css'
 type Props = { card: OnsiteCard; onBack(): void; onMake(about: string): void }
 
 export function ScorecardPage({ card, onBack, onMake }: Props) {
-  const { scorecard, problem, load } = useScorecard(card.id)
+  const { scorecard, problem, busy, load } = useScorecard(card.id)
   const [reading, setReading] = useState<string | null>(null)
   const from = useRef<HTMLElement | null>(null)
   // Coming back is to the round that was open.
@@ -37,7 +37,7 @@ export function ScorecardPage({ card, onBack, onMake }: Props) {
     <>
       {reading && <ReportPage sessionId={reading} onBack={() => setReading(null)} onMake={onMake} />}
       <div className="onsite-card" hidden={reading !== null}>
-        <Split wide nav={<Nav at="progress" />} side={<Side scorecard={scorecard} problem={problem} onAgain={load} onMake={onMake} />}>
+        <Split wide nav={<Nav at="progress" />} side={<Side scorecard={scorecard} problem={problem} onAgain={() => load()} onMake={onMake} />}>
           <Title
             right={
               <button className="btn" onClick={onBack}>
@@ -47,7 +47,7 @@ export function ScorecardPage({ card, onBack, onMake }: Props) {
           >
             {scorecard ? 'Your day' : problem ? 'Not graded' : 'Being graded'}
           </Title>
-          {scorecard && <Whole card={card} scorecard={scorecard} open={open} />}
+          {scorecard && <Whole card={card} scorecard={scorecard} open={open} problem={problem} busy={busy} onAgain={() => load(true)} />}
           {!scorecard && (
             <div className="report-top">
               {problem ? (
@@ -57,7 +57,6 @@ export function ScorecardPage({ card, onBack, onMake }: Props) {
               )}
             </div>
           )}
-          {/* One round that can't be graded must not keep the others from being read. */}
           {problem && !scorecard && (
             <ol className="list onsite-day">
               {card.rounds.map(
@@ -103,14 +102,17 @@ function Side({ scorecard, problem, onAgain, onMake }: { scorecard: Scorecard | 
 
 const slicesOf = ({ rounds }: Scorecard) => rounds.map(({ round, kind, score }) => ({ id: String(round), name: `${round}. ${kind}`, score }))
 
-function Whole({ card, scorecard, open }: { card: OnsiteCard; scorecard: Scorecard; open(sessionId: string): React.ReactNode }) {
-  const { rounds, repeated, later } = scorecard
-  const left = card.rounds.length - rounds.length
+type WholeProps = { card: OnsiteCard; scorecard: Scorecard; open(sessionId: string): React.ReactNode; problem: string | null; busy: boolean; onAgain(): void }
+
+function Whole({ card, scorecard, open, problem, busy, onAgain }: WholeProps) {
+  const { rounds, missing = [], repeated, later } = scorecard
+  const did = rounds.length + missing.length
+  const left = card.rounds.length - did
   return (
     <>
       <div className="report-top">
         <p className="lead">
-          {dayOf(scorecard.date)}. {rounds.length} {rounds.length === 1 ? 'round' : 'rounds'}
+          {dayOf(scorecard.date)}. {did} {did === 1 ? 'round' : 'rounds'}
           {left > 0 ? ` of the ${card.rounds.length} you planned.` : '.'}
         </p>
         <p className="report-score">
@@ -119,8 +121,8 @@ function Whole({ card, scorecard, open }: { card: OnsiteCard; scorecard: Scoreca
         </p>
         <p className="muted">
           {rounds.length === 1
-            ? 'The score of the one round you did.'
-            : `The average of the ${left > 0 ? 'rounds you did' : 'rounds'}. A longer round counts for more, by the minutes that were planned for it.`}
+            ? `The score of the one round ${missing.length > 0 ? 'that could be graded' : 'you did'}.`
+            : `The average of the ${missing.length > 0 ? 'rounds that could be graded' : left > 0 ? 'rounds you did' : 'rounds'}. A longer round counts for more, by the minutes that were planned for it.`}
         </p>
       </div>
       <section className="report-part">
@@ -138,6 +140,24 @@ function Whole({ card, scorecard, open }: { card: OnsiteCard; scorecard: Scoreca
               </h4>
               <p>{line}</p>
               {open(sessionId)}
+            </div>
+          </div>
+        ))}
+        {missing.map(({ round, kind, minutes, why }) => (
+          <div key={round} className="report-row">
+            <div className="report-mark">
+              <strong>
+                <NotRun />
+              </strong>
+              <span>{kind}</span>
+              <span>{minutes} min</span>
+            </div>
+            <div className="onsite-round">
+              <h4>Round {round} isn't graded yet, so the score leaves it out</h4>
+              <Problems list={[problem ?? why]} />
+              <button className="btn" disabled={busy} onClick={onAgain}>
+                {busy ? 'Grading it' : 'Try again'}
+              </button>
             </div>
           </div>
         ))}
@@ -190,12 +210,14 @@ function Found({ finding: { what, evidence } }: { finding: Finding }) {
 function useScorecard(id: string) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  function load() {
+  const [busy, setBusy] = useState(false)
+  function load(again = false) {
     setProblem(null)
-    window.hotseat.onsite.scorecard(id).then(setScorecard, (error) => setProblem(messageOf(error)))
+    setBusy(true)
+    window.hotseat.onsite.scorecard(id, again).then(setScorecard, (error) => setProblem(messageOf(error))).finally(() => setBusy(false))
   }
-  useEffect(load, [id])
-  return { scorecard, problem, load }
+  useEffect(() => load(), [id])
+  return { scorecard, problem, busy, load }
 }
 
 // In the list of past sessions, for the one that is picked.

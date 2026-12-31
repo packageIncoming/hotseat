@@ -93,7 +93,11 @@ test('what repeated is in two rounds with quotes from their reports, and the sco
   ])
   expect(card.repeated[0]!.what).not.toContain('"')
 
+  // One that couldn't be graded is named and left out of the score, never counted as a zero.
+  const missing = [{ round: 3, sessionId: 'third', kind: 'Coding', minutes: 60, why: 'No connection.' }]
+  expect(await readDay({ onsite: onsite('2027-01-02T10:00:00.000Z', ['first', 'second', 'third']), rounds, missing, models })).toMatchObject({ score: 5, missing })
+
   const alone = await readDay({ onsite: onsite('2027-01-02T10:00:00.000Z', ['first', null]), rounds: rounds.slice(0, 1), models })
-  expect(models.calls).toBe(1)
+  expect(models.calls).toBe(2)
   expect(alone).toMatchObject({ score: 3, repeated: [], later: null, fix: 'Fix Order book.' })
 })

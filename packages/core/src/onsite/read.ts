@@ -8,8 +8,13 @@ import type { Finding, Onsite, Scorecard } from './types.ts'
 
 export type GradedRound = Round & { sessionId: string }
 
-// `rounds` are the ones that took place, in order, each with its finished report.
-export async function readDay({ onsite, rounds, models }: { onsite: Onsite; rounds: GradedRound[]; models: Models }): Promise<Scorecard> {
+// `rounds` are the ones that were graded, in order, each with its finished report.
+export async function readDay({ onsite, rounds, missing = [], models }: {
+  onsite: Onsite
+  rounds: GradedRound[]
+  missing?: NonNullable<Scorecard['missing']>
+  models: Models
+}): Promise<Scorecard> {
   const listed = rounds.map(({ round, sessionId, kind, minutes, report }) => ({
     round,
     sessionId,
@@ -20,8 +25,8 @@ export async function readDay({ onsite, rounds, models }: { onsite: Onsite; roun
     score: report.score,
     line: /^.*?[.!?](?=\s|$)/s.exec(report.summary)?.[0] ?? report.summary,
   }))
-  const whole = rounds.length > 1 ? await readTogether(onsite, rounds, models) : { repeated: [], later: null, fix: rounds[0]!.report.fix }
-  return { date: onsite.date, score: average(listed), rounds: listed, ...whole }
+  const whole = rounds.length > 1 ? await readTogether(onsite, rounds, missing.map(({ round }) => round), models) : { repeated: [], later: null, fix: rounds[0]!.report.fix }
+  return { date: onsite.date, score: average(listed), rounds: listed, ...(missing.length > 0 && { missing }), ...whole }
 }
 
 // By planned minutes and not by those it lasted, or walking out of a round that goes badly would make
@@ -31,14 +36,14 @@ function average(rounds: { score: number; minutes: number }[]): number {
   return Math.round((10 * rounds.reduce((sum, round) => sum + round.score * round.minutes, 0)) / minutes) / 10
 }
 
-async function readTogether(onsite: Onsite, graded: GradedRound[], models: Models): Promise<Pick<Scorecard, 'repeated' | 'later' | 'fix'>> {
+async function readTogether(onsite: Onsite, graded: GradedRound[], missing: number[], models: Models): Promise<Pick<Scorecard, 'repeated' | 'later' | 'fix'>> {
   const rounds = graded.map((one) => ({ ...one, marks: marksIn(one.report).map((mark) => ({ ...mark, id: `${one.round}.${mark.id}` })) }))
   const marks = new Map(rounds.flatMap(({ round, marks }) => marks.map((mark) => [mark.id, { round, evidence: mark.evidence }])))
 
   const Found = z.object({ what: z.string(), marks: z.array(z.enum([...marks.keys()])) })
   const reply = await models.json(
     'grader',
-    { system: DAY_READER, messages: [{ role: 'user', content: dayPrompt(rounds, onsite.rounds.length, onsite.breakMinutes) }] },
+    { system: DAY_READER, messages: [{ role: 'user', content: dayPrompt(rounds, missing, onsite.rounds.length, onsite.breakMinutes) }] },
     z.object({ repeated: z.array(Found), later: Found, fix: z.string() }),
   )
 
