@@ -111,7 +111,7 @@ type Step =
 type Question = { text: string; askedAt: number; typedMs: number; endsStage: boolean; again: boolean }
 
 // From "I'm done" until the stage is settled.
-type Check = { answered: boolean; tests: TestResult | 'none' | null; version: number; rerun: boolean; skipped: boolean }
+type Check = { answered: boolean; tests: TestResult | 'none' | null; version: number; rerun: boolean; skipped: false | 'unfinished' | 'finished' }
 
 type Writing = {
   abort: AbortController
@@ -559,13 +559,15 @@ class Session implements SessionControls {
   }
 
   // They asked to leave the rest of it out. Asking once is enough, so nothing more is asked about it and it
-  // isn't sent back. Its hidden cases still run, because the report counts it.
+  // isn't sent back. Its hidden cases still run, because the report counts it. Only who said they were done
+  // before waits for them.
   #skip(): void {
     if (!this.#stageOpen || this.#closing) return
+    const skipped = this.#check ? 'finished' : 'unfinished'
     this.#steps = []
     this.#startCheck()
     this.#steps = []
-    Object.assign(this.#check!, { answered: true, skipped: true })
+    Object.assign(this.#check!, { answered: true, skipped })
   }
 
   #test(check: Check): void {
@@ -589,6 +591,8 @@ class Session implements SessionControls {
         this.#tested = { version: check.version, tests: result }
         this.#news++
         check.tests = result
+        // They skipped it and are past it by now.
+        if (check.skipped && !(this.#stageOpen && stage === this.#stage())) this.#letGoOf(stage, result)
       } catch (error) {
         // Only in the log, because the candidate is never told that hidden cases exist.
         this.#event({ type: 'problem', message: `The hidden cases for "${stage.title}" could not run. ${messageOf(error)}` })
@@ -600,6 +604,7 @@ class Session implements SessionControls {
 
   #settle(check: Check): void {
     const { tests } = check
+    if (tests === null && check.skipped === 'unfinished') return this.#completeStage('untested')
     if (tests === null) return this.#setState('thinking')
     this.#setState('listening')
     if (tests === 'none') return this.#moreToAsk() ? this.#background(() => this.#askMore(check)) : this.#completeStage('untested')
@@ -614,7 +619,7 @@ class Session implements SessionControls {
 
     const how = this.#persona.broken_done
     if (how === 'accept' || check.skipped) {
-      this.#letGo.push({ stage: this.#stage().title, failures: tests.built ? failed.map((c) => c.try) : ['It does not compile.'] })
+      this.#letGoOf(this.#stage(), tests)
       // It was accepted without a word, so nothing already known about it may slip out later.
       // The next look gets told, and only writes it down again if it shows by itself.
       this.#notes = this.#notes.filter((note) => note.kind !== 'bug')
@@ -674,6 +679,11 @@ class Session implements SessionControls {
     // Without a word because they talked, it is tried again after what they say.
     } else if (!utterance.signal.aborted) this.#extra = Infinity
     this.#release(utterance)
+  }
+
+  #letGoOf({ title }: Stage, { built, cases }: TestResult): void {
+    const failures = built ? cases.filter((c) => c.status === 'fail').map((c) => c.try) : ['It does not compile.']
+    if (failures.length) this.#letGo.push({ stage: title, failures })
   }
 
   #completeStage(moved: 'passed' | 'broken' | 'untested'): void {
