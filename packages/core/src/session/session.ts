@@ -146,6 +146,8 @@ class Session implements SessionControls {
   #check: Check | null = null
   #checkAnswered = false
   #sentBack = 0
+  // The code as it was then.
+  #sentBackAt = -1
   #closing = false
   #told = new Set<string>()
   // Broken stages it accepted without a word.
@@ -447,6 +449,7 @@ class Session implements SessionControls {
     this.#stageOpen = true
     this.#checkAnswered = false
     this.#sentBack = 0
+    this.#sentBackAt = -1
     this.#overdue = 'no'
     // A stage that starts after its own target still gets the time that was planned for it.
     const now = this.#clock.now()
@@ -533,9 +536,11 @@ class Session implements SessionControls {
       }
       return this.#completeStage('broken')
     }
-    if (this.#sentBack >= this.#persona.send_backs) return this.#completeStage('broken')
+    // Being told the same thing about the same code again helps nobody who has given up on it.
+    if (this.#sentBack >= this.#persona.send_backs || this.#sentBackAt === this.#version) return this.#completeStage('broken')
 
     this.#sentBack++
+    this.#sentBackAt = this.#version
     this.#check = null
     this.#question = null
     const first = tests.built ? failed[0] : undefined

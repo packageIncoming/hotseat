@@ -241,6 +241,18 @@ test.each([
   expect(s.updates.some((u) => JSON.stringify(u).includes('adding_empty'))).toBe(false)
 })
 
+test('someone who gives up on a stage is sent back once, not until the chances run out', async () => {
+  const s = await begin({ broken: true, persona: persona({ send_backs: 3 }) })
+  await s.say("I can't get this one, can we go on?", 'done')
+  await s.say('no idea', ['answered', 'say\nWhat happens with an empty book?'])
+  s.type('x')
+  await s.say('okay, now', ['done', 'say\nIt still breaks with an empty book.'])
+  expect(s.of('sent_back')).toHaveLength(2)
+  await s.say('I give up on it', 'done')
+  expect(s.of('sent_back')).toHaveLength(2)
+  expect(s.of('stage_done')).toMatchObject([{ moved: 'broken' }])
+})
+
 test('typing instead of answering the last question goes back to work', async () => {
   const s = await begin({})
   await s.say('done', 'done')
