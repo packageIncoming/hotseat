@@ -181,7 +181,12 @@ const LIVE = ['hear', 'edit', 'addFile', 'draw', 'run', 'stopRun', 'played', 'ty
 
 ipcMain.on('session', (event, name: (typeof LIVE)[number], value: any) => {
   if (!isOurs(event.senderFrame?.url ?? '') || !LIVE.includes(name)) return
-  interview.controls()?.[name](value)
+  // Nobody waits for these, so what goes wrong would come up in a window of the system's, with the interview stuck behind it.
+  try {
+    interview.controls()?.[name](value)
+  } catch (error) {
+    onUpdate({ type: 'problem', message: `Something went wrong in Hotseat. ${(error as Error).message}`, fatal: false })
+  }
 })
 
 registerScheme()
