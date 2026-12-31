@@ -7,6 +7,11 @@ import { setTrouble } from './trouble.ts'
 const MIC_RATE = 16000
 const RETRY_MS = 2000
 
+// A muted microphone stays open and gives nothing but zeros. While something plays, the echo canceller
+// adds a faint noise of its own.
+const SILENT_PIECES = 100
+const FAINT = 50
+
 const PROBLEMS: Record<string, string> = {
   NotFoundError: 'No microphone was found. Plug one in.',
   NotAllowedError: navigator.userAgent.includes('Windows')
@@ -44,11 +49,35 @@ export async function startMic(onPcm: (pcm: Uint8Array) => void, choice?: SoundD
   let missing: string | null = null
   let stopped = false
   let retry: ReturnType<typeof setTimeout> | undefined
+  let silent = 0
+  let patience = SILENT_PIECES
+
+  function checkSilence(pcm: Uint8Array) {
+    if (track?.readyState !== 'live') return
+    const loudest = new Int16Array(pcm.buffer).reduce((most, sample) => Math.max(most, Math.abs(sample)), 0)
+    if (loudest > FAINT) {
+      if (silent >= patience) {
+        setTrouble('mic', null)
+        // Some headsets give zeros whenever nobody talks. Whoever has one shouldn't see this every time.
+        patience *= 2
+      }
+      silent = 0
+      return
+    }
+    if (loudest === 0) silent++
+    if (silent < patience) return
+    const name = plainName(track.label) || 'your microphone'
+    setTrouble('mic', {
+      message: `Nothing is coming from ${name}. Check if it's muted, on the headset itself and in your computer's sound settings.`,
+      broken: true,
+    })
+  }
 
   function drop() {
     track?.stop()
     source?.disconnect()
     track = source = null
+    silent = 0
   }
 
   const tune = oneAtATime(async () => {
@@ -101,7 +130,11 @@ export async function startMic(onPcm: (pcm: Uint8Array) => void, choice?: SoundD
   try {
     await context.audioWorklet.addModule(workletUrl)
     worklet = new AudioWorkletNode(context, 'mic', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' })
-    worklet.port.onmessage = (event: MessageEvent<ArrayBuffer>) => onPcm(new Uint8Array(event.data))
+    worklet.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+      const pcm = new Uint8Array(event.data)
+      checkSilence(pcm)
+      onPcm(pcm)
+    }
     await tune()
   } catch (error) {
     stop()
