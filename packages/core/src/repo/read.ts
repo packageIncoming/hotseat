@@ -211,8 +211,8 @@ function createSieve() {
       } catch {
         return
       }
-      if (hasSecret(text)) return void secrets.push(path)
       if (!text.trim() || GENERATED.test(text.slice(0, 600)) || text.length / text.split('\n').length > MOST_ON_A_LINE) return
+      if (hasSecret(text, path)) return void secrets.push(path)
       files[path] = text
       total += text.length
       if (total > MOST_TEXT || Object.keys(files).length > MOST_FILES) throw new Error(TOO_LARGE)

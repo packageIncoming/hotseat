@@ -63,6 +63,12 @@ test.for([
   `API_KEY = (\n    "${random}"\n)`,
   `fetch("https://api.example.com/v1?appid=${random}&q=1")`,
   `login("admin", "${word}Ab!")`,
+  `sql.Open("mysql", "root:${word}@tcp(127.0.0.1:3306)/db")`,
+  `Client("${random}${random}")`,
+  `headers: { authorization: 'token ${'a1'.repeat(20)}' }`,
+  `"8=FIX.4.4|35=A|553=me|554=${word}|"`,
+  `- name: DB_PASSWORD\n  value: ${word}`,
+  `redis-cli -a ${word}`,
 ])('sees the secret in %s', (code) => expect(hasSecret(code)).toBe(true))
 
 test.for([
@@ -70,13 +76,17 @@ test.for([
   'self.password = config.password\ntoken = self.next_token\npassword1 = data.get("password1")',
   'const TOKEN_KEY = "access_token"\nconst tokenUrl = "https://oauth2.example.com/token"',
   'tokenizer_path = "models/Llama-3.2-1B/tokenizer.model"',
+  'GIT_TAG f8d7d77c06936315286eb55f8de22cd23c188571',
+  'cache.put("key1", "value1");\nconst auto& key = it->first;',
+  'proc = lib.NewProc("RegQueryInfoKeyW")\nkey = "model.layers.0.self_attn.q_proj.weight"',
+  '{ "login.password": "Password", "resetPassword": "Zurücksetzen" }',
   'password = hashlib.new("sha256", salt)\npassword.encode("utf-8")',
 ])('takes no code for a secret in %s', (code) => expect(hasSecret(code)).toBe(false))
 
 // The window stands still while a file is looked through.
 test('a long line of a stranger does not hold it up', () => {
   const start = performance.now()
-  for (const piece of ['-eyJ', 'secret_a', 'password', 'a.']) hasSecret(piece.repeat(200_000 / piece.length))
+  for (const piece of ['-eyJ', 'secret_a', 'password', 'pass:pass="', 'a.']) hasSecret(piece.repeat(200_000 / piece.length))
   expect(performance.now() - start).toBeLessThan(10_000)
 })
 

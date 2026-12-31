@@ -134,7 +134,7 @@ Press **Your own projects** to be asked about what you've built: why you did it 
 
 Making it takes a few minutes, and by the prices on December 30, 2026 it should cost less than $1.
 
-All of this is sent to Anthropic, so leave out what isn't yours to share. Files that look like they hold a secret are left out and listed on the page, but look for yourself too. A copy of the code stays with the interview in `Hotseat/packs`.
+All of this is sent to Anthropic, so leave out what isn't yours to share. Files that look like they hold a secret are left out. The page lists every file that can be sent, so look through it and leave out what you want to keep. A copy of the code stays with the interview in `Hotseat/packs`.
 
 ## LeetCode problems
 

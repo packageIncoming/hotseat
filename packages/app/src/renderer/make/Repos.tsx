@@ -2,13 +2,17 @@ import { useState } from 'react'
 import type { RepoCard } from '../../shared/api.ts'
 import { Field } from '../look/index.ts'
 import { messageOf } from '../parts.tsx'
+import { Files } from './Files.tsx'
 
-type Props = { repos: RepoCard[]; onAdd(repo: RepoCard): void; onRemove(id: string): void }
+// With the files that the person left out.
+export type Attached = RepoCard & { out: string[] }
+
+type Props = { repos: Attached[]; onAdd(repo: Attached): void; onLeaveOut(id: string, out: string[]): void; onRemove(id: string): void }
 
 const MOST_NAMED = 6
 
 // The code behind their projects, from a link or from this computer.
-export function Repos({ repos, onAdd, onRemove }: Props) {
+export function Repos({ repos, onAdd, onLeaveOut, onRemove }: Props) {
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -19,7 +23,7 @@ export function Repos({ repos, onAdd, onRemove }: Props) {
     setProblem(null)
     try {
       const repo = await get()
-      if (repo) onAdd(repo)
+      if (repo) onAdd({ ...repo, out: [] })
       if (repo) setLink('')
     } catch (error) {
       setProblem(messageOf(error))
@@ -63,14 +67,14 @@ export function Repos({ repos, onAdd, onRemove }: Props) {
       <p className="muted" role="status">
         {busy && `${busy}. This can take a minute.`}
       </p>
-      {repos.map(({ id, name, files, secrets }) => (
+      {repos.map(({ id, name, files, out, secrets }) => (
         <div key={id} className="make-repo">
           <h4>{name}</h4>
           <button type="button" className="txt" aria-label={`Remove ${name}`} onClick={() => onRemove(id)}>
             Remove
           </button>
           <p>
-            {files} {files === 1 ? 'file' : 'files'} it can use.{' '}
+            {out.length > 0 ? `${files.length - out.length} of ${files.length} files` : files.length === 1 ? '1 file' : `${files.length} files`} it can use.{' '}
             {secrets.length === 0 ? 'None looked like it holds a secret.' : `${secrets.length} left out, because there may be a secret in ${secrets.length === 1 ? 'it' : 'them'}:`}
           </p>
           {secrets.length > 0 && (
@@ -79,6 +83,7 @@ export function Repos({ repos, onAdd, onRemove }: Props) {
               {secrets.length > MOST_NAMED && ` and ${secrets.length - MOST_NAMED} more`}
             </p>
           )}
+          <Files files={files} out={out} onChange={(next) => onLeaveOut(id, next)} />
         </div>
       ))}
     </div>

@@ -1,12 +1,12 @@
 import type { ProjectsRequest } from '@hotseat/core'
 import { useEffect, useRef, useState } from 'react'
-import type { PersonsFile, RepoCard } from '../../shared/api.ts'
+import type { PersonsFile } from '../../shared/api.ts'
 import { Chair, Choices, Field, Floor, MyChair, Nav, Slab, Split, Title, type Option } from '../look/index.ts'
 import { Problems, messageOf } from '../parts.tsx'
 import { FROM_FILES_TAKES, KINDS, LENGTHS, type Kind } from './choices.ts'
 import { FileDrop } from './FileDrop.tsx'
 import { Minutes } from './MakeForm.tsx'
-import { Repos } from './Repos.tsx'
+import { Repos, type Attached } from './Repos.tsx'
 
 const MOST_OTHERS = 5
 
@@ -20,7 +20,7 @@ type Given = {
   resume: PersonsFile | null
   keep: boolean
   others: PersonsFile[]
-  repos: RepoCard[]
+  repos: Attached[]
   walk: boolean
   posting: string
   one: boolean
@@ -50,7 +50,7 @@ export function ProjectsForm({ failure, onKind }: Props) {
     if (missing.length > 0) return which.current?.focus()
     setProblem(null)
     const { one, project, repos, walk, ...rest } = now
-    await window.hotseat.makeFromFiles({ ...rest, repos: repos.map(({ id }) => id), walk: walk && repos.length > 0, project: one ? project.trim() : '' }).catch(failed)
+    await window.hotseat.makeFromFiles({ ...rest, repos: repos.map(({ id, out }) => ({ id, out })), walk: walk && repos.length > 0, project: one ? project.trim() : '' }).catch(failed)
   }
 
   const forget = () => void window.hotseat.forgetResume().then(() => setKept(null), failed)
@@ -66,7 +66,7 @@ export function ProjectsForm({ failure, onKind }: Props) {
             <p>Just the two of you talking about what you built: why like that, what broke, where the numbers come from. {now.repos.length > 0 ? 'Your code is on the screen when they ask about it. You only read it.' : 'There is no editor.'}</p>
             <h3>Where your files go</h3>
             <p>
-              Everything you add here is sent to Anthropic, {now.repos.length > 0 ? 'your code too, except the files that were left out' : 'which writes the questions'}. What it wrote is sent there again during
+              Everything you add here is sent to Anthropic, {now.repos.length > 0 ? 'your code too, except the files that are left out' : 'which writes the questions'}. What it wrote is sent there again during
               the interview and for the report.
             </p>
             <p>ElevenLabs gets the questions, and the names of your projects and tools. The rest stays on this computer.</p>
@@ -149,6 +149,7 @@ export function ProjectsForm({ failure, onKind }: Props) {
         <Repos
           repos={now.repos}
           onAdd={(repo) => change({ repos: [...given.repos, repo] })}
+          onLeaveOut={(id, out) => change({ repos: now.repos.map((one) => (one.id === id ? { ...one, out } : one)) })}
           onRemove={(id) => {
             change({ repos: now.repos.filter((one) => one.id !== id) })
             void window.hotseat.removeRepo(id)

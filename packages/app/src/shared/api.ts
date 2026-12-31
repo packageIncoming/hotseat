@@ -79,12 +79,12 @@ export type AskAboutProjects = Omit<ProjectsRequest, 'resume' | 'others' | 'repo
   resume: PersonsFile | null
   keep: boolean
   others: PersonsFile[]
-  // The ids of what was added.
-  repos: string[]
+  // The ids of what was added, and the files of each that they left out.
+  repos: { id: string; out: string[] }[]
 }
 
-// `secrets` were left out, because there may be one in them.
-export type RepoCard = { id: string; name: string; files: number; secrets: string[] }
+// `files` can all be sent. `secrets` are left out, because there may be one in them.
+export type RepoCard = { id: string; name: string; files: string[]; secrets: string[] }
 
 // Exposed to the window as `window.hotseat`. Keys go in and never come back out.
 export type Api = {
