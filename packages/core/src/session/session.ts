@@ -551,14 +551,17 @@ class Session implements SessionControls {
   // they stop. If their answer was taken for thinking out loud, both would wait for each other.
   #leftHanging(): boolean {
     const pause = this.#pauseMs()
-    const code = hasCode(this.#pack.meta.type)
-    // Not a word, or in the middle of their code, where they talk to themselves.
-    if (!this.#unanswered.length || (code && !this.#question?.endsStage && !this.#extra))
-      return this.#owed && !this.#deaf && !this.#running && this.#idleMs() >= Math.max(NO_WORD_MS, pause * (code ? 4 : 3))
+    if (!this.#saidToIt().length)
+      return this.#owed && !this.#deaf && !this.#running && this.#idleMs() >= Math.max(NO_WORD_MS, pause * (hasCode(this.#pack.meta.type) ? 4 : 3))
     // Soon, in case that was all, then again for someone who trailed off, and now and then for someone lost in thought.
     const soon = Math.max(4_000, pause / 3)
     const after = [soon, Math.max(soon * 1.5, (pause * 2) / 3)][this.#wondered] ?? pause * 2 * (this.#wondered - 1)
     return this.#idleMs() >= after
+  }
+
+  // What they said that may have been for the interviewer. In the middle of their code they talk to themselves.
+  #saidToIt(): string[] {
+    return hasCode(this.#pack.meta.type) && !this.#question?.endsStage && !this.#extra ? [] : [...this.#unanswered]
   }
 
   #maybeSpeakUp(): void {
@@ -1017,7 +1020,7 @@ class Session implements SessionControls {
 
   // They said something. The model decides whether it was for the interviewer.
   async #reply(quiet = false): Promise<void> {
-    const lines = quiet ? [...this.#unanswered] : [...this.#waiting]
+    const lines = quiet ? this.#saidToIt() : [...this.#waiting]
     const quietSeconds = quiet ? Math.round(this.#idleMs() / 1000) : null
     // Whoever goes on for too long doesn't leave a gap to speak in.
     const utterance = this.#begin({ answers: quiet ? null : this.#lastWordAt, uninterruptible: this.#goesOn() })
