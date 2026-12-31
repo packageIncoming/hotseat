@@ -631,7 +631,8 @@ class Session implements SessionControls {
   // before waits for them.
   #skip(): void {
     if (!this.#stageOpen || this.#closing) return
-    const skipped = this.#check ? 'finished' : 'unfinished'
+    // Also when they ask twice.
+    const skipped = this.#check ? this.#check.skipped || 'finished' : 'unfinished'
     this.#steps = []
     this.#startCheck()
     this.#steps = []
