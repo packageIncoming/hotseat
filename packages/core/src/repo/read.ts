@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { lstat, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join, sep } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { hasSecret, isSecretPlace } from './secrets.ts'
 import type { Repo } from './types.ts'
 
@@ -20,7 +21,8 @@ const MOST_ON_A_LINE = 500
 const TOO_LARGE = 'That is more code than an interview can use. Attach a folder with only the part you want to be asked about.'
 
 // Nothing that a repo brings along may run: no hooks, no filters, no helper that its own settings name.
-const NOTHING_RUNS = ['core.hooksPath=/dev/null', 'core.fsmonitor=false', 'log.showSignature=false'].flatMap((one) => ['-c', one])
+// That is why it may also read one that belongs to another account, such as a folder in WSL seen from Windows.
+const NOTHING_RUNS = ['core.hooksPath=/dev/null', 'core.fsmonitor=false', 'log.showSignature=false', 'safe.directory=*'].flatMap((one) => ['-c', one])
 
 type Limits = { ms: number; input?: string; stop?: AbortSignal }
 
@@ -124,7 +126,14 @@ async function readBare(dir: string, name: string): Promise<Repo> {
 export async function readFolder(dir: string): Promise<Repo> {
   const inside = (args: string[]) => git(['-C', dir, ...args], { ms: READ_MS })
   const top = await realpath(dir)
-  const listed = await inside(['ls-files', '-z', '--cached', '--others', '--exclude-standard']).then((all) => `${all}`.split('\0').filter(Boolean), () => null)
+  const listed = await inside(['ls-files', '-z', '--cached', '--others', '--exclude-standard']).then(
+    (all) => `${all}`.split('\0').filter(Boolean),
+    (error) => {
+      if (!inRepo(top)) return null
+      const why = isMissing(error) ? 'it is not installed. Install it' : `it said: ${error.message}. Put that right`
+      throw new Error(`Only Git knows which files in ${basename(top)} are private to you, and ${why}, then add the folder again.`)
+    },
+  )
   const sieve = createSieve()
   for (const path of new Set(listed ?? (await walk(dir)))) {
     const file = join(dir, path)
@@ -136,6 +145,10 @@ export async function readFolder(dir: string): Promise<Repo> {
   }
   const commit = listed && (await inside(['rev-parse', '--verify', 'HEAD']).then((id) => `${id}`.trim(), () => null))
   return sieve.done(basename(top), commit, commit ? await authors(inside) : {})
+}
+
+function inRepo(dir: string): boolean {
+  return existsSync(join(dir, '.git')) || (dir !== dirname(dir) && inRepo(dirname(dir)))
 }
 
 async function walk(top: string): Promise<string[]> {
