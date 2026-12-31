@@ -63,7 +63,7 @@ async function lookAround(): Promise<Facts> {
       if (report) ended.set(id, { why: report.why, minutes: report.minutes })
       else if (last?.type === 'ended') ended.set(id, { why: last.why, minutes: last.at / 60_000 })
       // Cut off by a crash or a power cut.
-      else if (last && !controls()) ended.set(id, { why: 'stopped', minutes: last.at / 60_000 })
+      else if (last && !controls()) ended.set(id, { why: 'lost', minutes: last.at / 60_000 })
     }
     const end = ended.get(id)
     return [
@@ -74,8 +74,8 @@ async function lookAround(): Promise<Facts> {
         day: dayFrom(new Date(started.date)),
         at: started.date,
         score,
-        // One that was given up before half of it was over isn't practice.
-        counts: end !== undefined && (end.why !== 'stopped' || end.minutes >= meta.minutes / 2),
+        // One that was given up or cut off before half of it was over isn't practice.
+        counts: end !== undefined && (end.why === 'finished' || end.why === 'time' || end.minutes >= meta.minutes / 2),
       },
     ]
   })
