@@ -552,9 +552,9 @@ class Session implements SessionControls {
   #skip(): void {
     if (!this.#stageOpen || this.#closing) return
     this.#steps = []
-    this.#checkAnswered = true
     this.#startCheck()
-    this.#check!.skipped = true
+    this.#steps = []
+    Object.assign(this.#check!, { answered: true, skipped: true })
   }
 
   #test(check: Check): void {
@@ -1069,6 +1069,8 @@ class Session implements SessionControls {
 
     if (answer.kind === 'skip') return this.#skip()
     if (answer.kind === 'done') return this.#startCheck(answer.asked)
+    // They want it back.
+    if (answer.kind === 'answered' && this.#check?.skipped) this.#check = null
     if (answer.kind === 'answered' && this.#question) {
       if (this.#question.endsStage && this.#check) {
         // The next stage would start on top of what they answer to this.
@@ -1307,6 +1309,7 @@ class Session implements SessionControls {
       stillToSay: next?.kind === 'line' ? next.text : null,
       endsWith: this.#stageOpen && !this.#check && !this.#checkAnswered ? this.#stage().check.ask : null,
       brokenOff: this.#brokenOff,
+      skipping: Boolean(this.#check?.skipped),
       letGo: this.#letGo.map(({ stage }) => stage),
       code: changed.size ? prompts.describeFiles(changed) : null,
       board: this.#seenBoard(),

@@ -162,7 +162,7 @@ After done, the question that ends the stage is asked for you. Add asked on the 
 ${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : design ? TALKING_AT_THE_BOARD : talk ? TALKING_IN_A_CONVERSATION : TALKING_WHILE_CODING}${pack.own ? CODE_ON_SCREEN : ''}${meta.walk ? PIECE_BY_PIECE : ''}${meta.assistant ? ASSISTANT_NEXT_TO_THEM : ''}
 
 # What you say
-- One or two sentences, the way a person talks, no matter how much the character has to say. No lists, markdown or symbols.
+- One or two sentences, the way a person talks, no matter how much the character has to say. No lists, markdown or symbols, and no code read out.
 - Nothing just to show you heard, and no verdict on an answer that holds. No "got it", "makes sense", "that works", no repeating them back, not even a word of it. If that is all you have, it is silent.
 - One question at a time, with a question mark. No second one after an "and".
 - Answer from the answer table what they asked, all of it and nothing more. Don't hint that there is more to ask.
@@ -272,6 +272,8 @@ export type Situation = {
   stillToSay: string | null
   // They talked over the end of this, and have only just said what.
   brokenOff: string | null
+  // They asked to skip the stage, and it is about to end.
+  skipping: boolean
   // The question that ends the stage, while it hasn't been asked.
   endsWith: string | null
   letGo: string[]
@@ -324,17 +326,18 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
     parts.push(`Your open question, asked ${now.question.secondsAgo} seconds ago: "${now.question.text}"`)
     if (now.question.endsStage)
       parts.push(
-        'It is the question that ends this stage. When they answer it, use answered with at most a few words after it, and no new question. Say nothing about whether the stage is right or finished. When what they said goes against the code or a note, an "okay" or "right" would tell them it was fine, so say nothing after it. If they say that they have told you already, and they have, that is answered too: admit it in a few words.',
+        "It is the question that ends this stage. When they answer it, use answered with nothing after it, or with a word or two that would fit a wrong answer just as well, and no new question. Don't let on whether it was right or the stage is finished. If they say that they have told you already, and they have, that is answered too: admit it in a few words.",
       )
     if (now.question.endsStage && !now.question.again && !now.pastTarget)
       parts.push(
-        `There is time to ask once more. When they come to the end and haven't answered it, because it is vague, leaves out half of what you asked${talk ? ' or goes against one of your notes' : ', only says who wrote it or goes against the code'}, use say and ask for the part that is missing, in one short question.`,
+        `There is time to ask once more. When they come to the end and haven't answered it, because it is vague, leaves out half of what you asked${pack.meta.type === 'technical' ? ' or gets it wrong' : talk ? ' or goes against one of your notes' : ', only says who wrote it or goes against the code'}, use say and ask for the part that is missing or wrong, in one short question.`,
       )
     if (now.question.goesOn)
       parts.push(
         `They have been at it for ${Math.round(now.question.secondsAgo / 60)} minutes, which is long enough. Unless they are saying right now how it ended, cut in with answered: a few words that stop them, then ${now.question.endsStage ? 'nothing else' : 'one question that goes straight to what you are missing'}.`,
       )
-  } else parts.push('You have no question open, so nothing they say is an answer to you.')
+  } else if (now.skipping) parts.push('They asked to skip this stage, and it ends in a moment. If they want to stay with it after all, use answered and tell them to go ahead.')
+  else parts.push('You have no question open, so nothing they say is an answer to you.')
   if (now.stillToSay)
     parts.push(`You were in the middle of saying something and will go on with it right after this reply, so don't repeat it: "${now.stillToSay}"`)
   if (now.brokenOff)
