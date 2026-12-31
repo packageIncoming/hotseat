@@ -140,16 +140,16 @@ test('the candidate cannot replace the hidden tests', async () => {
 })
 
 test('code that ends the program before a test is over passes nothing', async () => {
-  const right = 'export const answer = (text) => text\n'
+  const right = '#include <string>\nstd::string answer(std::string text) { return text; }\n'
   const pack = await loaded({
     ...good(),
-    'pack.yaml': { ...good()['pack.yaml'], tests: { build: 'true', run: 'node tests/run.mjs {case}' } },
-    'tests/run.mjs': "import { answer } from '../answer.mjs'\nconst [, , want] = process.argv\nif (answer(want) !== want) process.exit(1)\nif (want === 'old_rule') process.exit(0)\n",
-    'reference/first/answer.mjs': right,
+    'pack.yaml': { ...good()['pack.yaml'], tests: { build: 'g++ -o case tests/run.cpp', run: './case {case}' } },
+    'tests/run.cpp': '#include "../answer.hpp"\nint main(int, char** argv) {\n  std::string want = argv[1];\n  if (answer(want) != want) return 1;\n  if (want == "old_rule") std::exit(0);\n}\n',
+    'reference/first/answer.hpp': right,
   })
   const runner = await createRunner(pack, createShell())
-  const statuses = async (code: string) => (await runner.test({ 'answer.mjs': code }, 'first', new Set())).cases.map((c) => c.status)
-  expect(await statuses('export const answer = () => process.exit(0)\n')).toEqual(['fail', 'skipped', 'fail'])
+  const statuses = async (code: string) => (await runner.test({ 'answer.hpp': code }, 'first', new Set())).cases.map((c) => c.status)
+  expect(await statuses('#include <cstdlib>\n#include <string>\nstd::string answer(std::string) { std::exit(0); }\n')).toEqual(['fail', 'skipped', 'fail'])
   // One of them comes to the end of the test, the other to an exit in it.
   expect(await statuses(right)).toEqual(['pass', 'skipped', 'pass'])
   await runner.dispose()

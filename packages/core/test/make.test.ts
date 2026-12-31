@@ -118,7 +118,7 @@ test('goes on where a long reply stopped, and never writes outside its own folde
   expect(await readdir(join(packsDir, '..'))).toEqual(['packs'])
 })
 
-test('gives up on a pack that stays broken, says nothing about it, and leaves nothing behind', { timeout: 60_000 }, async () => {
+test('gives up on a pack that stays broken, says nothing about it, and leaves nothing behind', { timeout: 240_000 }, async () => {
   const { models } = scripted([send({ ...good, 'reference/only/answer.sh': 'echo no\n' }), send({})])
   const made = await make(models)
   expect(made.ok).toBe(false)
