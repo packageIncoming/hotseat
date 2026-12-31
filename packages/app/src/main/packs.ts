@@ -1,7 +1,8 @@
 import { cardOf, checkReferences, fileTrouble, loadPack, openStore, shipped, type LoadedPack, type Pack, type Shell } from '@hotseat/core'
-import { app } from 'electron'
+import { app, BrowserWindow, dialog } from 'electron'
+import { existsSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { PackEntry } from '../shared/api.ts'
 import { readJson, writeJson } from './json.ts'
 import { readSettings } from './settings.ts'
@@ -83,4 +84,50 @@ export async function checkOnce(pack: Pack, shell: Shell): Promise<string[]> {
 export async function failedBefore(): Promise<Set<string>> {
   const passed = await readJson<string[]>(checkedFile(), [])
   return new Set((await readJson<string[]>(failedFile(), [])).filter((hash) => !passed.includes(hash)))
+}
+
+const mayRunFile = () => join(app.getPath('userData'), 'may-run.json')
+
+// The ones whose code may run here. Any code in one that comes from somewhere else could do anything, so the
+// person is asked first, about all of them at once, since that is before a surprise is drawn. The answer is
+// kept by hash: one that changed is asked about again. After a no, only those in `again` are.
+export async function allowed(packs: Pack[], again: (pack: Pack) => boolean = () => false): Promise<Pack[]> {
+  const [answers, passed] = await Promise.all([readJson<Record<string, boolean>>(mayRunFile(), {}), readJson<string[]>(checkedFile(), [])])
+  // One that passed has run here before.
+  const ours = ({ meta, dir, hash }: Pack) => !meta.code || dirname(dir) === shipped('packs') || passed.includes(hash)
+  const open = packs.filter((pack) => !ours(pack) && !answers[pack.hash] && (answers[pack.hash] === undefined || again(pack)))
+  if (open.length > 0) {
+    const yes = await askToRun(open.length, packs.length === 1)
+    for (const { hash } of open) answers[hash] = yes
+    // It counts all the same. Next time they are asked again.
+    await answerFor(open, yes).catch(() => {})
+  }
+  return packs.filter((pack) => ours(pack) || answers[pack.hash])
+}
+
+export async function answerFor(packs: Pack[], yes: boolean) {
+  const answers = packs.map(({ hash }) => [hash, yes])
+  await writeJson(mayRunFile(), { ...(await readJson<Record<string, boolean>>(mayRunFile(), {})), ...Object.fromEntries(answers) })
+}
+
+async function askToRun(count: number, alone: boolean): Promise<boolean> {
+  const window = BrowserWindow.getAllWindows()[0]
+  if (!window) return false
+  const one = count === 1
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    title: 'Hotseat',
+    message: `${alone ? 'This interview' : `${one ? 'One' : count} of these interviews`} didn't come with Hotseat and ${one ? "wasn't" : "weren't"} made on this computer.`,
+    detail: `${one ? 'It runs its' : 'They run their'} own code here, which can do anything that you can. Only ${alone ? 'start' : 'use'} ${one ? 'it' : 'them'} if you trust where you got ${one ? 'it' : 'them'}.`,
+    buttons: alone ? ["Don't start it", 'Start it'] : [`Leave ${one ? 'it' : 'them'} out`, `Use ${one ? 'it' : 'them'}`],
+    defaultId: 0,
+    cancelId: 0,
+  })
+  return response === 1
+}
+
+// Whoever used Hotseat before it asked put what is in their folder there themselves.
+export async function trustWhatIsThere(usedBefore: boolean) {
+  if (existsSync(mayRunFile())) return
+  await answerFor(usedBefore ? (await allPacks()).flatMap(({ loaded }) => (loaded.ok ? loaded.pack : [])) : [], true)
 }

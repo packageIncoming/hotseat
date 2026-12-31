@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Slab } from '../look/index.ts'
 import { Problems } from '../parts.tsx'
 
@@ -19,6 +19,8 @@ type Props = {
 
 // It has the focus when it is pressed, and what takes its place gets it, so it is never lost.
 export function StartSlab({ title = 'Start interview', missing, expect, onStart, opening, doing, onCancel, problems }: Props) {
+  const tried = useRef(false)
+  if (opening) tried.current = true
   return (
     <>
       {problems.length > 0 && !opening && (
@@ -35,7 +37,7 @@ export function StartSlab({ title = 'Start interview', missing, expect, onStart,
       ) : missing.length > 0 ? (
         <Slab title={`Pick ${missing.join(' and ')}`} note={expect} is="wait" />
       ) : (
-        <Slab title={title} note={expect} onClick={onStart} />
+        <Slab title={title} note={expect} autoFocus={tried.current} onClick={onStart} />
       )}
     </>
   )

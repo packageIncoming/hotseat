@@ -1,8 +1,8 @@
-import { createModels, createShell, languagesIn, makeFromProjects, makePack, PROJECTS_TITLE, type Made, type PackRequest } from '@hotseat/core'
+import { createModels, createShell, languagesIn, loadPack, makeFromProjects, makePack, PROJECTS_TITLE, type Made, type PackRequest } from '@hotseat/core'
 import { dialog, type BrowserWindow } from 'electron'
 import type { AskAboutProjects, Making } from '../shared/api.ts'
 import { readKey } from './keys.ts'
-import { rememberAsked } from './packs.ts'
+import { answerFor, rememberAsked } from './packs.ts'
 import { readAsked } from './resume.ts'
 import { readSettings } from './settings.ts'
 
@@ -57,6 +57,9 @@ function start(request: PackRequest, fromFiles: boolean, onChange: Listener, wri
 async function run(request: PackRequest, signal: AbortSignal, write: Write) {
   const made = await withTools(signal, write).catch((error: Error): Made => ({ ok: false, reason: error.message }))
   if (made.ok) {
+    const loaded = await loadPack(made.dir)
+    // Made here, so nobody is asked whether it may run.
+    if (loaded.ok) await answerFor([loaded.pack], true).catch(() => {})
     // Only a label in the list. The interview is fine without it.
     if (!making!.fromFiles) await rememberAsked(made.id, request.about).catch(() => {})
     change({ ...making!, result: { ok: true, id: made.id, rough: made.rough } })

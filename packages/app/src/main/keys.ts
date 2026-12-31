@@ -1,5 +1,6 @@
 import { tryAnthropicKey, tryElevenLabsKey } from '@hotseat/core'
 import { app, safeStorage } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { KeyName } from '../shared/api.ts'
 import { readJson, writeJson } from './json.ts'
@@ -7,6 +8,8 @@ import { readJson, writeJson } from './json.ts'
 type Stored = Partial<Record<KeyName | 'leetcode', string>>
 
 const file = () => join(app.getPath('userData'), 'keys.json')
+
+export const keysAreSaved = () => existsSync(file())
 
 const NO_STORE =
   process.platform === 'darwin'

@@ -89,6 +89,7 @@ type SlabProps = {
   // Makes the whole slab a button. `form` submits the form with that id instead.
   onClick?(): void
   form?: string
+  autoFocus?: boolean
   // `wait` is an outline: something is missing, or there is nothing to do yet.
   // `busy` has the moving bar: something is going on and nobody knows how long it takes.
   is?: 'ready' | 'wait' | 'busy'
@@ -106,7 +107,7 @@ const onceOnly = {
   },
 }
 
-export function Slab({ title, note, onClick, form, is = 'ready', children }: SlabProps) {
+export function Slab({ title, note, onClick, form, autoFocus, is = 'ready', children }: SlabProps) {
   const words = (
     <>
       <strong>{title}</strong>
@@ -115,7 +116,7 @@ export function Slab({ title, note, onClick, form, is = 'ready', children }: Sla
   )
   if (onClick || form) {
     return (
-      <button className={`slab ${is}`} type={form ? 'submit' : 'button'} form={form} onClick={onClick} {...onceOnly}>
+      <button className={`slab ${is}`} type={form ? 'submit' : 'button'} form={form} autoFocus={autoFocus} onClick={onClick} {...onceOnly}>
         {words}
       </button>
     )

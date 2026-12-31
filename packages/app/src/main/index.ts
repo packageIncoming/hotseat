@@ -13,12 +13,12 @@ import { join } from 'node:path'
 import type { Api, KeyName, Making } from '../shared/api.ts'
 import type { Reply } from '../shared/reply.ts'
 import * as interview from './interview.ts'
-import { lookForKeyring, readKey, saveKey } from './keys.ts'
+import { keysAreSaved, lookForKeyring, readKey, saveKey } from './keys.ts'
 import { leetcodeCalls, preparedProblem } from './leetcode.ts'
 import * as making from './making.ts'
 import { isOurs, lockNavigation, PAGE, registerScheme, servePage } from './page.ts'
 import { onsiteCalls, pastEntries } from './onsite.ts'
-import { packEntries } from './packs.ts'
+import { packEntries, trustWhatIsThere } from './packs.ts'
 import * as personas from './personas.ts'
 import { practise, progress, progressSoFar } from './progress.ts'
 import * as recordings from './recordings.ts'
@@ -224,6 +224,7 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(menu) : null)
     servePage()
     await makeFolders()
+    await trustWhatIsThere(keysAreSaved()).catch(() => {})
     await themes.dress(null)
     createWindow((await themes.themeInUse()).colors.background)
   })

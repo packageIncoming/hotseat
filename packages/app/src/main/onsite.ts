@@ -21,7 +21,7 @@ import type { PastSession } from '../shared/api.ts'
 import type { OnsiteApi, OnsiteCard, OnsitePlan } from '../shared/onsite.ts'
 import { hadBefore, openInterview, pastSessions, reportFor, setUp, surprises, whatsWrong, type Problems } from './interview.ts'
 import { readKey } from './keys.ts'
-import { findPack } from './packs.ts'
+import { allowed, allPacks, findPack } from './packs.ts'
 import { allPersonas } from './personas.ts'
 import { readNew } from './progress.ts'
 import { readSettings } from './settings.ts'
@@ -56,6 +56,10 @@ function cardOf(onsite: Onsite): OnsiteCard {
 async function choosePacks({ rounds }: OnsitePlan): Promise<Pick<OnsiteRound, 'packId' | 'minutes'>[] | { problems: Problems }> {
   const taken = new Set(rounds.map(({ packId }) => packId))
   const chosen: Pick<OnsiteRound, 'packId' | 'minutes'>[] = []
+  // One question for the whole day, before the first of them is tried.
+  const all = (await allPacks()).flatMap(({ loaded }) => (loaded.ok ? loaded.pack : []))
+  const drawnKinds = new Set(rounds.flatMap(({ kind, packId }) => (packId ? [] : kind)))
+  await allowed(all.filter((pack) => taken.has(pack.id) || drawnKinds.has(kindOf(pack.meta))), ({ id }) => taken.has(id))
   for (const { kind, packId } of rounds) {
     if (packId) {
       const loaded = await findPack(packId)
@@ -91,6 +95,8 @@ async function openRound(day: () => Promise<Onsite | Problems>, { personaId, dra
       const loaded = await findPack(round.packId)
       // What is wrong with it could name it.
       if (!loaded.ok) return ["This round's interview was changed or taken away since the day began. End the onsite here to get the scorecard for the rounds you did."]
+      // Only when it changed since.
+      if ((await allowed([loaded.pack], () => true)).length === 0) return []
       const room = await setUp(loaded.pack)
       if (Array.isArray(room)) return room
       return {

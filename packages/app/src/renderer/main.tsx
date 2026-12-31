@@ -10,6 +10,15 @@ declare global {
   }
 }
 
+// Held down, Enter presses a button again and again, and by the second time another one can be in its place.
+window.addEventListener(
+  'keydown',
+  (event) => {
+    if (event.repeat && event.key === 'Enter' && (event.target as Element).closest('button, summary, input, select')) event.preventDefault()
+  },
+  true,
+)
+
 // Until then nothing is drawn, and the window has the theme's background by itself.
 wear(await window.hotseat.theme())
 createRoot(document.getElementById('root')!).render(<App />)

@@ -216,7 +216,7 @@ Each company also gets the key you made there. With LeetCode connected, Hotseat 
 
 An interview is a folder of text files. [Writing a pack](docs/writing-packs.md) explains how to make one, for a person or for an AI model. Put the folder in `Hotseat/packs` in your home folder and it shows up in the list. If something in it is missing or wrong, the list says what.
 
-An interview's code runs on your computer with your permissions as soon as you press **Start interview**, so only use ones you trust. On Windows it runs in WSL, but that is no wall: WSL can open your Windows files and start Windows programs.
+An interview's code runs on your computer with your permissions, so only use ones you trust. The first time you start one that didn't come with Hotseat and wasn't made on your computer, it asks you before anything in it runs, and again if it has changed since. After a no, surprises leave it out, and you're asked again when you pick it yourself. On Windows it runs in WSL, but that is no wall: WSL can open your Windows files and start Windows programs.
 
 The ones that come with Hotseat are in [packs](packs). Don't read those before you take them.
 

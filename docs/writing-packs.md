@@ -595,6 +595,8 @@ case that applies at each stage, and prints how many ran. It says `ok` and exits
 is wrong and exits with 1. The app refuses any pack that doesn't pass. Look at the counts too: if a
 stage ran fewer cases than you meant, a case is in the wrong stage or has the wrong `until`.
 
+This runs the pack's code on your computer without asking first, so don't check one from somebody you don't trust.
+
 It can't tell you if the pack is good. Check these yourself:
 
 - The starter files build with `code.build`, and fail the first stage's cases.

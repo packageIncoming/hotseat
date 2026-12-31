@@ -30,7 +30,7 @@ import { basename, dirname, join } from 'node:path'
 import type { Api, PastSession } from '../shared/api.ts'
 import { readKey } from './keys.ts'
 import { judgeFor } from './leetcode.ts'
-import { allPacks, checkOnce, failedBefore, findPack } from './packs.ts'
+import { allowed, allPacks, checkOnce, failedBefore, findPack } from './packs.ts'
 import { allPersonas, findPersona } from './personas.ts'
 import { readNew } from './progress.ts'
 import { goOver, pickFor } from './rematch.ts'
@@ -64,7 +64,8 @@ export async function openInterview(
   const { promise: done, resolve } = Promise.withResolvers<void>()
   const mine = (opening = { cancelled: false, done })
   try {
-    const opened = await prepare(choose, personaId, rematch, onUpdate)
+    // Once it is called off, nothing more is asked or run.
+    const opened = await prepare(async () => (mine.cancelled ? [] : choose()), personaId, rematch, onUpdate)
     if (!mine.cancelled) return opened
     if (opened.ok) await active!.close()
     return { ok: false, problems: [] }
@@ -78,8 +79,11 @@ export async function openInterview(
 export type Room = { pack: Pack; runner: Runner | null; keep?(folder: string): void }
 export type Problems = string[]
 
+const SAID_NO = "You said no to running this interview's code. Pick another one, or start again to be asked again."
+
 export async function whatsWrong(pack: Pack): Promise<Problems> {
   if (!pack.meta.code) return []
+  if ((await allowed([pack])).length === 0) return [SAID_NO]
   const shell = createShell()
   const missing = await checkShell(shell, pack.meta)
   return missing.length > 0 ? missing : checkOnce(pack, shell)
@@ -93,13 +97,15 @@ export async function setUp(pack: Pack): Promise<Room | Problems> {
 
 export async function pickedPack(id: string): Promise<Room | Problems> {
   const loaded = await findPack(id)
-  return loaded.ok ? setUp(loaded.pack) : loaded.problems
+  if (!loaded.ok) return loaded.problems
+  return (await allowed([loaded.pack], () => true)).length > 0 ? setUp(loaded.pack) : []
 }
 
 // The ones to draw from, in the order to try them.
 export async function surprises(fits: (pack: Pack) => boolean): Promise<Pack[]> {
   const failed = await failedBefore()
-  const packs = new Map((await allPacks()).flatMap(({ id, loaded }) => (loaded.ok && fits(loaded.pack) && !failed.has(loaded.pack.hash) ? [[id, loaded.pack]] : [])))
+  const usable = (await allPacks()).flatMap(({ loaded }) => (loaded.ok && fits(loaded.pack) && !failed.has(loaded.pack.hash) ? loaded.pack : []))
+  const packs = new Map((await allowed(usable)).map((pack) => [pack.id, pack]))
   return surpriseOrder([...packs.keys()], (await hadBefore()).map(({ packId }) => packId)).map((id) => packs.get(id)!)
 }
 
@@ -290,7 +296,12 @@ async function grade(sessionId: string): Promise<Report> {
   const key = await readKey('anthropic')
   if (!key) throw new Error('The Anthropic key is missing or can no longer be read. Enter it again in Settings.')
 
-  const late = await testLastCode(pack, events, () => (record ? judgeFor(record) : createRunner(pack, createShell())))
+  const late = await testLastCode(pack, events, async () => {
+    if (record) return judgeFor(record)
+    // Somebody else's session can be in the folder too, with its interview in it.
+    if ((await allowed([pack])).length === 0) throw new Error("You said no to running this interview's code.")
+    return createRunner(pack, createShell())
+  })
   if (late) {
     try {
       sessions.append(sessionId, late)
