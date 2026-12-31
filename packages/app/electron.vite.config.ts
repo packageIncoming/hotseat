@@ -27,6 +27,8 @@ export default defineConfig({
   renderer: {
     root: 'src/renderer',
     plugins: [react()],
+    // Monaco has an old copy of it inside, with known holes. This one gets its updates.
+    resolve: { alias: [{ find: /^.*\/dompurify\/dompurify\.js$/, replacement: 'dompurify' }] },
     build: {
       rolldownOptions: { input: 'src/renderer/index.html' },
       chunkSizeWarningLimit: 6000,
