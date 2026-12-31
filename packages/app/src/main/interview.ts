@@ -10,6 +10,7 @@ import {
   gradeSession,
   listModelIds,
   openStore,
+  type Mouth,
   type Report,
   type Runner,
   type SessionControls,
@@ -44,6 +45,15 @@ export async function openInterview(
   }
 }
 
+// One word finds a bad key, a plan without this voice or an empty account before the clock starts.
+async function tryVoice(mouth: Mouth) {
+  const enough = new AbortController()
+  async function* word() {
+    yield 'Hello.'
+  }
+  for await (const _ of mouth.speak(word(), enough.signal)) enough.abort()
+}
+
 async function prepare(
   packId: string,
   styleId: string,
@@ -59,6 +69,9 @@ async function prepare(
   const usable = await listModelIds(anthropic)
   const missing = [...new Set(Object.values(settings.models))].filter((id) => !usable.includes(id))
   if (missing.length > 0) return no(...missing.map((id) => `Your Anthropic key can't use ${id}. Pick another model in Settings.`))
+
+  const mouth = createMouth(elevenlabs, settings.voiceId)
+  await tryVoice(mouth)
 
   const loaded = await findPack(packId)
   if (!loaded.ok) return no(...loaded.problems)
@@ -91,7 +104,7 @@ async function prepare(
     style,
     runner,
     ears: createEars(elevenlabs),
-    mouth: createMouth(elevenlabs, settings.voiceId),
+    mouth,
     models: createModels(anthropic, settings.models),
     onEvent(event) {
       try {
