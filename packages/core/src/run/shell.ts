@@ -36,12 +36,16 @@ export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 // process of its box doesn't get its own signals.
 // fds 3 and 4 are closed inside. As redirections on its bash they make bash 3.2, the one on every
 // Mac, free the same buffer twice and crash.
+// The limit of processes doesn't hold for root, whom some use WSL as. The highest number that a box
+// gives out does. Before 6.14 Linux had one for the whole computer, so there it's left alone.
+// When wsl.exe is killed, bash can be told to go too, and then it still has to clean up.
 // If the memory runs out, Linux ends what has 1000 there before anything else, such as this app.
 function script(command: string, options: ExecOptions, inputSize: number): string {
   const limit = options.timeoutSeconds === undefined ? null : Math.ceil(options.timeoutSeconds)
   const env = Object.entries(options.env ?? {}).map(([name, value]) => `export ${name}=${quote(value)}`)
   return `{
 exec 3<&0 4>&2 2> /dev/null
+trap : HUP TERM PIPE
 echo hotseat-ready >&4
 cd
 more=$(bash -lc 'echo; echo "$PATH"' < /dev/null | tail -n 1)
@@ -90,6 +94,7 @@ HOTSEAT_RUN=$mark "\${box[@]}" bash -c ${quote(`exec 3<&- 4>&-
 [ "$2" ] && echo 0 > "$2/cgroup.procs"
 echo 1000 > /proc/self/oom_score_adj
 ulimit -u "$1" || ulimit -u $(( $(ulimit -u) - 100 ))
+[ $$ = 1 ] && { echo 6.14; uname -r; } | sort -VC && echo "$1" > /proc/sys/kernel/pid_max
 bash -c "$0"
 exit $?`)} ${quote(`exec 2>&1\n${command}`)} "$most" "$group" < "$in" &
 job=$!
