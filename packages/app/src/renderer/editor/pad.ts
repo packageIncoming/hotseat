@@ -73,7 +73,8 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
     const language = path.endsWith('.h') ? 'cpp' : undefined
     const model = editor.createModel(text, language, Uri.from({ scheme: 'pad', path: `/${path}` }))
     model.setEOL(editor.EndOfLineSequence.LF)
-    model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false } })
+    // With the trimming, a line that the interviewer types takes the indentation out of the empty line they are on.
+    model.updateOptions({ bracketColorizationOptions: { enabled: false, independentColorPoolPerBracketType: false }, trimAutoWhitespace: false })
     const file: File = { path, model, code: { ...toFile(text, by), offered }, authorsAt: new Map(), latest: [], marks: [], view: null }
     remember(file)
     model.onDidChangeContent((event) => changed(file, event))
@@ -271,10 +272,7 @@ export function createPad(host: HTMLElement, interviewer: string, hooks: Hooks) 
 
   function putIn(who: Author, { model }: File, range: Range, text: string) {
     hands = who
-    // It would take the indentation out of the empty line that they are on.
-    model.updateOptions({ trimAutoWhitespace: false })
     model.pushEditOperations(null, [{ range, text }], () => null)
-    model.updateOptions({ trimAutoWhitespace: true })
     hands = 'you'
   }
 

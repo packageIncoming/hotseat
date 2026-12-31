@@ -12,6 +12,9 @@ const bare = (line: string) => line.trimEnd()
 
 export const usablePath = (path: string) => !/[\\:]/.test(path) && path.split('/').every((part) => !['', '.', '..'].includes(part.trim()))
 
+// The same name for a file and a folder could never be built.
+export const isInTheWay = (path: string, paths: Iterable<string>) => [...paths].some((other) => other.startsWith(`${path}/`) || path.startsWith(`${other}/`))
+
 // Splits an edit into the parts that change something. The file has to have the old lines exactly
 // once, or nobody knows where it goes.
 export function changesIn({ path, old, text }: Rewrite, file: string[] | undefined): Omit<Change, 'id'>[] {

@@ -1,7 +1,7 @@
 import type { Models, Prompt } from '../models/types.ts'
 import type { RunResult } from '../run/types.ts'
 import { asDiff, ASSISTANT, asking, atTheStart, lines } from './assistant-prompts.ts'
-import { changesIn, type Rewrite, shownIn } from './changes.ts'
+import { changesIn, isInTheWay, type Rewrite, shownIn } from './changes.ts'
 import { type CodeFile, textOf } from './code.ts'
 import { clip, describeRun } from './prompts.ts'
 import { steady } from './stream.ts'
@@ -84,7 +84,7 @@ export class Assistant {
           continue
         }
         for (const found of changesIn(part, files.get(part.path)?.lines)) {
-          const change = { ...found, id: `p${++this.#ids.change}` }
+          const change = { ...found, fits: found.fits && !isInTheWay(part.path, files.keys()), id: `p${++this.#ids.change}` }
           this.#offers.set(change.id, { change, at: clock.now(), how: null })
           answer += `[${change.id}]\n`
           onUpdate({ type: 'assistant', to, part: change })
