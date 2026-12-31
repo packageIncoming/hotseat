@@ -25,7 +25,8 @@ export type Prompt = {
 export type Models = {
   // Streamed. Fast and without thinking for everything that is spoken. The assistant in the editor thinks.
   stream(role: Role, prompt: Prompt, signal: AbortSignal): AsyncIterable<string>
-  // Slower, may think. The reply is forced into the JSON schema and parsed.
+  // Slower, may think. The reply is forced into the JSON schema and parsed. In a list of objects, the last
+  // key is a short one, since a list whose items end in long text tends to stop after the first item.
   json<T>(role: Role, prompt: Prompt, schema: import('zod').ZodType<T>, signal?: AbortSignal): Promise<T>
 }
 

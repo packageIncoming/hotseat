@@ -17,11 +17,11 @@ export async function pickTargets({ pack, weak, models }: { pack: Pack; weak: To
   const schema = z.object({
     targets: z.array(
       z.object({
-        // Not checked as an enum, since not every model keeps the capitals.
-        name: z.string().meta({ enum: topics.map((t) => t.name) }),
         moment: z.string(),
         setup: z.string(),
         holding: z.string(),
+        // Not checked as an enum, since not every model keeps the capitals.
+        name: z.string().meta({ enum: topics.map((t) => t.name) }),
       }),
     ),
   })

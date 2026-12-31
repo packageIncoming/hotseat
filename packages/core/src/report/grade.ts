@@ -13,7 +13,7 @@ import { inOrder } from './record.ts'
 import { SCALE, totalScore, worth } from './score.ts'
 import type { AreaGrade, Bug, Evidence, Explained, Report } from './types.ts'
 
-const Quotes = z.array(z.object({ from: z.string(), quote: z.string() }))
+const Quotes = z.array(z.object({ quote: z.string(), from: z.string() }))
 // The quotes and the reason come before the level so that the level follows from them.
 const AreaReply = z.object({ evidence: Quotes, why: z.string(), level: z.enum([...LEVELS, 'left out']) })
 const BugReply = z.object({

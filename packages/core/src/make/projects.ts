@@ -11,12 +11,12 @@ import type { Made, ProjectsRequest } from './types.ts'
 export const PROJECTS_TITLE = 'Your projects'
 
 const said = z.string().min(1)
-const Claim = z.object({ file: said, quote: said, doubt: said, asks: z.array(said), knows: said, hollow: said })
+const Claim = z.object({ quote: said, doubt: said, asks: z.array(said), knows: said, hollow: said, file: said })
 const Written = z.object({
   // Set when the files have nothing to ask about.
   problem: z.string().nullable(),
   job: z.string().nullable(),
-  topics: z.array(z.object({ name: said, says: said, claims: z.array(Claim), chunks: z.array(WrittenChunk), say: said, last: said })),
+  topics: z.array(z.object({ says: said, claims: z.array(Claim), chunks: z.array(WrittenChunk), say: said, last: said, name: said })),
   key_terms: z.array(said),
 })
 type Written = z.infer<typeof Written>

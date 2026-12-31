@@ -10,7 +10,7 @@ import { JUDGE, JUDGE_STORIES, judgePrompt } from './prompt.ts'
 import type { Found, Target } from './types.ts'
 
 const Reply = z.object({
-  evidence: z.array(z.object({ from: z.string(), quote: z.string() })),
+  evidence: z.array(z.object({ quote: z.string(), from: z.string() })),
   what: z.string(),
   outcome: z.enum(['handled', 'slipped', 'never came up']),
   compared: z.string().nullable(),

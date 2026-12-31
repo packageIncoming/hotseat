@@ -42,7 +42,7 @@ export function createEars(apiKey: string, host = API): Ears {
     start(keyTerms, events) {
       stop()
       return new Promise((resolve) => {
-        const session = listen(listenUrl(host, keyTerms), apiKey, events, resolve)
+        const session = listen(listenUrl(host, keyTerms), listenUrl(host, []), apiKey, events, resolve)
         hear = session.hear
         stop = session.stop
       })
@@ -55,7 +55,8 @@ export function createEars(apiKey: string, host = API): Ears {
 }
 
 // Never gives up by itself, since what they say in the meantime would be lost.
-function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () => void) {
+// `plainUrl` has no terms in it, for when ElevenLabs won't take one of them.
+function listen(url: string, plainUrl: string, apiKey: string, events: EarsEvents, onStarted: () => void) {
   let link: Link
   let over = false
 
@@ -102,6 +103,12 @@ function listen(url: string, apiKey: string, events: EarsEvents, onStarted: () =
         if (hasWords(message.text)) events.onFinal(message.text.trim())
         else events.onPartial('')
         return
+      case 'invalid_request':
+        if (url !== plainUrl) {
+          url = plainUrl
+          return link.fail({ message: `ElevenLabs didn't take the list of terms to listen for: ${message.error}`, retry: true })
+        }
+      // falls through
       default:
         if (typeof message.error === 'string') link.fail(failure(message.message_type, message.error))
     }

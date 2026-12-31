@@ -35,6 +35,11 @@ const LOOK_UP_MS = 5_000
 const LONGEST_WAIT_S = 60
 const LONGEST_WAIT_TALKING_S = 5
 
+// Who is asked when a model declines. Its filters sometimes stop a harmless question about memory bugs, number
+// theory or how language models are built, and Anthropic says to take that to one of these.
+const SECOND: Record<string, string> = { 'claude-opus-5-6': 'claude-opus-5-5', 'claude-sonnet-5-6': 'claude-sonnet-5', 'claude-opus-5': 'claude-opus-4-8' }
+const secondFor = (model: string) => SECOND[model] ?? 'claude-opus-5'
+
 // Long enough for a short gap in the network to be over.
 const TRY_AGAIN_MS = 10_000
 
@@ -57,10 +62,20 @@ function connect(apiKey: string, longestWait = LONGEST_WAIT_S): Anthropic {
   })
 }
 
-export function createModels(apiKey: string, choice: ModelChoice): Models {
+// The model wouldn't answer this, or couldn't within the schema.
+class Declined extends Error {}
+class OutOfShape extends Error {}
+
+type Way = { model: string; simple: boolean }
+
+// `onDetour` hears why a request had to go out in another way than it was meant to.
+export function createModels(apiKey: string, choice: ModelChoice, onDetour = (_why: string) => {}): Models {
   const client = connect(apiKey)
   const talking = connect(apiKey, LONGEST_WAIT_TALKING_S)
   const lookups = new Map<string, Promise<Anthropic.ModelInfo>>()
+  // What it took to get an answer. It stays that way, since whatever was in the way is still in the conversation.
+  const instead = new Map<Role, string>()
+  const simpler = new Set<Role>()
 
   // Models differ in which thinking and effort settings they reject. The API says which.
   function lookUp(model: string): Promise<Anthropic.ModelInfo> {
@@ -78,56 +93,98 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
   // Asked for up front so the first spoken reply doesn't wait for it.
   for (const model of Object.values(choice)) lookUp(model)
 
+  const wayFor = (role: Role): Way => ({ model: instead.get(role) ?? choice[role], simple: simpler.has(role) })
+
+  // Whether it is worth asking again, now by another model, or with nothing in the request that isn't needed.
+  function detour(role: Role, tried: Way, error: unknown): boolean {
+    const picked = choice[role]
+    if (error instanceof Declined) {
+      if (tried.model !== picked) return false
+      if (!instead.has(role)) onDetour(`${picked} declined to answer, so ${secondFor(picked)} was asked.`)
+      instead.set(role, secondFor(picked))
+      return true
+    }
+    const refusal = refusalOf(error)
+    if (!refusal) return false
+    if (tried.simple) {
+      // It wasn't about anything that could be left out.
+      simpler.delete(role)
+      return false
+    }
+    if (!simpler.has(role)) onDetour(`${tried.model} didn't take the request as it was, so it got a simpler one. ${refusal}`)
+    simpler.add(role)
+    return true
+  }
+
+  // Nobody picked the second one, so what is wrong with that one isn't worth telling.
+  const infoFor = (role: Role, { model }: Way) =>
+    lookUp(model).catch((error) => {
+      throw model === choice[role] || error instanceof PassingError ? error : new Declined(refused(choice[role]))
+    })
+
   async function* stream(role: Role, prompt: Prompt, signal: AbortSignal): AsyncIterable<string> {
-    const model = choice[role]
-    try {
-      const info = await lookUp(model)
-      const { thinking, effort } = role === 'assistant' ? thorough(info, 'medium') : quickest(info)
-      if (signal.aborted) return
-      const events = await talking.messages.create(
-        {
-          model,
-          max_tokens: role === 'assistant' ? Math.min(ASSISTANT_TOKENS, info.max_tokens ?? ASSISTANT_TOKENS) : STREAM_TOKENS,
-          stream: true,
-          system: [{ type: 'text', text: prompt.system, cache_control: CACHE }],
-          messages: cached(prompt.messages),
-          thinking,
-          output_config: effort && { effort },
-        },
-        { signal },
-      )
-      let complete = false
-      for await (const event of events) {
-        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') yield event.delta.text
-        if (event.type === 'message_delta' && event.delta.stop_reason === 'refusal') throw new Error(refused(model))
-        if (event.type === 'message_stop') complete = true
+    for (let begun = false; ; ) {
+      const way = wayFor(role)
+      try {
+        for await (const text of streamOnce(role, way, prompt, signal)) {
+          begun = true
+          yield text
+        }
+        return
+      } catch (error) {
+        // Being cut off is normal while talking, so an aborted stream just ends.
+        if (signal.aborted) return
+        const again = detour(role, way, error)
+        if (begun || !again) throw explain(error, choice[role])
       }
-      // A connection that is closed halfway can look like the end.
-      if (!complete && !signal.aborted) throw new PassingError(BROKE_OFF)
-    } catch (error) {
-      // Being cut off is normal while talking, so an aborted stream just ends.
-      if (signal.aborted) return
-      throw explain(error, model)
     }
   }
 
+  async function* streamOnce(role: Role, way: Way, prompt: Prompt, signal: AbortSignal): AsyncIterable<string> {
+    const { model, simple } = way
+    const info = await infoFor(role, way)
+    const { thinking, effort } = simple ? {} : role === 'assistant' ? thorough(info, 'medium') : quickest(info)
+    if (signal.aborted) return
+    const events = await talking.messages.create(
+      {
+        model,
+        max_tokens: role === 'assistant' ? Math.min(ASSISTANT_TOKENS, info.max_tokens ?? ASSISTANT_TOKENS) : STREAM_TOKENS,
+        stream: true,
+        system: [{ type: 'text', text: prompt.system, cache_control: CACHE }],
+        messages: cached(prompt.messages),
+        thinking,
+        output_config: effort && { effort },
+      },
+      { signal },
+    )
+    let complete = false
+    for await (const event of events) {
+      if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') yield event.delta.text
+      if (event.type === 'message_delta' && event.delta.stop_reason === 'refusal') throw new Declined(refused(choice[role]))
+      if (event.type === 'message_stop') complete = true
+    }
+    // A connection that is closed halfway can look like the end.
+    if (!complete && !signal.aborted) throw new PassingError(BROKE_OFF)
+  }
+
   async function json<T>(role: Role, prompt: Prompt, schema: ZodType<T>, signal?: AbortSignal): Promise<T> {
-    const model = choice[role]
+    type Answer = { value: T } | { problem: string }
     const { type, schema: shape } = zodOutputFormat(schema)
 
-    async function ask(messages: Prompt['messages']): Promise<{ value: T } | { problem: string }> {
-      const info = await lookUp(model)
+    async function ask(messages: Prompt['messages'], way: Way): Promise<Answer> {
+      const { model, simple } = way
+      const info = await infoFor(role, way)
       const limits = JSON_LIMITS[role]
-      const { thinking, effort } = thorough(info, prompt.effort ?? limits.effort)
+      const settings = simple ? null : thorough(info, prompt.effort ?? limits.effort)
       // Streamed because the SDK refuses to wait on a reply this long any other way.
       const coming = client.messages.stream(
         {
           model,
           max_tokens: Math.min(limits.tokens, info.max_tokens ?? limits.tokens),
           system: [{ type: 'text', text: prompt.system, cache_control: CACHE }],
-          messages: withDocuments(cached(messages), prompt.documents),
-          thinking,
-          output_config: { effort, format: { type, schema: shape } },
+          messages: withDocuments(cached(settings ? messages : withShape(messages, shape)), prompt.documents),
+          thinking: settings?.thinking,
+          output_config: settings ? { effort: settings.effort, format: { type, schema: shape } } : undefined,
         },
         { signal, ...(!prompt.documents?.length && { timeout: BEGIN_MS }) },
       )
@@ -135,23 +192,26 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
         throw explain(error, model, coming.currentMessage !== undefined)
       })
 
-      if (reply.stop_reason === 'refusal') throw new Error(refused(model))
+      if (reply.stop_reason === 'refusal') throw new Declined(refused(choice[role]))
+      if (reply.stop_reason === 'schema_enforcement_failed') throw new OutOfShape('Its answer did not fit the schema.')
       if (reply.stop_reason === 'max_tokens') return { problem: 'it was too long and got cut off, so send less this time' }
       if (reply.stop_reason !== 'end_turn') return { problem: `it stopped early (${reply.stop_reason})` }
       // An earlier text block can hold JSON that was started and dropped.
       const text = reply.content.findLast((block) => block.type === 'text')?.text ?? ''
-      return read(text, schema)
+      return read(text, schema, shape)
     }
 
     // The SDK tries again only until a reply has begun, and a long one has time to break off.
-    async function askTwice(messages: Prompt['messages']) {
+    async function askTwice(messages: Prompt['messages']): Promise<Answer> {
+      const way = wayFor(role)
       try {
-        return await ask(messages)
+        return await ask(messages, way)
       } catch (error) {
+        if (!signal?.aborted && detour(role, way, error)) return askTwice(messages)
         const waitedLong = error instanceof PassingError && !error.begun && error.cause instanceof APIConnectionTimeoutError
         if (signal?.aborted || !(error instanceof PassingError) || waitedLong) throw error
         await wait(TRY_AGAIN_MS, undefined, { signal })
-        return ask(messages)
+        return ask(messages, way)
       }
     }
 
@@ -161,10 +221,10 @@ export function createModels(apiKey: string, choice: ModelChoice): Models {
       const again = `Your last reply could not be used: ${first.problem}. Reply again.`
       const second = await askTwice([...prompt.messages, { role: 'user', content: again }])
       if ('value' in second) return second.value
-      throw new Error(`${model} gave a reply that can't be used, twice in a row. Try again, or pick another model in Settings.`)
+      throw new Error(`${choice[role]} gave a reply that can't be used, twice in a row. Try again, or pick another model in Settings.`)
     } catch (error) {
       signal?.throwIfAborted()
-      throw explain(error, model)
+      throw explain(error, choice[role])
     }
   }
 
@@ -210,6 +270,13 @@ function cached(messages: Prompt['messages']): Message[] {
   })
 }
 
+// For when the schema can't go along as one.
+function withShape(messages: Prompt['messages'], shape: object): Prompt['messages'] {
+  const last = messages.at(-1)!
+  const content = `${last.content}\n\nReply with one JSON object that fits this JSON Schema, with nothing before or after it:\n${JSON.stringify(shape)}`
+  return [...messages.slice(0, -1), { ...last, content }]
+}
+
 function withDocuments(messages: Message[], documents: Prompt['documents'] = []): Message[] {
   const [first, ...rest] = messages
   if (!first || documents.length === 0) return messages
@@ -241,16 +308,30 @@ function thorough({ capabilities }: Anthropic.ModelInfo, effort: 'low' | 'medium
   }
 }
 
-function read<T>(text: string, schema: ZodType<T>): { value: T } | { problem: string } {
+function read<T>(text: string, schema: ZodType<T>, shape: Shape): { value: T } | { problem: string } {
   let data: unknown
   try {
-    data = JSON.parse(text)
+    // Without a schema to hold it, there can be a fence or a sentence around the object.
+    data = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
   } catch {
     return { problem: 'it was not valid JSON' }
   }
-  const result = schema.safeParse(data)
+  const result = schema.safeParse(asListed(data, shape, shape))
   if (result.success) return { value: result.data }
   return { problem: result.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') }
+}
+
+type Shape = { [key: string]: any }
+
+// Models before 5.6 don't always keep the capitals of a value from a list, as in "never Came up".
+function asListed(value: unknown, shape: Shape | undefined, root: Shape): unknown {
+  if (shape?.$ref) return asListed(value, root.$defs[shape.$ref.split('/').at(-1)], root)
+  if (Array.isArray(value)) return value.map((one) => asListed(one, shape?.items, root))
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, asListed(one, shape?.properties?.[key], root)]))
+  }
+  if (typeof value !== 'string') return value
+  return shape?.enum?.find((one: unknown) => typeof one === 'string' && one.toLowerCase() === value.toLowerCase()) ?? value
 }
 
 const refused = (model: string) => `${model} declined to reply. Try again, or pick another model in Settings.`
@@ -271,6 +352,15 @@ const outOfCredit = (error: APIError) => error.type === 'billing_error' || /cred
 // The first is the limit of the account, the second one that they set themselves.
 const overLimit = (error: APIError) => error.errorCode === 'enforced_spend_limit_reached' || /reached your specified .*usage limits/i.test(error.apiMessage ?? '')
 const cantPay = (error: APIError) => outOfCredit(error) || overLimit(error)
+
+// Why Anthropic doesn't take a request the way it is. Null when it is about something else, like the account.
+// Too many new schemas in a short time have an error of their own.
+function refusalOf(error: unknown): string | null {
+  if (error instanceof OutOfShape) return error.message
+  const from = error instanceof Error && error.cause instanceof APIError ? error.cause : error
+  if (!(from instanceof APIError) || cantPay(from)) return null
+  return from.status === 400 || from.errorCode === 'schema_compilation_rate_limit_exceeded' ? (from.apiMessage ?? null) : null
+}
 
 // 511 is how some wifi asks people to sign in.
 const isServers = (error: APIError) => ((error.status ?? 0) >= 500 && error.status !== 511) || error.type === 'api_error' || error.type === 'timeout_error'
