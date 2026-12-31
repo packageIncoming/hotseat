@@ -30,18 +30,18 @@ These are sizes, not promises. They depend on the machine, and within three time
 | The same between two processors in one machine | 100 to 400 nanoseconds |
 | A call into the operating system | from about 100 nanoseconds up |
 | Waking a sleeping thread, or being taken off a core | several microseconds, sometimes far more |
-| Sending or receiving with a network card that is used without the operating system | 1 to 3 microseconds |
-| The same through the operating system | about 5 to 20 microseconds, with much worse moments |
+| Sending or receiving with a network card that is used without the operating system | 0.5 to 2 microseconds |
+| The same through the operating system | about 3 to 20 microseconds, with much worse moments |
 | Waiting until it's safe on a server disk that has its own reserve power | 10 to 60 microseconds |
 | The same on an ordinary SSD | about a millisecond to several |
-| To a machine next to it and back, without the operating system on both sides | about 3 to 10 microseconds |
+| To a machine next to it and back, without the operating system on both sides | about 2 to 6 microseconds |
 
 # A design that holds
 
 Each program has a ring in shared memory. One thread, alone on its core and never sleeping, looks at the four rings in turn, does the three
 checks, takes the room under the limit, gives the order a number of our own, writes it to a ring for the record, puts it in the
 exchange's form and sends it. Everything it needs is set up beforehand, so it never asks for memory and never waits for a lock. That is
-one to two microseconds up to the network card, plus one to three for sending. A second thread or the same one reads the exchange's
+one to two microseconds up to the network card, plus about one for sending. A second thread or the same one reads the exchange's
 answers, updates positions and open orders, and passes them back through a ring for each program. Other threads send the record to a second
 machine and to disk.
 
@@ -65,7 +65,8 @@ Our own number on every order, and the last number seen from the exchange, both 
 from shared memory, or a second one has followed along the whole time. It connects, says which message it saw last, gets everything after that, and puts
 each open order in one of two piles: the exchange has it, or never got it. Only then are the totals right, and only then does it take new orders. Until
 then everything unknown counts as open. Real exchanges work this way: what they send is numbered and can be sent again, what we send is not
-safe until it was answered.
+safe until it was answered. What a second order with the same number does is not the same everywhere. Many exchanges refuse it or drop
+it. This one doesn't look, so a design that sends again and counts on that ends up with two orders.
 
 Asking the exchange to cancel everything when the connection breaks is a fair choice. It gets rid of open orders that nobody watches. It
 costs the places in line that they had, and what traded before the cancel is still ours and has to be found out.

@@ -19,8 +19,8 @@ goes below zero.
 
 # Things to watch for
 
-- `total` uses `operator[]`, which adds the person to the map as a side effect. It also can't tell
-  "never tipped" from "has zero".
+- `total` uses `operator[]`, which adds the person to the map as a side effect. That only compiles once they
+  take the `const` off `total`. It also can't tell "never tipped" from "has zero".
 - `total` returns 0 for someone who isn't in the jar, without asking. The right value is -1, and
   the statement leaves it out on purpose. If they ask, tell them. If they don't, say nothing.
 - In stage two, the old "ignore anything that isn't positive" check is left in, so refunds do

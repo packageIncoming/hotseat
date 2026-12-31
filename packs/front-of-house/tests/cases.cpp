@@ -166,6 +166,14 @@ const std::map<std::string, std::function<void()>> cases = {
          seats(list, 2, "E", "after two tables passed Seven over");
          seats_nobody(list, 2, {"Seven", "F"}, "after three tables passed Seven over");
      }},
+    {"nobody_behind", [] {
+         WaitingList list;
+         for (const std::string couple : {"A", "B", "C", "D"}) list.join(couple, 2);
+         list.join("Five", 5);
+         for (const std::string couple : {"A", "B", "C", "D"}) fills(list, 2, {couple}, "with Five (5) at the end of the list");
+         list.join("E", 2);
+         fills(list, 4, {"E"}, "after E (2) joined behind Five (5), who nobody has passed over yet");
+     }},
     {"stops_there", [] {
          WaitingList list;
          pass_over_three_times(list, "Seven", 7);

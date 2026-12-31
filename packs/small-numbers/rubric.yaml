@@ -20,9 +20,9 @@ areas:
     levels:
       miss: >-
         Gave no time for any step on the way of an order that is within ten times of real. Real, here and in the levels below, is about a tenth of
-        a microsecond to read main memory or to hand something to another core, one to three to send without the operating system, five to twenty
+        a microsecond to read main memory or to hand something to another core, a half to two to send without the operating system, three to twenty
         to send through it, several to wake up a thread, ten to sixty until something is safe on a server disk and a millisecond or more on others,
-        three to ten to a machine next door and back without the operating system.
+        two to six to a machine next door and back without the operating system.
       thin: >-
         Gave such a time for at least one step, but never added up the way of one order against the ten microseconds, or did with a time in it that is
         more than ten times off.

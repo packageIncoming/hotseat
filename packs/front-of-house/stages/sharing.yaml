@@ -34,3 +34,6 @@ cases:
     try: a party of seven is first with six couples behind them, a table for six gets filled, and then tables for two come free
   - name: stops_there
     try: a party of seven has been passed over three times, three couples are behind them, and a table for six gets filled
+  - name: nobody_behind
+    try: four couples and then a party of five are waiting, four tables for two get filled, then a couple joins and a table for four gets filled
+    needs: [passed_over]
