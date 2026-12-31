@@ -53,6 +53,12 @@ export function App() {
 
   const loadKeys = () => window.hotseat.hasKeys().then(setKeys, (e: Error) => setError(e.message))
   useEffect(() => void loadKeys(), [])
+  // A password store that is locked asks for its password first, in a window that can be behind this one.
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 3000)
+    return () => clearTimeout(timer)
+  }, [])
 
   const home = () => setScreen({ at: 'home' })
   // Whoever it was last time sits there again, also after a restart.
@@ -78,7 +84,7 @@ export function App() {
   }
 
   if (error) return <Problems list={[error]} />
-  if (!keys) return null
+  if (!keys) return slow ? <Problems list={["Your computer's password store has your keys and hasn't answered yet. If it asks for its password in another window, type it there."]} /> : null
   if (!keys.anthropic || !keys.elevenlabs) {
     const saved = () => {
       setScreen({ at: 'sound' })

@@ -28,7 +28,7 @@ export async function readSettings(): Promise<Settings> {
   }
 }
 
-const like = <T>(usual: T, found: unknown) => (found && typeof found === typeof usual) || found === false ? (found as T) : usual
+const like = <T>(usual: T, found: unknown) => (typeof found === typeof usual && found !== '' ? (found as T) : usual)
 
 export const saveSettings = (settings: Settings) => writeJson(file(), settings)
 
