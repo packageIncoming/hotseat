@@ -231,8 +231,13 @@ test('a "yeah, okay" does not stop it, a "wait" does, and holds back the rest', 
   const s = await begin({})
   const answer = 'It depends on the size. After that comes the question of who gets what.'
   await s.say('how big does it get?', `say\n${answer}`, 2000)
-  await s.say('yeah, okay', 'silent')
+  // Somebody who listens isn't answering, so nothing comes back to it.
+  const asked = s.prompts.length
+  s.ears.onPartial('yeah, okay')
+  s.ears.onFinal('yeah, okay')
+  await s.clock.advance(6000)
   expect(s.spoken().at(-1)).toBe(answer)
+  expect(s.prompts.length).toBe(asked)
 
   await s.say('how big does it get?', `say\n${answer}`, 3000)
   s.ears.onPartial('wait')

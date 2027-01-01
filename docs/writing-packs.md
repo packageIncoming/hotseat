@@ -442,6 +442,8 @@ and `pair: false`.
 
 - Each stage is one topic or one part of a design. `say` is its first question, `probes` are how you
   go deeper, and `check.ask` is the question that closes it.
+- They only hear a question and never see it. So `check.ask` is one situation and one question, in under
+  forty words, and it never takes back a fix that they have probably just given.
 - Go down, not across. Three topics to the bottom beat ten on the surface.
 - `interviewer.md` has the full right answer to every question and probe, with the numbers, plus the
   usual wrong answers and the follow-up that exposes each. The interviewer goes by this, so check

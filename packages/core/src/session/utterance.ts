@@ -9,7 +9,7 @@ const PLAYBACK_SLACK_MS = 3_000
 const HOLD_STEP_MS = 100
 const BYTES_PER_MS = (VOICE_RATE * 2) / 1000
 // About how long a character takes to say, for when only part of the sound is here.
-const MS_PER_CHARACTER = 65
+export const MS_PER_CHARACTER = 65
 
 export type Outcome = { heard: string; rest: string; cut: boolean }
 

@@ -21,7 +21,7 @@ import * as prompts from './prompts.ts'
 import { hearMore, type Spoken } from './spoken.ts'
 import { steady, within } from './stream.ts'
 import type { Clock, Decision, Edit, Note, SessionControls, SessionEvent, SessionUpdate, Typing, Unheard } from './types.ts'
-import { messageOf, type Outcome, Utterance } from './utterance.ts'
+import { messageOf, MS_PER_CHARACTER, type Outcome, Utterance } from './utterance.ts'
 
 const TICK_MS = 250
 const HOLD_MS = 100
@@ -920,13 +920,24 @@ class Session implements SessionControls {
       this.#makeRoom(words, true)
       this.#waitsUntil = words.split(/\s+/).length <= 6 && ASKS_TO_WAIT.test(words) ? this.#clock.now() + WAITS_MS : 0
       this.#news++
+      const listening = this.#isListening(words)
       this.#recordCandidate(words, false)
       if (this.#hasUnheard) this.#keepUnheard()
-      this.#waiting.push(words)
+      if (listening) this.#tellSpeaker(`(While you were talking, they said: "${words}")`)
+      else this.#waiting.push(words)
       const unread = this.#clock.now() - this.#lastLookAt
       if (!this.#looking && unread >= (LONG_TALK_LOOK_MS[this.#pack.meta.type] ?? Infinity)) this.#look()
     }
     this.#pump()
+  }
+
+  // A "right" in the middle of what it says is somebody listening. Taken for an answer, it would get the
+  // question again that it came before. After a question mark it can be one.
+  #isListening(words: string): boolean {
+    const utterance = this.#utterance
+    const began = this.#spoken[0]?.[0]
+    if (!LISTENING.test(words) || !utterance || utterance.audioAt === null || began === undefined) return false
+    return !utterance.words.text.slice(0, Math.max(0, this.#startedAt + began + BREATH_MS - utterance.audioAt) / MS_PER_CHARACTER).includes('?')
   }
 
   // Words after a pause are somebody who cuts in, also while the interviewer talks over a television.

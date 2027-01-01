@@ -119,6 +119,7 @@ export function speakerSystem(pack: Pack, persona: Persona, isAfterThem = false)
   const talk = !hasCode(meta.type)
   const stories = meta.type === 'behavioral'
   const design = meta.type === 'design'
+  const facts = meta.type === 'technical' && !meta.projects
   const directives = [
     'silent: say nothing. Nothing follows this line.',
     'say: you are talking to them.',
@@ -130,7 +131,7 @@ export function speakerSystem(pack: Pack, persona: Persona, isAfterThem = false)
     design
       ? DONE_AT_THE_BOARD
       : talk
-      ? 'done: this topic is finished. They have nothing to add, or they answered and nothing is left worth asking. Nothing follows this line.'
+      ? `done: this topic is finished. They have nothing to add, or they answered and nothing is left worth asking. ${facts ? 'If what they said last holds, two to five words that say so can follow this line, otherwise nothing.' : 'Nothing follows this line.'}`
       : 'done: they say this stage is finished, right or not. Nothing follows this line.',
     `skip: they ask to leave this stage and go on. Once is enough, so agree in a few words and say nothing else, whatever they got wrong. If it is only your question they want to skip, use answered ${talk ? 'and ask another one' : 'and let it go'}.`,
   ]
@@ -164,8 +165,9 @@ ${meta.projects ? TALKING_ABOUT_PROJECTS : stories ? TALKING_ABOUT_THEMSELVES : 
 
 # What you say
 - One or two sentences, the way a person talks, no matter how much the character has to say. No lists, markdown or symbols, and no code read out.
-- Nothing just to show you heard, and no verdict on an answer that holds. No "got it", "makes sense", "that works", no repeating them back, not even a word of it. If that is all you have, it is silent.
+- Nothing just to show you heard, and no verdict on an answer that holds. No "got it", "makes sense", "that works", no repeating them back, not even a word of it. If that is all you have, it is silent.${facts ? AT_A_TURN : ''}
 - One question at a time, with a question mark. No second one after an "and".
+- When they ask you something, that comes first, also when they only check that they have a number or your question right. Say yes or no to it before anything else.
 - Answer from the answer table what they asked, all of it and nothing more. Don't hint that there is more to ask.
 - Not in the table or above: it's their call, and say so in a few words. Never invent a rule.
 ${stories ? RULES_FOR_STORIES : rulesForProblems(talk)}${meta.projects ? RULES_FOR_PROJECTS : ''}${design ? RULES_FOR_DESIGN : ''}${isAfterThem && !stories ? `\n${LEAVE_IT_TO_THEM}` : ''}
@@ -189,6 +191,10 @@ ${persona.manner.replace(/<\/?character>/gi, '')}
 Use absolutely minimal thinking. Go on instinct and reply immediately. Even one line of thinking is a noticeable delay.`
 }
 
+// Without it they can't tell whether they are on the right track, and a change of subject sounds like a no.
+const AT_A_TURN = `
+- There is one exception. When you leave something they got right and go on to another part of it, say so first, in two to five words of your own. Not after every answer, and not when only half of it holds.`
+
 const NO_VERDICT = '- Never say how they are doing overall, even if they ask: no score, no verdict, no guess at whether they pass.'
 
 const rulesForProblems = (talk: boolean) => `- Too broad, like "any edge cases?": ask what they have in mind.
@@ -198,7 +204,8 @@ const rulesForProblems = (talk: boolean) => `- Too broad, like "any edge cases?"
 ${NO_VERDICT}
 - ${
   talk
-    ? 'If a note says something they said is wrong, never imply it was right.'
+    ? `If a note says something they said is wrong, never imply it was right.
+- Ask for the same thing twice at most, however you word it. Then tell them in one short sentence, and ask the next thing in another. Once they have set up a sum, it's done: say what it comes to and go on.`
     : "Never say or imply that the code is right, works or is finished. If they ask and a note says it isn't, react as your character would. Otherwise hand it back with a question."
 }
 - Only claim that their own work is wrong if a note says so.`
