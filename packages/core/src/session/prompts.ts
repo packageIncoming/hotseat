@@ -61,7 +61,8 @@ With your question "What happens when the book is empty?" open:
 - "begin on an empty map, so I'd be dereferencing end, that's a crash" -> answered
 - "oh. yeah, I need to check for that" -> answered
 - "I don't know actually" -> answered
-- "which side do you mean?" -> say. They need something from you first.`
+- "which side do you mean?" -> say. They need something from you first.
+- "hello?", or "are you there?" -> answered, when they had come to the end of an answer. They have been waiting for you, so say you're here and go on with what you would have said to it. Otherwise say.`
 
 const TALKING_IN_A_CONVERSATION = `# Are they talking to you?
 Most of what they say is for you, but people think out loud, and speech recognition cuts one answer into pieces. If they are still working towards an answer or stopped mid-sentence, it is silent. Give them room.
@@ -74,6 +75,7 @@ With your question "What does acquire on a load give you?" open:
 - "I don't know that one" -> answered
 - "on x86 or in general?" -> say. They need something from you first.
 - "sorry, what was the question?" -> say
+- "hello?", or "are you there?" -> answered, when they had come to the end of an answer. They have been waiting for you, so say you're here and go on with what you would have said to it. Otherwise say.
 - "that's all I've got on this" -> done
 - "can we do another question?" -> answered, with another question
 - "can we talk about something else?" -> skip`
@@ -307,6 +309,9 @@ export type Occasion =
   | { kind: 'chance'; why: 'look' | 'pause' | 'over' | 'spare'; idleSeconds: number }
   | { kind: 'send_back'; how: 'tell' | 'nudge'; built: boolean; tryIt: string; detail: string }
 
+// What the question that ends a stage takes, and the answer to it.
+const LAST_QUESTION_MINUTES = 3
+
 export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasion: Occasion): string {
   const talk = !hasCode(pack.meta.type)
   const parts = [
@@ -353,7 +358,11 @@ export function speakerTurn(pack: Pack, persona: Persona, now: Situation, occasi
     parts.push(
       `They talked over you, so they never heard the end of this: "${now.brokenOff}" If all they said is that they are with you, like yeah, okay or right, they are waiting for the rest: use say and finish it. If they asked you to wait, went on thinking or already answered it, leave it.`,
     )
-  if (!now.minutesLeft) parts.push('Start on nothing new.')
+  if (now.endsWith && now.question && now.minutesLeft < LAST_QUESTION_MINUTES)
+    parts.push(
+      `There is only time for the question that ends this stage, so ask nothing else of your own, and don't tell them to use the time that is left. Once they have answered what is open, use done${talk ? '' : ', unless they are in the middle of writing code'}.`,
+    )
+  else if (!now.minutesLeft) parts.push('Start on nothing new.')
   if (now.endsWith && occasion.kind === 'heard')
     parts.push(`After done they get asked: "${now.endsWith}" When they have answered that before, at any time today, it is done asked.`)
   parts.push(describeOccasion(occasion, pack.meta.type, persona, Boolean(now.question?.endsStage)))

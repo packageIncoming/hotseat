@@ -591,14 +591,16 @@ class Session implements SessionControls {
     if (!this.#saidToIt().length)
       return this.#owed && !this.#deaf && !this.#running && this.#idleMs() >= Math.max(NO_WORD_MS, pause * (hasCode(this.#pack.meta.type) ? 4 : 3))
     // Soon, in case that was all, then again for someone who trailed off, and now and then for someone lost in thought.
-    const soon = Math.max(4_000, pause / 3)
+    // Next to an editor they stop to look at what they have, too.
+    const soon = Math.max(4_000, pause / 3) * (hasCode(this.#pack.meta.type) ? 1.5 : 1)
     const after = [soon, Math.max(soon * 1.5, (pause * 2) / 3)][this.#wondered] ?? Math.max(pause, soon) * 2 * (this.#wondered - 1)
     return this.#idleMs() >= after
   }
 
-  // What they said that may have been for the interviewer. In the middle of their code they talk to themselves.
+  // What they said that may have been for the interviewer. In the middle of their code they talk to
+  // themselves, unless it has asked them something.
   #saidToIt(): string[] {
-    return hasCode(this.#pack.meta.type) && !this.#question?.endsStage && !this.#extra ? [] : [...this.#unanswered]
+    return hasCode(this.#pack.meta.type) && !this.#question?.endsStage && !this.#extra && !this.#owed ? [] : [...this.#unanswered]
   }
 
   #maybeSpeakUp(): void {

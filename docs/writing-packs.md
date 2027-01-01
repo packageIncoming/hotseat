@@ -162,6 +162,9 @@ can't import `main`. In Rust each case is a program of its own that names the ca
 way a person talks. No code, no symbols, no lists, no brackets. "A vector of ints", not
 `vector<int>`. "Minus one", not `-1`. Read each one aloud before you keep it.
 
+`check.ask` is heard once and never seen, so it's one situation and one question, in under forty words.
+It never takes back a fix that they have probably just given.
+
 ## Designing the stages
 
 Two to five stages. The first should be finished by nearly everyone, in about a third of the time.
@@ -442,8 +445,6 @@ and `pair: false`.
 
 - Each stage is one topic or one part of a design. `say` is its first question, `probes` are how you
   go deeper, and `check.ask` is the question that closes it.
-- They only hear a question and never see it. So `check.ask` is one situation and one question, in under
-  forty words, and it never takes back a fix that they have probably just given.
 - Go down, not across. Three topics to the bottom beat ten on the surface.
 - `interviewer.md` has the full right answer to every question and probe, with the numbers, plus the
   usual wrong answers and the follow-up that exposes each. The interviewer goes by this, so check

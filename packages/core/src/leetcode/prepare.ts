@@ -182,7 +182,7 @@ ${
 probes: two to five questions for a certain moment, each starting with when: "If they sort first, ask what that costs." None of them may give the approach away.
 
 check: asked when they say they're done, before anyone says if the code works.
-- ask: one question about a concrete situation in their own solution that someone who had only memorized it would get wrong. It fits every sensible approach, and doesn't hint that something is right or wrong.
+- ask: one question, in under thirty words, about one concrete situation in their own solution that someone who had only memorized it would get wrong. They only hear it, so it has to be clear the first time: the situation, then the question, and no second one after an "and". It fits every sensible approach, and doesn't hint that something is right or wrong.
 - expect: the facts that a right answer has, for each approach it depends on, so that a stranger can mark it.
 
 follow_up: what comes after, the way a real interviewer goes on: more input than fits in memory, input that keeps coming, a rule that changes, a cost that must come down. If the statement ends with a follow-up, that can be it. It has its own say, answers, probes and check. In "say", tell them to talk it through, and to change the code only if they want to. Nothing tests that code. "expect" names an approach that works and its cost.

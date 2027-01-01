@@ -492,6 +492,18 @@ test('a stage does not end on a sentence that hangs, and the time left goes to w
   expect(s.of('stage_done')).toHaveLength(1)
 })
 
+test('an answer next to their code that was taken for thinking gets its reply without a "hello?"', async () => {
+  const s = await begin({})
+  await s.say('how is this?', 'say\nWhich cell would you open next?', 5000)
+  await s.say('The one to the right of it.', ['silent', 'answered\nAnd after that one?'], 12_000)
+  expect(s.spoken().at(-1)).toBe('And after that one?')
+  // Without a question in the air they talk to themselves.
+  await s.say('The next one, always from the left.', 'answered', 3000)
+  const asked = s.prompts.length
+  await s.say('so that goes into the loop', 'silent', 9000)
+  expect(s.prompts.length).toBe(asked + 1)
+})
+
 test('someone who says nothing after a question is asked how it goes, and then the question is let go', async () => {
   const s = await begin({ pack: pack({ type: 'behavioral', code: undefined, tests: undefined }) })
   await s.say('That is how it went.', 'done', 12_000)

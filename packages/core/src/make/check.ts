@@ -34,6 +34,9 @@ function asAsked({ meta, files }: Pack, request: PackRequest): string[] {
 
 const NOT_SPEECH = /[`<>{}[\]()_=*#|\\]|::|->|(^|\s)-\d/
 
+// Of a question that is heard once.
+const MOST_WORDS = 40
+
 function unspeakable({ meta, stages }: Pack): string[] {
   const spoken = [
     ['pack.yaml: opening', meta.opening],
@@ -45,10 +48,14 @@ function unspeakable({ meta, stages }: Pack): string[] {
       ...cases.map((one) => [`stages/${id}.yaml: try of the case "${one.name}"`, one.try]),
     ]),
   ] as [string, string][]
-  return spoken.flatMap(([where, text]) => {
-    const found = NOT_SPEECH.exec(text)
-    return found ? [`${where} is read out loud, but it has "${found[0].trim()}" in it. Write it the way a person says it.`] : []
-  })
+  const long = stages.filter(({ check }) => check.ask.split(/\s+/).length > MOST_WORDS)
+  return [
+    ...spoken.flatMap(([where, text]) => {
+      const found = NOT_SPEECH.exec(text)
+      return found ? [`${where} is read out loud, but it has "${found[0].trim()}" in it. Write it the way a person says it.`] : []
+    }),
+    ...long.map(({ id }) => `stages/${id}.yaml: check.ask is only heard, and nobody can follow that many words. Make it one situation and one question, in under ${MOST_WORDS} words.`),
+  ]
 }
 
 // The screen would show the signs these are made of, all on one line.
